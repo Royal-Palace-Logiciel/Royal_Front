@@ -201,7 +201,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
       const payload: any = {
         nom: form.nom.trim(),
-        code: form.code,
         category_id: categoryId,
         prix_vente: form.prix_vente,
         quantite_stock: form.quantite_stock,
@@ -214,7 +213,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         }))
       };
 
-      if (editingProduct) payload.id = editingProduct.id;
+      if (editingProduct) {
+        payload.id = editingProduct.id;
+      } else {
+        payload.code = form.code;
+      }
       await onSubmit(payload);
       onClose();
     } catch (error) {
