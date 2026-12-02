@@ -418,6 +418,18 @@ export const RestaurantPage: React.FC = () => {
     });
   };
 
+  const handleUpdateMenuStock = async (productId: number, quantity: number) => {
+    await syncRestaurantMenuStock(productId, quantity);
+    const productsRes = await restaurantService.getProducts({ actif: true });
+    if (!productsRes.success || !Array.isArray(productsRes.data)) {
+      throw new Error(productsRes.message || 'Le stock a été enregistré, mais le menu n’a pas pu être actualisé.');
+    }
+    setProducts((current) => (productsRes.data as Product[]).map((product) => ({
+      ...product,
+      couleur: current.find((item) => item.id === product.id)?.couleur,
+    })));
+  };
+
   const handleAddProduct = async (formData: any) => {
     try {
       const res = await restaurantService.createProduct({ ...formData, prix_achat: 0, couleur: '' });
@@ -625,6 +637,7 @@ export const RestaurantPage: React.FC = () => {
             }}
             onEditProduct={handleEditProduct}
             onDeleteProduct={handleDeleteProduct}
+            onUpdateStock={handleUpdateMenuStock}
           />
         )}
         {activeTab === 'stock' && <StockTab />}
