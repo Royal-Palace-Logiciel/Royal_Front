@@ -57,7 +57,7 @@ api.interceptors.response.use(
       } catch (refreshError) {
         localStorage.clear();
         sessionStorage.clear();
-        window.location.href = "/login";
+        window.location.href = "/";
         return Promise.reject(refreshError);
       }
     }

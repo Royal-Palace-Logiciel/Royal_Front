@@ -191,8 +191,8 @@ class AuthService {
     } finally {
       SecureStorage.clear();
       window.dispatchEvent(new Event("auth-change"));
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+      if (window.location.pathname !== "/") {
+        window.location.href = "/";
       }
     }
   }
@@ -222,11 +222,11 @@ class AuthService {
     try {
       const response = await api.get("/api/auth/me");
       const data = response.data as ApiResponse<User>;
-      const profileUser = data.user || data.data;
-      if (!data.success || !profileUser) {
+      const profileUser = data.user || data.data || (response.data as any);
+      if (!profileUser || (typeof profileUser === 'object' && 'success' in profileUser)) {
         throw new Error(data.message || "Profil non trouvé");
       }
-      return profileUser;
+      return profileUser as User;
     } catch (error: any) {
       throw this.handleError(error, "Erreur lors du chargement du profil");
     }
