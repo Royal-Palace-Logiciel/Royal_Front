@@ -1,4 +1,4 @@
-// components/Hotel/ReservationList.tsx
+﻿// components/Hotel/ReservationList.tsx
 import React, { useState, useEffect } from 'react';
 import { Reservation, ReservationPayment } from '../../types/hotel.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/data';
@@ -39,10 +39,19 @@ interface ReservationListProps {
   onCheckIn?: (reservation: Reservation) => void;
   onCancel?: (reservationId: number) => void;
   onDelete?: (reservationId: number) => void;
+  onDataChange?: () => void;
   refreshTrigger?: number;
   paymentCancelledTrigger?: number;
   view?: 'active' | 'history';
 }
+
+const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> = {
+  SANS_PENSION: 'Petit-déjeuner non inclus',
+  PETIT_DEJEUNER: 'Petit-déjeuner',
+  BED_AND_BREAKFAST: 'Bed & Breakfast',
+  DEMI_PENSION: 'Demi-pension',
+  PENSION_COMPLETE: 'Pension complète',
+};
 
 const numberBelowThousandInFrench = (value: number): string => {
   const units = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
@@ -82,7 +91,7 @@ const amountInFrenchWords = (amount: number): string => {
   return parts.join(' ');
 };
 
-export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEncaisser, onCheckIn, refreshTrigger, paymentCancelledTrigger, view = 'active' }) => {
+export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEncaisser, onCheckIn, onDataChange, refreshTrigger, paymentCancelledTrigger, view = 'active' }) => {
   const {
     reservations,
     loading: reservationsLoading,
@@ -105,6 +114,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [reservationToDelete, setReservationToDelete] = useState<Reservation | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedGroupId, setExpandedGroupId] = useState<string | null>(null);
+  const [groupEditDraft, setGroupEditDraft] = useState<Array<{ reservation: Reservation; room_id: number; date_arrivee: string; date_depart: string }> | null>(null);
+  const [isSavingGroup, setIsSavingGroup] = useState(false);
   const [expandedPayments, setExpandedPayments] = useState<ReservationPayment[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [enrichedReservations, setEnrichedReservations] = useState<Reservation[]>([]);
@@ -116,6 +128,48 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [invoiceDraftItems, setInvoiceDraftItems] = useState<Array<{ description: string; quantite: number; prix_unitaire: number }>>([]);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
+
+  const handlePrintGroupInvoice = (visibleMembers: Reservation[]) => {
+    const groupId = visibleMembers[0]?.reservation_group_id;
+    const members = (groupId
+      ? enrichedReservations.filter((reservation) => reservation.reservation_group_id === groupId)
+      : visibleMembers).slice().sort((left, right) =>
+      String(left.date_arrivee).localeCompare(String(right.date_arrivee))
+      || String(left.room?.numero || '').localeCompare(String(right.room?.numero || ''), undefined, { numeric: true })
+    );
+    if (!members.length) return;
+
+    const popup = window.open('', '_blank');
+    if (!popup) {
+      toast.error('Autorisez les fenêtres contextuelles pour imprimer la facture.');
+      return;
+    }
+    const first = members[0];
+    const companyName = first.client?.nom || (first as any).client_nom || `Client #${first.client_id}`;
+    const address = first.client?.adresse || '';
+    const total = members.reduce((sum, member) => sum + Number(member.montant_total || 0), 0);
+    const paid = members.reduce((sum, member) => sum + Number(member.montant_paye || 0), 0);
+    const remaining = Math.max(0, total - paid);
+    const lines = members.map((member) => {
+      const roomNumber = member.room?.numero || (member as any).room_numero || String(member.room_id);
+      const nights = Math.max(0, Math.ceil((new Date(member.date_depart).getTime() - new Date(member.date_arrivee).getTime()) / 86400000));
+      return `<tr><td>Chambre ${escapeHtml(roomNumber)}</td><td>${escapeHtml(formatDate(member.date_arrivee))} – ${escapeHtml(formatDate(member.date_depart))}</td><td class="qty">${nights}</td><td class="amount">${Number(member.montant_total || 0).toLocaleString('fr-FR')} Ar</td></tr>`;
+    }).join('');
+    const reference = groupId ? `Groupe ${escapeHtml(groupId)}` : `Réservations ${members.map((member) => `#${member.id}`).join(', ')}`;
+
+    popup.opener = null;
+    popup.document.open();
+    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Facture d'ensemble</title>
+      <style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:12px/1.5 Arial,sans-serif;color:#202833;margin:0}.top{height:4px;background:#b58a36;margin-bottom:20px}.head{display:flex;justify-content:space-between;border-bottom:1px solid #bbb;padding-bottom:14px}.brand{font-size:20px;font-weight:bold;color:#243447}.muted{color:#687483}.title{margin:24px 0 8px;color:#243447;font-size:22px}.client{padding:14px;background:#f2f4f6;border:1px solid #ccd2d8;margin:18px 0}.client strong{display:block;font-size:15px}.ref{font-size:11px;color:#687483;margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:20px}th{background:#243447;color:white;text-align:left;font-size:10px;text-transform:uppercase;padding:10px}td{padding:11px 10px;border-bottom:1px solid #d9dee4}.qty{text-align:center}.amount{text-align:right;white-space:nowrap}.summary{margin:18px 0 0 auto;width:280px}.summary div{display:flex;justify-content:space-between;padding:6px 0}.total{border-top:2px solid #b58a36;font-size:16px;font-weight:bold;padding-top:10px!important}.footer{margin-top:40px;border-top:1px solid #bbb;padding-top:10px;text-align:center;color:#687483;font-size:10px}@media screen{body{max-width:210mm;margin:20px auto;padding:14mm;box-shadow:0 4px 24px #17212b22}}</style></head><body>
+      <div class="top"></div><header class="head"><div><div class="brand">ROYAL PALACE · ANTSIRABE</div><div class="muted">Hébergement</div></div><div style="text-align:right">${escapeHtml(formatDate(new Date().toISOString()))}<div class="ref">${reference}</div></div></header>
+      <h1 class="title">FACTURE D’ENSEMBLE</h1><section class="client"><span class="muted">Client / Société</span><strong>${escapeHtml(companyName)}</strong>${address ? `<span>${escapeHtml(address)}</span>` : ''}<div class="ref">${members.length} chambre(s)</div></section>
+      <table><thead><tr><th>Chambre</th><th>Séjour</th><th class="qty">Nuits</th><th style="text-align:right">Montant</th></tr></thead><tbody>${lines}</tbody></table>
+      <section class="summary"><div><span>Total</span><strong>${total.toLocaleString('fr-FR')} Ar</strong></div><div><span>Déjà payé</span><strong>${paid.toLocaleString('fr-FR')} Ar</strong></div><div class="total"><span>Reste à payer</span><span>${remaining.toLocaleString('fr-FR')} Ar</span></div></section>
+      <footer class="footer">Facture consolidée des réservations du groupe · Royal Palace · Antsirabe</footer></body></html>`);
+    popup.document.close();
+    popup.focus();
+    window.setTimeout(() => popup.print(), 250);
+  };
 
   const handlePrintInvoice = async (reservation: Reservation) => {
     const popup = window.open('', '_blank');
@@ -491,6 +545,16 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     (total, reservation) => total + (Number(reservation.montant_total) || 0),
     0
   );
+  const reservationRows = (() => {
+    const groups = new Map<string, Reservation[]>();
+    filteredReservations.forEach((reservation) => {
+      const key = reservation.reservation_group_id
+        ? `group:${reservation.reservation_group_id}`
+        : `reservation:${reservation.id}`;
+      groups.set(key, [...(groups.get(key) || []), reservation]);
+    });
+    return Array.from(groups.values()).map((members) => ({ reservation: members[0], members }));
+  })();
 
   const isLoading = reservationsLoading || clientsLoading || roomsLoading || staysLoading;
 
@@ -532,8 +596,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       try {
         setIsProcessing(true);
         await cancelReservation(reservation.id);
-        toast.success('Réservation annulée');
         await loadReservations();
+        onDataChange?.();
+        toast.success('Réservation annulée');
       } catch (error: any) {
         toast.error(error.response?.data?.message || 'Erreur');
       } finally {
@@ -547,8 +612,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       try {
         setIsProcessing(true);
         await reservationService.updateReservationStatus(reservation.id, 'NO_SHOW');
-        toast.success('Réservation marquée comme No Show');
         await loadReservations();
+        onDataChange?.();
+        toast.success('Réservation marquée comme No Show');
       } catch (error: any) {
         toast.error(error.response?.data?.message || 'Erreur');
       } finally {
@@ -562,11 +628,52 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     setIsDeleteModalOpen(true);
   };
 
+  const openGroupEdit = (members: Reservation[]) => {
+    const groupId = members[0]?.reservation_group_id;
+    const allGroupMembers = groupId
+      ? enrichedReservations.filter((reservation) => reservation.reservation_group_id === groupId)
+      : members;
+    setGroupEditDraft(allGroupMembers.map((reservation) => ({
+      reservation,
+      room_id: Number(reservation.room_id),
+      date_arrivee: String(reservation.date_arrivee).slice(0, 10),
+      date_depart: String(reservation.date_depart).slice(0, 10),
+    })));
+  };
+
+  const saveGroupEdit = async () => {
+    if (!groupEditDraft?.length) return;
+    if (groupEditDraft.some((item) => !item.room_id || !item.date_arrivee || !item.date_depart || item.date_depart <= item.date_arrivee)) {
+      toast.error('Vérifiez les chambres et les dates de chaque ligne.');
+      return;
+    }
+    setIsSavingGroup(true);
+    try {
+      for (const item of groupEditDraft) {
+        await reservationService.updateReservation(item.reservation.id, {
+          room_id: item.room_id,
+          date_arrivee: item.date_arrivee,
+          date_depart: item.date_depart,
+        });
+      }
+      await Promise.all([loadReservations(), loadRooms()]);
+      onDataChange?.();
+      setGroupEditDraft(null);
+      toast.success('Réservation groupée mise à jour');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Une chambre du groupe n’a pas pu être modifiée.');
+      await loadReservations();
+    } finally {
+      setIsSavingGroup(false);
+    }
+  };
+
   const handleValidateDiscount = async (reservation: Reservation) => {
     try {
       await reservationService.validateDiscount(reservation.id);
-      toast.success('Remise validée par la direction');
       await loadReservations();
+      onDataChange?.();
+      toast.success('Remise validée par la direction');
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Impossible de valider la remise');
     }
@@ -581,6 +688,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       setIsDeleteModalOpen(false);
       setReservationToDelete(null);
       await loadReservations();
+      onDataChange?.();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur');
     } finally {
@@ -714,7 +822,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700 bg-gray-900/60 px-3 py-2">
           <span className="text-xs text-gray-400">
-            {filteredReservations.length} réservation{filteredReservations.length > 1 ? 's' : ''}
+            {reservationRows.length} réservation{reservationRows.length > 1 ? 's' : ''}
+            {reservationRows.length !== filteredReservations.length && ` · ${filteredReservations.length} chambres`}
           </span>
           {view === 'history' && (
             <span className="text-sm font-semibold text-accent">
@@ -723,13 +832,74 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           )}
         </div>
 
-        {filteredReservations.length === 0 ? (
+        {reservationRows.length === 0 ? (
           <div className="text-center py-8 text-gray-500 text-sm">
             <Calendar size={32} className="mx-auto text-gray-600 mb-2" />
             Aucune réservation
           </div>
         ) : (
-          filteredReservations.map((res) => (
+          reservationRows.map(({ reservation: res, members }) => members.length > 1 ? (
+            <div key={`group-${res.reservation_group_id}`} className="overflow-hidden rounded-lg border border-blue-500/30 bg-gray-900">
+              <button
+                type="button"
+                onClick={() => setExpandedGroupId(expandedGroupId === res.reservation_group_id ? null : res.reservation_group_id || null)}
+                className="flex w-full flex-wrap items-center justify-between gap-3 p-3 text-left hover:bg-gray-800/60"
+              >
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-accent/20 text-xs font-bold text-accent">
+                      {res.client?.prenom?.[0] || '?'}{res.client?.nom?.[0] || '?'}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium text-white">{res.client?.prenom} {res.client?.nom || 'Inconnu'}</span>
+                        <span className="rounded-full bg-blue-500/20 px-2 py-0.5 text-[11px] text-blue-300">{members.length} chambres</span>
+                      </div>
+                      <div className="text-xs text-gray-400">Réservation groupée</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {members.map((member) => (
+                      <span key={member.id} className="rounded-md border border-gray-700 bg-gray-800 px-2 py-1 text-xs text-gray-200">
+                        Ch. {member.room?.numero || 'N/A'} · {formatDate(member.date_arrivee)} → {formatDate(member.date_depart)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold text-accent">{formatCurrency(members.reduce((sum, member) => sum + (Number(member.montant_total) || 0), 0))}</span>
+                  {expandedGroupId === res.reservation_group_id ? <ChevronUp size={16} className="text-gray-400" /> : <ChevronDown size={16} className="text-gray-400" />}
+                </div>
+              </button>
+              {expandedGroupId === res.reservation_group_id && (
+                <div className="space-y-2 border-t border-gray-800 p-3">
+                  <div className="flex justify-end">
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => handlePrintGroupInvoice(members)} className="rounded border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10">Facture d’ensemble</button>
+                      <button type="button" onClick={() => openGroupEdit(members)} className="rounded border border-accent/40 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/10">Modifier le groupe</button>
+                    </div>
+                  </div>
+                  {members.map((member) => (
+                    <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-gray-800 bg-gray-950/50 px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        <strong className="text-white">Chambre {member.room?.numero || 'N/A'}</strong>
+                        <span className="text-gray-400">{formatDate(member.date_arrivee)} → {formatDate(member.date_depart)}</span>
+                        {getStatusBadge(member.statut)}
+                        <span className="font-medium text-accent">{formatCurrency(member.montant_total || 0)}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {onCheckIn && member.statut === 'CONFIRMEE' && <button type="button" onClick={() => onCheckIn(member)} className="rounded border border-blue-500/30 px-2 py-1 text-xs text-blue-300">Check-in</button>}
+                        {onEncaisser && ['CHECKED_IN', 'EN_COURS'].includes(member.statut) && Number(member.montant_total || 0) - Number(member.montant_paye || 0) > 0.01 && <button type="button" onClick={() => onEncaisser(member)} className="rounded border border-emerald-500/30 px-2 py-1 text-xs text-emerald-300">Encaisser</button>}
+                        <button type="button" onClick={() => void handlePrintInvoice(member)} className="rounded border border-gray-700 px-2 py-1 text-xs text-gray-300">Facture</button>
+                        {member.statut !== 'ANNULEE' && member.statut !== 'TERMINEE' && <button type="button" onClick={() => handleCancel(member)} className="rounded p-1.5 text-red-400 hover:bg-red-500/10" title="Annuler cette chambre"><X size={14} /></button>}
+                        <button type="button" onClick={() => handleDeleteClick(member)} className="rounded p-1.5 text-gray-500 hover:bg-red-500/10 hover:text-red-400" title="Supprimer cette chambre"><Trash2 size={14} /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
             <div
               key={res.id}
               className={`bg-gray-900 border rounded-lg overflow-hidden transition-all
@@ -762,9 +932,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         {res.laundry_included && (
                           <span className="text-purple-400">Blanchisserie {formatCurrency(res.laundry_price || 0)}</span>
                         )}
-                                        <span className={res.pdj_inclus ? 'text-emerald-400' : 'text-gray-500'}>
-                          {res.pdj_inclus ? 'PDJ inclus' : 'PDJ non inclus'}
+                        <span className={res.pdj_inclus ? 'text-emerald-400' : 'text-gray-500'}>
+                          {mealPlanLabels[res.formule_repas || (res.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')]}
                         </span>
+                        {res.lit_bebe && <span className="text-cyan-300">Lit bébé</span>}
                         {(() => {
                           const barSpend = Number(barSpendByReservation[res.id] ?? barSpendByReservation[res.room_id] ?? 0);
                           return barSpend > 0 ? (
@@ -981,6 +1152,55 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         )}
       </div>
 
+      {groupEditDraft && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 p-4">
+          <div className="max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-xl border border-gray-700 bg-gray-900 text-black shadow-2xl">
+            <div className="flex items-center justify-between border-b border-gray-700 px-5 py-4">
+              <div>
+                <h3 className="font-semibold text-black">Modifier la réservation groupée</h3>
+                <p className="mt-1 text-xs text-black">Modifiez les chambres et les dates, puis enregistrez le groupe en une seule action.</p>
+              </div>
+              <button type="button" onClick={() => setGroupEditDraft(null)} disabled={isSavingGroup} className="rounded p-1 text-black hover:bg-gray-800" aria-label="Fermer"><X size={18} /></button>
+            </div>
+            <div className="max-h-[65vh] space-y-3 overflow-y-auto p-5">
+              {groupEditDraft.map((item, index) => {
+                const roomOccupants = (item.reservation.occupants || []).filter((occupant) => Number(occupant.room_id) === Number(item.reservation.room_id));
+                const occupantNames = roomOccupants.map((occupant) => [occupant.prenom, occupant.nom].filter(Boolean).join(' ').trim()).filter(Boolean);
+                const mealPlan = item.reservation.formule_repas || (item.reservation.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION');
+                return (
+                  <div key={item.reservation.id} className="rounded-lg border border-gray-700 bg-gray-950/50 p-3 text-black">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(130px,0.8fr)_minmax(180px,1.2fr)_minmax(180px,1.2fr)_minmax(180px,1.2fr)] md:items-end">
+                      <div className="pb-2 text-sm font-semibold text-black">Chambre {rooms.find((room) => room.id === item.room_id)?.numero || item.reservation.room?.numero || item.reservation.room_id}</div>
+                      <label className="text-xs font-medium text-black">Chambre
+                        <select value={item.room_id} onChange={(event) => setGroupEditDraft((draft) => draft?.map((row, rowIndex) => rowIndex === index ? { ...row, room_id: Number(event.target.value) } : row) || null)} className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-black">
+                          {rooms.map((room) => <option key={room.id} value={room.id}>Ch. {room.numero}</option>)}
+                        </select>
+                      </label>
+                      <label className="text-xs font-medium text-black">Arrivée
+                        <input type="date" value={item.date_arrivee} onChange={(event) => setGroupEditDraft((draft) => draft?.map((row, rowIndex) => rowIndex === index ? { ...row, date_arrivee: event.target.value } : row) || null)} className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-black" />
+                      </label>
+                      <label className="text-xs font-medium text-black">Départ
+                        <input type="date" value={item.date_depart} onChange={(event) => setGroupEditDraft((draft) => draft?.map((row, rowIndex) => rowIndex === index ? { ...row, date_depart: event.target.value } : row) || null)} className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-black" />
+                      </label>
+                    </div>
+                    <div className="mt-3 grid gap-2 border-t border-gray-300 pt-3 text-xs text-black md:grid-cols-2">
+                      <p><strong>Occupants :</strong> {occupantNames.length ? occupantNames.join(', ') : (item.reservation.client_type_client === 'SOCIETE' || item.reservation.client?.type_client === 'SOCIETE' ? 'Non renseigné pour cette chambre' : [item.reservation.client?.prenom, item.reservation.client?.nom].filter(Boolean).join(' ') || 'Non renseigné')}</p>
+                      <p><strong>Formule :</strong> {mealPlanLabels[mealPlan] || mealPlan}</p>
+                      <p><strong>Petit-déjeuner :</strong> {Number(item.reservation.pdj_tarif || 0) > 0 ? `Inclus · ${item.reservation.pdj_article_nom || 'Article non précisé'} · ${formatCurrency(item.reservation.pdj_tarif || 0)}` : (item.reservation.pdj_inclus ? 'Inclus' : 'Non inclus')}</p>
+                      <p><strong>Lit bébé :</strong> {item.reservation.lit_bebe ? 'Oui' : 'Non'} · <strong>Tarif chambre :</strong> {formatCurrency(item.reservation.montant_total || 0)}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-700 px-5 py-4">
+              <button type="button" onClick={() => setGroupEditDraft(null)} disabled={isSavingGroup} className="rounded border border-gray-600 px-4 py-2 text-sm text-black">Annuler</button>
+              <button type="button" onClick={() => void saveGroupEdit()} disabled={isSavingGroup} className="rounded bg-accent px-4 py-2 text-sm font-semibold text-black disabled:opacity-50">{isSavingGroup ? 'Enregistrement…' : 'Enregistrer le groupe'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {invoiceBeingEdited && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
           <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-gray-300 bg-white text-black">
@@ -1069,3 +1289,4 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     </div>
   );
 };
+

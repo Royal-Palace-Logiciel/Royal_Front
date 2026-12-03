@@ -22,6 +22,7 @@ type ViewMode = 'grid' | 'month';
 
 interface ReservationPlanningProps {
   onCreate: (prefill?: Partial<Reservation>) => void;
+  onCreateMultiple?: (prefills: Partial<Reservation>[]) => void;
   onDetails: (reservation: Reservation) => void;
   onDataChange?: () => void;
   refreshTrigger?: number;
@@ -81,7 +82,7 @@ const clientName = (reservation: Reservation) => [reservation.client?.prenom, re
   .join(' ')
   || `Réservation #${reservation.id}`;
 
-export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onDetails, onDataChange, refreshTrigger }) => {
+export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onDetails, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const { reservations, loading: reservationsLoading, loadReservations } = useReservations();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -91,7 +92,9 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [roomStatusFilter, setRoomStatusFilter] = useState('TOUS');
   const [context, setContext] = useState<{ x: number; y: number; room: Room; day: string; reservation?: Reservation } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draggedReservation, setDraggedReservation] = useState<Reservation | null>(null);
   const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
 
   const days = useMemo(() => Array.from({ length: viewMode === 'grid' ? 14 : 35 }, (_, index) =>
     addDays(viewMode === 'grid' ? anchorDate : `${anchorDate.slice(0, 7)}-01`, index)
@@ -118,6 +121,17 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const selectedRooms = filteredRooms.filter((room) =>
     selectedCellsHasRoom(room.id)
   );
+  const selectedReservationPrefills = Array.from(selectedCells)
+    .map((key) => {
+      const [roomIdText, day] = key.split(':');
+      const roomId = Number(roomIdText);
+      const room = rooms.find((item) => item.id === roomId);
+      if (!room || reservationForCell(filteredReservations, roomId, day)
+        || ['MAINTENANCE', 'HORS_SERVICE'].includes(String(room.statut).toUpperCase())) return null;
+      return { room_id: roomId, date_arrivee: day, date_depart: addDays(day, 1) } as Partial<Reservation>;
+    })
+    .filter((item): item is Partial<Reservation> => item !== null)
+    .sort((a, b) => String(a.date_arrivee).localeCompare(String(b.date_arrivee)) || Number(a.room_id) - Number(b.room_id));
 
   function selectedCellsHasRoom(roomId: number) {
     return Array.from(selectedCells).some((key) => key.startsWith(`${roomId}:`));
@@ -195,6 +209,22 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
     }
   };
 
+  const moveReservationToRoom = async (reservation: Reservation, room: Room) => {
+    if (reservation.room_id === room.id) return;
+    setBusy(true);
+    try {
+      await reservationService.updateReservation(reservation.id, { room_id: room.id });
+      toast.success(`Réservation #${reservation.id} déplacée vers la chambre ${room.numero}`);
+      await Promise.all([loadRooms(), loadReservations()]);
+      onDataChange?.();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de déplacer cette réservation');
+    } finally {
+      setDraggedReservation(null);
+      setBusy(false);
+    }
+  };
+
   const renderCell = (room: Room, day: string) => {
     const reservation = reservationForCell(filteredReservations, room.id, day);
     const isRoomUnavailable = room.statut === 'HORS_SERVICE' || room.statut === 'MAINTENANCE';
@@ -204,7 +234,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         type="button"
         key={`${room.id}-${day}`}
         onClick={(event) => {
-          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+          if (isMultiSelectMode || event.ctrlKey || event.metaKey || event.shiftKey) {
             toggleCell(room.id, day, true);
             return;
           }
@@ -213,7 +243,22 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           else onCreate({ room_id: room.id, date_arrivee: day, date_depart: addDays(day, 1) });
         }}
         onContextMenu={(event) => openContext(event, room, day)}
-        className={`relative min-h-16 min-w-28 border-r border-b border-base p-1.5 text-left transition-colors hover:bg-accent/10 ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
+        draggable={Boolean(reservation)}
+        onDragStart={(event) => {
+          if (!reservation) return;
+          setDraggedReservation(reservation);
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', String(reservation.id));
+        }}
+        onDragEnd={() => setDraggedReservation(null)}
+        onDragOver={(event) => {
+          if (draggedReservation && !reservation && !isRoomUnavailable) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (draggedReservation && !reservation && !isRoomUnavailable) void moveReservationToRoom(draggedReservation, room);
+        }}
+        className={`relative min-h-16 min-w-28 border-r border-b border-base p-1.5 text-left transition-colors hover:bg-accent/10 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
         title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
@@ -235,9 +280,10 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-bold text-primary"><CalendarDays size={20} className="text-accent" /> Planning des réservations</h3>
-          <p className="text-xs text-muted">Cliquez pour consulter ou créer. Clic droit pour les actions rapides.</p>
+          <p className="text-xs text-muted">Activez la sélection multiple pour choisir plusieurs chambres et dates, puis créez-les en une seule fois.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => { setIsMultiSelectMode((active) => !active); setSelectedCells(new Set()); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isMultiSelectMode ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>{isMultiSelectMode ? 'Terminer la sélection' : 'Sélection multiple'}</button>
           <button type="button" onClick={() => setViewMode('grid')} className={`rounded-lg px-3 py-2 text-xs font-medium ${viewMode === 'grid' ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>14 jours</button>
           <button type="button" onClick={() => setViewMode('month')} className={`rounded-lg px-3 py-2 text-xs font-medium ${viewMode === 'month' ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>Mois</button>
           <button type="button" onClick={() => { void Promise.all([loadRooms(), loadReservations()]); }} className="rounded-lg bg-surface-2 p-2 text-muted hover:text-primary" title="Actualiser"><RefreshCw size={16} /></button>
@@ -265,10 +311,11 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
               <span className="ml-1 text-muted">Ctrl/Cmd + clic pour ajouter.</span>
             </div>
             <div className="flex flex-wrap gap-2">
+              {onCreateMultiple && <button type="button" disabled={busy || !selectedReservationPrefills.length} onClick={() => { setSelectedCells(new Set()); setIsMultiSelectMode(false); onCreateMultiple(selectedReservationPrefills); }} className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black disabled:opacity-40">Créer la réservation ({selectedReservationPrefills.length} chambre(s))</button>}
               <button type="button" disabled={busy} onClick={() => void runBulkRoomAction('release')} className="rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-700 disabled:opacity-40">Libérer</button>
               <button type="button" disabled={busy} onClick={() => void runBulkRoomAction('maintenance')} className="rounded-lg bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-700 disabled:opacity-40">Maintenance</button>
               <button type="button" disabled={busy} onClick={() => void runBulkRoomAction('block')} className="rounded-lg bg-red-500/15 px-3 py-2 text-xs font-medium text-red-700 disabled:opacity-40">Bloquer</button>
-              <button type="button" onClick={() => setSelectedCells(new Set())} className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">Annuler</button>
+              <button type="button" onClick={() => { setSelectedCells(new Set()); setIsMultiSelectMode(false); }} className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">Annuler</button>
             </div>
           </div>
         )}

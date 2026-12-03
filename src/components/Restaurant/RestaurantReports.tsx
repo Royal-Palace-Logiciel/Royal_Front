@@ -3,6 +3,7 @@ import { Clipboard, Printer, Save } from 'lucide-react';
 import { formatCurrency } from '../../utils/data';
 import { printThermalText } from '../../utils/thermalPrint';
 import * as restaurantService from '../../services/restaurantService';
+import api from '../../lib/api';
 import type { Order } from './types';
 
 type ReportStock = { quantite: number; unite?: string };
@@ -21,6 +22,7 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [savedReportText, setSavedReportText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [hotelBreakfast, setHotelBreakfast] = useState<{ total: number; items: Array<{ article: string; quantite: number; montant: number }> }>({ total: 0, items: [] });
 
   useEffect(() => {
     let active = true;
@@ -34,6 +36,9 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
       })
       .catch((error) => console.error('Erreur chargement rapport restaurant:', error))
       .finally(() => { if (active) setIsLoadingReport(false); });
+    void api.get('/api/restaurant/reports/hotel-breakfast', { params: { date: reportDate } })
+      .then((response) => { if (active) setHotelBreakfast(response.data?.data || { total: 0, items: [] }); })
+      .catch((error) => console.error('Erreur chargement petit-déjeuner hôtel:', error));
     return () => { active = false; };
   }, [reportDate]);
 
@@ -64,6 +69,9 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
     `Gerante : ${personnel.gerante || '-'}`, `Hotesse : ${personnel.hotesse || '-'}`, `Cuisine : ${personnel.cuisine || '-'}`, `Accueil : ${personnel.accueil || '-'}`, `Securite : ${personnel.securite || '-'}`,
     '', 'INDICATEURS DE LA JOURNEE',
     `C1 : ${formatCurrency(metrics.c1)}`, `Mvola : ${formatCurrency(metrics.mvola)}`, `TPE : ${formatCurrency(metrics.tpe)}`, `Gratuit : ${manual.gratuit || formatCurrency(metrics.gratuit)}`, `Tables occupees : ${metrics.tableOccupee}`, `NP : ${formatCurrency(metrics.np)}`, `Credit : ${formatCurrency(metrics.credit)}`, `Bouteilles : ${manual.bouteille || metrics.bouteilles}`, `Depense : ${manual.depense || '0'}`, `Pourboire : ${manual.pourboire || '0'}`,
+    '', 'PETIT-DEJEUNER HOTEL (INCLUS AUX RESERVATIONS)',
+    ...hotelBreakfast.items.map((item) => `${item.article} - ${item.quantite} chambre(s) - ${formatCurrency(item.montant)}`),
+    `Total petit-déjeuner hôtel : ${formatCurrency(hotelBreakfast.total)}`,
   ].join('\n');
 
   const saveReport = async () => {
@@ -85,6 +93,18 @@ export const RestaurantReports: React.FC<Props> = ({ orders, stock }) => {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="text-lg font-semibold text-primary">Rapport journalier — Restaurant</h3><p className="text-xs text-muted">Personnel, caisse et activités de la journée.</p></div><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></div>
         <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">{personnelFields.map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
         <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la journée</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}{([['Dépense', 'depense'], ['Bouteille ajoutée', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}</div></div>
+        <div className="rounded-lg border border-base bg-surface-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold text-primary">Petit-déjeuner — Hôtel / Hébergement</h4>
+            <strong className="text-accent">{formatCurrency(hotelBreakfast.total)}</strong>
+          </div>
+          <p className="mb-2 text-xs text-muted">Origine : Hôtel / Hébergement. Tarif informatif du petit-déjeuner, non ajouté au total des réservations.</p>
+          {hotelBreakfast.items.length ? hotelBreakfast.items.map((item) => (
+            <div key={item.article} className="flex justify-between gap-3 border-t border-base py-1.5 text-sm text-primary">
+              <span>{item.article} · {item.quantite} chambre(s)</span><span>{formatCurrency(item.montant)}</span>
+            </div>
+          )) : <p className="text-sm text-muted">Aucun petit-déjeuner hôtel prévu à cette date.</p>}
+        </div>
         {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
         <div className="flex flex-col gap-3 border-t border-base pt-4 print:hidden sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-primary">Actions du rapport</p><p className="text-xs text-muted">Enregistrez vos modifications ou préparez une version papier.</p></div><div className="flex flex-col gap-2 sm:flex-row"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} aria-label="Enregistrer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-accent/20 transition-all hover:-translate-y-0.5 hover:shadow-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"><Save size={17} aria-hidden="true" /> {isSaving ? 'Enregistrement en cours…' : 'Enregistrer le rapport'}</button><button type="button" onClick={() => printThermalText('Rapport Restaurant', buildReportText())} aria-label="Imprimer le rapport Restaurant" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"><Printer size={17} aria-hidden="true" /> Imprimer le rapport</button></div></div>
         {savedReportText && <div className="space-y-2 print:hidden"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold text-primary">Rapport texte copiable</h4><button type="button" className="action secondary" onClick={() => void navigator.clipboard.writeText(savedReportText).then(() => setCopied(true))}><Clipboard size={15} /> {copied ? 'Copié' : 'Copier'}</button></div><textarea readOnly value={savedReportText} aria-label="Rapport Restaurant généré" className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 text-sm leading-6 text-primary outline-none" /></div>}

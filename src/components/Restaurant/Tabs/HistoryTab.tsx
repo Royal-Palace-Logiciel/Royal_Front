@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { CalendarDays, History, RefreshCw } from 'lucide-react';
 import { Button, Input } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
@@ -22,6 +22,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [totalCollected, setTotalCollected] = useState(0);
+  const [restaurantCollected, setRestaurantCollected] = useState(0);
+  const [hotelBreakfastTotal, setHotelBreakfastTotal] = useState(0);
   const [totalPayments, setTotalPayments] = useState(0);
   const [paidOrders, setPaidOrders] = useState<RestaurantHistoryPayment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,6 +33,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
     if (!fromDate || !toDate || fromDate > toDate) {
       setError('La date de début doit être antérieure ou égale à la date de fin.');
       setTotalCollected(0);
+      setRestaurantCollected(0);
+      setHotelBreakfastTotal(0);
       setTotalPayments(0);
       setPaidOrders([]);
       setIsLoading(false);
@@ -45,6 +49,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
         if (cancelled) return;
         if (!response.success) throw new Error(response.message || 'Impossible de charger l’historique.');
         setTotalCollected(Number(response.data?.total_collected || 0));
+        setRestaurantCollected(Number(response.data?.restaurant_collected || 0));
+        setHotelBreakfastTotal(Number(response.data?.hotel_breakfast_total || 0));
         setTotalPayments(Number(response.data?.total_payments || 0));
         setPaidOrders(response.data?.paid_orders || []);
       })
@@ -53,6 +59,8 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
         console.error('Erreur chargement total historique Restaurant:', loadError);
         setError('Le total encaissé n’a pas pu être chargé.');
         setTotalCollected(0);
+        setRestaurantCollected(0);
+        setHotelBreakfastTotal(0);
         setTotalPayments(0);
         setPaidOrders([]);
       })
@@ -69,7 +77,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
             <History size={18} className="text-accent" />
             <h3 className="font-semibold text-primary">Historique</h3>
           </div>
-          <p className="mt-1 text-sm text-secondary">Total des encaissements Restaurant</p>
+          <p className="mt-1 text-sm text-secondary">Historique Restaurant et Hôtel / Hébergement</p>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Input label="Du" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
@@ -78,7 +86,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-secondary">{totalPayments} encaissement{totalPayments === 1 ? '' : 's'} sur la période</p>
+        <p className="text-sm text-secondary">{totalPayments} ligne{totalPayments === 1 ? '' : 's'} sur la période</p>
         <Button type="button" variant="secondary" size="sm" onClick={() => { setFromDate(today); setToDate(today); }} disabled={isLoading}>
           <RefreshCw size={14} /> Aujourd’hui
         </Button>
@@ -89,13 +97,17 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
       ) : (
         <>
           <div className="rounded-2xl border border-accent/25 bg-accent/10 px-5 py-8 text-center">
-            <p className="text-sm font-medium text-secondary">Total encaissé sur la période</p>
+            <p className="text-sm font-medium text-secondary">Total historique sur la période</p>
             <p className="mt-3 text-3xl font-bold tracking-tight text-accent">{isLoading ? 'Chargement...' : formatCurrency(totalCollected)}</p>
-            <div className="mt-3 flex items-center justify-center gap-2 text-xs text-muted"><CalendarDays size={14} /> Encaissements confirmés</div>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
+              <span>Restaurant encaissé : {formatCurrency(restaurantCollected)}</span>
+              <span>Petit-déjeuner Hôtel / Hébergement : {formatCurrency(hotelBreakfastTotal)}</span>
+            </div>
+            <div className="mt-2 flex items-center justify-center gap-2 text-xs text-muted"><CalendarDays size={14} /> Petit-déjeuners comptés par date de service</div>
           </div>
 
           <section className="space-y-3">
-            <h4 className="font-semibold text-primary">Commandes encaissées</h4>
+            <h4 className="font-semibold text-primary">Commandes encaissées et petit-déjeuners Hôtel / Hébergement</h4>
             {isLoading ? (
               <p className="rounded-xl border border-base bg-surface-2 px-4 py-5 text-center text-sm text-muted">Chargement des commandes...</p>
             ) : paidOrders.length === 0 ? (
@@ -105,8 +117,10 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                 {paidOrders.map((payment) => (
                   <div key={payment.payment_id} className="overflow-hidden rounded-xl border border-base bg-surface-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base px-4 py-2 text-xs text-muted">
-                      <span>Commande #{payment.order_id}{payment.table_numero ? ` · Table ${payment.table_numero}` : ''}</span>
-                      <span>{new Date(payment.date_paiement).toLocaleString('fr-FR')}</span>
+                      <span>{payment.origine === 'HEBERGEMENT'
+                        ? `Hôtel / Hébergement · Réservation #${payment.reservation_id}${payment.chambre ? ` · Chambre ${payment.chambre}` : ''}`
+                        : `Commande #${payment.order_id}${payment.table_numero ? ` · Table ${payment.table_numero}` : ''}`}</span>
+                      <span>{payment.origine === 'HEBERGEMENT' ? `Service dès le ${new Date(payment.date_paiement).toLocaleDateString('fr-FR')}` : new Date(payment.date_paiement).toLocaleString('fr-FR')}</span>
                     </div>
                     {payment.items.length === 0 ? (
                       <p className="px-4 py-3 text-sm text-muted">Aucun article détaillé pour cette commande.</p>
@@ -132,3 +146,4 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
     </div>
   );
 };
+

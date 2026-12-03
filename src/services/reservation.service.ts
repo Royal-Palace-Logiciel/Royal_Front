@@ -11,11 +11,16 @@ export interface ReservationPaymentInput {
 }
 
 export interface ReservationFormData {
+  reservation_group_id?: string;
   client_id: number;
   room_id: number;
   date_arrivee: string;
   date_depart: string;
   pdj_inclus?: boolean;
+  formule_repas?: Reservation['formule_repas'];
+  pdj_article_nom?: string;
+  pdj_tarif?: number;
+  lit_bebe?: boolean;
   moyen_paiement?: HotelPaymentMethod;
   origine_reservation?: ReservationOrigin;
   montant_total: number;
