@@ -375,12 +375,15 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     setRoomAvailabilityError(null);
     
     // Check room availability if dates are set
-    if (formData.date_arrivee && formData.date_depart && !initialData) {
+    if (formData.date_arrivee && formData.date_depart) {
       try {
-        const response = await api.get(`/api/hebergement/rooms/availability?room_id=${roomId}&date_arrivee=${formData.date_arrivee}&date_depart=${formData.date_depart}`);
+        const exclude = initialData ? `&exclude_reservation_id=${initialData.id}` : '';
+        const response = await api.get(`/api/hebergement/rooms/availability?room_id=${roomId}&date_arrivee=${formData.date_arrivee}&date_depart=${formData.date_depart}${exclude}`);
         const data = response.data.data;
         if (!data.available) {
-          setShowAvailabilityModal(true);
+          setRoomAvailabilityError('Cette chambre est déjà réservée sur cette période.');
+        } else {
+          setRoomAvailabilityError(null);
         }
       } catch (error) {
         console.error('Error checking room availability:', error);
@@ -490,11 +493,14 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     setIsArrivalCalendarOpen(false);
     calculateTotal(selectedRoom, arrivee, depart);
 
-    if (formData.room_id && arrivee && depart && !initialData) {
+    if (formData.room_id && arrivee && depart) {
       try {
-        const response = await api.get(`/api/hebergement/rooms/availability?room_id=${formData.room_id}&date_arrivee=${arrivee}&date_depart=${depart}`);
+        const exclude = initialData ? `&exclude_reservation_id=${initialData.id}` : '';
+        const response = await api.get(`/api/hebergement/rooms/availability?room_id=${formData.room_id}&date_arrivee=${arrivee}&date_depart=${depart}${exclude}`);
         if (!response.data.data.available) {
-          setShowAvailabilityModal(true);
+          setRoomAvailabilityError('Cette chambre est déjà réservée sur cette période.');
+        } else {
+          setRoomAvailabilityError(null);
         }
       } catch (error) {
         console.error('Error checking room availability:', error);
@@ -640,18 +646,20 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     setApiError(null);
 
     try {
-      // Check room availability before creating new reservation
-      if (!initialData && formData.room_id && formData.date_arrivee && formData.date_depart) {
+      // Recheck availability for new reservations and room changes before saving.
+      if (formData.room_id && formData.date_arrivee && formData.date_depart) {
         try {
-          const response = await api.get(`/api/hebergement/rooms/availability?room_id=${formData.room_id}&date_arrivee=${formData.date_arrivee}&date_depart=${formData.date_depart}`);
+          const exclude = initialData ? `&exclude_reservation_id=${initialData.id}` : '';
+          const response = await api.get(`/api/hebergement/rooms/availability?room_id=${formData.room_id}&date_arrivee=${formData.date_arrivee}&date_depart=${formData.date_depart}${exclude}`);
           if (!response.data.data.available) {
-            setShowAvailabilityModal(true);
+            setRoomAvailabilityError('Cette chambre est déjà réservée sur cette période.');
+            toast.error('Cette chambre est déjà réservée sur cette période.');
             setIsSubmitting(false);
             return;
           }
         } catch (error) {
           console.error('Error checking room availability:', error);
-          // Continue with submission if availability check fails
+          // Le serveur vérifie aussi la disponibilité lors de la mise à jour.
         }
       }
 

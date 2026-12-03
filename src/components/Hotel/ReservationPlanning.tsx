@@ -91,6 +91,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [roomStatusFilter, setRoomStatusFilter] = useState('TOUS');
   const [context, setContext] = useState<{ x: number; y: number; room: Room; day: string; reservation?: Reservation } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draggedReservation, setDraggedReservation] = useState<Reservation | null>(null);
   const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
 
   const days = useMemo(() => Array.from({ length: viewMode === 'grid' ? 14 : 35 }, (_, index) =>
@@ -195,6 +196,22 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
     }
   };
 
+  const moveReservationToRoom = async (reservation: Reservation, room: Room) => {
+    if (reservation.room_id === room.id) return;
+    setBusy(true);
+    try {
+      await reservationService.updateReservation(reservation.id, { room_id: room.id });
+      toast.success(`Réservation #${reservation.id} déplacée vers la chambre ${room.numero}`);
+      await Promise.all([loadRooms(), loadReservations()]);
+      onDataChange?.();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de déplacer cette réservation');
+    } finally {
+      setDraggedReservation(null);
+      setBusy(false);
+    }
+  };
+
   const renderCell = (room: Room, day: string) => {
     const reservation = reservationForCell(filteredReservations, room.id, day);
     const isRoomUnavailable = room.statut === 'HORS_SERVICE' || room.statut === 'MAINTENANCE';
@@ -213,7 +230,22 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           else onCreate({ room_id: room.id, date_arrivee: day, date_depart: addDays(day, 1) });
         }}
         onContextMenu={(event) => openContext(event, room, day)}
-        className={`relative min-h-16 min-w-28 border-r border-b border-base p-1.5 text-left transition-colors hover:bg-accent/10 ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
+        draggable={Boolean(reservation)}
+        onDragStart={(event) => {
+          if (!reservation) return;
+          setDraggedReservation(reservation);
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', String(reservation.id));
+        }}
+        onDragEnd={() => setDraggedReservation(null)}
+        onDragOver={(event) => {
+          if (draggedReservation && !reservation && !isRoomUnavailable) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (draggedReservation && !reservation && !isRoomUnavailable) void moveReservationToRoom(draggedReservation, room);
+        }}
+        className={`relative min-h-16 min-w-28 border-r border-b border-base p-1.5 text-left transition-colors hover:bg-accent/10 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
         title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
