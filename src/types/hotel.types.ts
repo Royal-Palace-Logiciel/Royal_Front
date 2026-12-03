@@ -80,12 +80,15 @@ export interface ReservationPayment {
 
 export interface Reservation {
   id: number;
+  reservation_group_id?: string | null;
   client_id: number;
   room_id: number;
   date_arrivee: string;
   date_depart: string;
   pdj_inclus?: boolean;
   formule_repas?: 'SANS_PENSION' | 'PETIT_DEJEUNER' | 'BED_AND_BREAKFAST' | 'DEMI_PENSION' | 'PENSION_COMPLETE';
+  pdj_article_nom?: string;
+  pdj_tarif?: number;
   lit_bebe?: boolean;
   moyen_paiement?: 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT' | 'CREDIT' | 'GRATUIT';
   montant_total: number | null;
@@ -116,6 +119,10 @@ export interface Reservation {
   est_payee?: boolean | number;
   client?: Client;
   room?: Room;
+  client_nom?: string;
+  client_prenom?: string;
+  client_type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR';
+  room_numero?: string;
   created_by?: number | null;
   modified_by?: number | null;
   created_by_nom?: string;

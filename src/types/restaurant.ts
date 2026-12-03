@@ -60,14 +60,18 @@ export interface Order {
 }
 
 export interface RestaurantHistoryPayment {
-  payment_id: number;
-  order_id: number;
+  payment_id: number | string;
+  order_id: number | null;
+  reservation_id?: number;
+  origine?: 'RESTAURANT' | 'HEBERGEMENT';
+  chambre?: string | null;
+  date_fin_service?: string;
   date_paiement: string;
   montant: number;
   moyen_paiement: string | null;
   table_numero: string | null;
   items: Array<{
-    id: number;
+    id: number | string;
     quantite: number;
     prix_unitaire: number;
     product_nom: string;

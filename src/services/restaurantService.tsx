@@ -63,6 +63,8 @@ export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
   api.get<ApiResponse<{
     total_payments: number;
     total_collected: number;
+    restaurant_collected: number;
+    hotel_breakfast_total: number;
     paid_orders: RestaurantHistoryPayment[];
   }>>('/api/restaurant/orders/history-total', {
     params: { date_debut: dateDebut, date_fin: dateFin },

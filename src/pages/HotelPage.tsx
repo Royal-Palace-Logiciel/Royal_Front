@@ -1,4 +1,4 @@
-// src/pages/HotelPage.tsx
+﻿// src/pages/HotelPage.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Hotel,
@@ -40,6 +40,7 @@ import { MaintenanceManager } from '../components/Hotel/HotelMaintenanceManager'
 import { HousekeepingManager } from '../components/Hotel/HotelHousekeepingManager';
 import { HotelReservationCollectionReport } from '../components/Hotel/HotelReservationCollectionReport';
 import { HotelDailyOperationsReport } from '../components/Hotel/HotelDailyOperationsReport';
+import { HotelRoomingList } from '../components/Hotel/HotelRoomingList';
 import { HotelDailyReport } from '../components/Hotel/HotelDailyReport';
 import { ClientSearch } from '../components/Hotel/ClientSearch';
 import { RoomFormModal } from '../components/Hotel/Modal/RoomFormModal';
@@ -66,6 +67,7 @@ interface Tab {
 
 const tabs: Tab[] = [
   { id: 'reservations', label: 'Réservations', icon: Calendar, mobileLabel: 'Réserv.' },
+  { id: 'roomingList', label: 'Rooming List', icon: BedDouble, mobileLabel: 'Rooming' },
   { id: 'chambres', label: 'Chambres', icon: DoorOpen, mobileLabel: 'Chambres' },
   { id: 'clients', label: 'Clients', icon: Users, mobileLabel: 'Clients' },
   { id: 'equipements', label: 'Équipements', icon: Sparkles, mobileLabel: 'Équip.' },
@@ -579,6 +581,9 @@ const HotelPage: React.FC = () => {
             )}
           </div>
         )}
+        {activeTab === 'roomingList' && (
+          <HotelRoomingList reservations={reservationsData} rooms={roomsData} refreshTrigger={dataRefreshKey} />
+        )}
         {activeTab === 'historiqueReservations' && (
           <div className="overflow-x-auto">
             <ReservationList
@@ -810,3 +815,4 @@ const HotelPage: React.FC = () => {
 };
 
 export default HotelPage;
+
