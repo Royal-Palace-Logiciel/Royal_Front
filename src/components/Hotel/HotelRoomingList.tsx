@@ -82,7 +82,8 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
       const checkedIn = ['CHECKED_IN', 'EN_COURS'].includes(status);
       // Le statut de check-in confirme une présence réelle, même si les dates
       // prévues ont été modifiées ou si le check-in a été fait en avance.
-      return checkedIn || (arrivalDate < reportDate && departureDate > reportDate);
+      return departureDate > reportDate
+        && (arrivalDate < reportDate || (checkedIn && arrivalDate <= reportDate));
     });
   // Le statut et les dates sont évalués chambre par chambre, même dans un groupe.
   const inHouse = inHouseMatches
@@ -92,14 +93,9 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
       && !['CHECKED_IN', 'EN_COURS'].includes(String(reservation.statut).toUpperCase()));
   // Affiche aussi les autres chambres d'un groupe sélectionné, mais seulement
   // en arrivée si elles ne sont pas elles-mêmes présentes en chambre.
-  const relevantGroupIds = new Set([...inHouseMatches, ...arrivalMatches]
-    .map((reservation) => reservation.reservation_group_id)
-    .filter((groupId): groupId is string => Boolean(groupId)));
   const inHouseIds = new Set(inHouseMatches.map((reservation) => reservation.id));
-  const arrivals = validReservations
-    .filter((reservation) => !inHouseIds.has(reservation.id)
-      && (arrivalMatches.some((match) => match.id === reservation.id)
-        || Boolean(reservation.reservation_group_id && relevantGroupIds.has(reservation.reservation_group_id))))
+  const arrivals = arrivalMatches
+    .filter((reservation) => !inHouseIds.has(reservation.id))
     .sort((left, right) => sortByRoom(left, right, roomById));
 
   const occupantsForRoom = (reservation: Reservation) => {

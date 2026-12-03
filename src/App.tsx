@@ -103,7 +103,7 @@ function App() {
                 element={
                   <ProtectedRoute
                     moduleId="spa"
-                    allowedRoles={['admin', 'manager', 'caisse', 'caissier']}
+                    allowedRoles={['admin', 'manager', 'caisse', 'caissier', 'receptioniste']}
                   />
                 }
               >
