@@ -36,7 +36,6 @@ import { useRooms } from '../../hooks/useRooms';
 import { useReservations } from '../../hooks/useReservations';
 import { useClients } from '../../hooks/useClients';
 import { hotelReportService } from '../../services/hotelReport.service';
-import { HotelReportWhatsapp } from './HotelReportWhatsapp';
 import AuthService from '../../services/authService';
 import { printThermalText } from '../../utils/thermalPrint';
 
@@ -832,7 +831,7 @@ export const HotelDailyReport: React.FC<HotelDailyReportProps> = ({ refreshTrigg
       {/* Rapport texte */}
       <div className="space-y-2 rounded-2xl border border-base bg-surface p-4 print:hidden">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold text-primary">Rapport texte (copiable / WhatsApp)</h4>
+          <h4 className="text-sm font-semibold text-primary">Rapport texte</h4>
           <button
             type="button"
             onClick={() => void copyReport()}
@@ -849,9 +848,6 @@ export const HotelDailyReport: React.FC<HotelDailyReportProps> = ({ refreshTrigg
           className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 font-mono text-xs leading-6 text-primary outline-none"
         />
       </div>
-
-      {/* Envoi WhatsApp */}
-      <HotelReportWhatsapp reportDate={reportDate} savedAt={savedAt} />
 
       {/* Légende */}
       <div className="rounded-2xl border border-base bg-surface p-4 print:hidden">

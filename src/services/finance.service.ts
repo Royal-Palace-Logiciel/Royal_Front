@@ -47,10 +47,6 @@ export interface FinancialTransaction {
   reservation_client_nom?: string;
   reservation_client_prenom?: string;
   reservation_room_numero?: string;
-  reservation_date_arrivee?: string | null;
-  reservation_date_depart?: string | null;
-  reservation_invoice_number?: string | null;
-  reservation_pax?: number | string;
 }
 
 export interface InvoiceWithDetails extends Invoice {

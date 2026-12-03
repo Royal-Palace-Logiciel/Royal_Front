@@ -38,10 +38,8 @@ import { ReservationPlanning } from '../components/Hotel/ReservationPlanning';
 import { EquipmentManager } from '../components/Hotel/HotelEquipmentManager';
 import { MaintenanceManager } from '../components/Hotel/HotelMaintenanceManager';
 import { HousekeepingManager } from '../components/Hotel/HotelHousekeepingManager';
-import { HotelReservationCollectionReport } from '../components/Hotel/HotelReservationCollectionReport';
 import { HotelDailyOperationsReport } from '../components/Hotel/HotelDailyOperationsReport';
 import { HotelRoomingList } from '../components/Hotel/HotelRoomingList';
-import { HotelDailyReport } from '../components/Hotel/HotelDailyReport';
 import { ClientSearch } from '../components/Hotel/ClientSearch';
 import { RoomFormModal } from '../components/Hotel/Modal/RoomFormModal';
 import { ReservationFormModal } from '../components/Hotel/Modal/ReservationFormModal';
@@ -650,19 +648,11 @@ const HotelPage: React.FC = () => {
           </div>
         )}
         {activeTab === 'rapports' && (
-          <div className="space-y-6">
-            <HotelReservationCollectionReport
-              reservations={reservationsData}
-              rooms={roomsData}
-              refreshTrigger={dataRefreshKey}
-            />
-            <HotelDailyOperationsReport
-              reservations={reservationsData}
-              rooms={roomsData}
-              refreshTrigger={dataRefreshKey}
-            />
-            <HotelDailyReport refreshTrigger={dataRefreshKey} />
-          </div>
+          <HotelDailyOperationsReport
+            reservations={reservationsData}
+            rooms={roomsData}
+            refreshTrigger={dataRefreshKey}
+          />
         )}
         {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
           <div className="overflow-x-auto">
