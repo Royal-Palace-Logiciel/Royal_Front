@@ -179,6 +179,8 @@ const HotelPage: React.FC = () => {
   const [selectedReservation, setSelectedReservation] = useState<Reservation | null>(null);
   const [reservationPrefill, setReservationPrefill] = useState<Partial<Reservation> | undefined>();
   const [reservationScheduleLocked, setReservationScheduleLocked] = useState(false);
+  const [reservationBatch, setReservationBatch] = useState<Partial<Reservation>[]>([]);
+  const [reservationBatchIndex, setReservationBatchIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -497,12 +499,23 @@ const HotelPage: React.FC = () => {
               refreshTrigger={dataRefreshKey}
               onDataChange={() => setDataRefreshKey((prev) => prev + 1)}
               onCreate={(prefill) => {
+                setReservationBatch([]);
                 setSelectedReservation(null);
                 setReservationPrefill(prefill);
                 setReservationScheduleLocked(true);
                 setIsReservationModalOpen(true);
               }}
+              onCreateMultiple={(prefills) => {
+                if (!prefills.length) return;
+                setReservationBatch(prefills);
+                setReservationBatchIndex(0);
+                setSelectedReservation(null);
+                setReservationPrefill(prefills[0]);
+                setReservationScheduleLocked(true);
+                setIsReservationModalOpen(true);
+              }}
               onDetails={(res) => {
+                setReservationBatch([]);
                 setReservationPrefill(undefined);
                 setSelectedReservation(res);
                 setReservationScheduleLocked(true);
@@ -519,6 +532,7 @@ const HotelPage: React.FC = () => {
               }}
               onEncaisser={handleEncaisser}
               onCheckIn={handleCheckIn}
+              onDataChange={() => setDataRefreshKey((prev) => prev + 1)}
               refreshTrigger={dataRefreshKey}
               paymentCancelledTrigger={paymentCancelledTrigger}
             />
@@ -576,6 +590,7 @@ const HotelPage: React.FC = () => {
               }}
               onEncaisser={handleEncaisser}
               onCheckIn={handleCheckIn}
+              onDataChange={() => setDataRefreshKey((prev) => prev + 1)}
               refreshTrigger={dataRefreshKey}
               paymentCancelledTrigger={paymentCancelledTrigger}
             />
@@ -676,16 +691,22 @@ const HotelPage: React.FC = () => {
           setSelectedReservation(null);
           setReservationPrefill(undefined);
           setReservationScheduleLocked(false);
+          setReservationBatch([]);
+          setReservationBatchIndex(0);
         }}
         initialData={selectedReservation}
         prefill={reservationPrefill}
         scheduleLocked={reservationScheduleLocked}
+        batchSelections={reservationBatch}
+        batchCurrentIndex={reservationBatchIndex}
         onSuccess={() => {
           setDataRefreshKey((prev) => prev + 1);
           setIsReservationModalOpen(false);
           setSelectedReservation(null);
           setReservationPrefill(undefined);
           setReservationScheduleLocked(false);
+          setReservationBatch([]);
+          setReservationBatchIndex(0);
         }}
       />
 

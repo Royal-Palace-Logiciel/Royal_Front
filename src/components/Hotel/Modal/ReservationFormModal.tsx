@@ -107,6 +107,8 @@ interface ReservationFormModalProps {
   initialData: Reservation | null;
   prefill?: Partial<Reservation>;
   scheduleLocked?: boolean;
+  batchSelections?: Partial<Reservation>[];
+  batchCurrentIndex?: number;
   onSuccess?: () => void;
 }
 
@@ -116,6 +118,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   initialData,
   prefill,
   scheduleLocked = false,
+  batchSelections = [],
+  batchCurrentIndex = 0,
   onSuccess,
 }) => {
   // Récupération des données
@@ -179,6 +183,10 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   // Transferts & excursions saisis manuellement (hors remise, ajoutés au total)
   const [extraServices, setExtraServices] = useState<ReservationExtraService[]>([]);
   const extrasTotal = extraServices.reduce((sum, item) => sum + (Number(item.prix) || 0), 0);
+  const isBatchCreation = !initialData && batchSelections.length > 1;
+  const occupantSelectableRooms = isBatchCreation
+    ? rooms.filter((room) => batchSelections.some((selection) => Number(selection.room_id) === room.id))
+    : rooms;
   const updateExtraService = (index: number, patch: Partial<ReservationExtraService>) => {
     setExtraServices(prev => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
@@ -187,6 +195,21 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   const [payments, setPayments] = useState<ReservationPayment[]>([]);
   const montantPaye = Number(initialData?.montant_paye || 0);
   const grandTotal = (formData.montant_total || 0) + extrasTotal;
+  const batchRoomTotals = isBatchCreation ? batchSelections.map((selection) => {
+    const room = rooms.find((item) => item.id === Number(selection.room_id));
+    const arrival = String(selection.date_arrivee || '').slice(0, 10);
+    const departure = String(selection.date_depart || '').slice(0, 10);
+    const nights = arrival && departure ? Math.max(0, Math.ceil((new Date(departure).getTime() - new Date(arrival).getTime()) / 86400000)) : 0;
+    let total = formData.type_reservation === 'GRATUIT' ? 0
+      : formData.type_reservation === 'BOOKING' && Number(formData.manual_price || 0) > 0
+        ? nights * Number(formData.manual_price || 0) * (parseFloat(exchangeRate) || 39.76)
+        : nights * Number(room?.prix_nuit || 0);
+    if (formData.type_reservation !== 'GRATUIT' && formData.laundry_included) total += Number(formData.laundry_price || 0);
+    if (discountMode === 'discount' && discountPercent > 0) total *= 1 - discountPercent / 100;
+    return { selection, nights, total };
+  }) : [];
+  const batchAccommodationTotal = batchRoomTotals.reduce((sum, item) => sum + item.total, 0);
+  const batchGrandTotal = batchAccommodationTotal + extrasTotal;
   const resteAPayer = Math.round((grandTotal - montantPaye) * 100) / 100;
 
   useEffect(() => {
@@ -646,18 +669,22 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     setApiError(null);
 
     try {
-      // Recheck availability for new reservations and room changes before saving.
-      if (formData.room_id && formData.date_arrivee && formData.date_depart) {
+      // Recheck every selected room/date before creating the batch.
+      const selectionsToCreate = isBatchCreation ? batchSelections : [{
+        room_id: formData.room_id,
+        date_arrivee: formData.date_arrivee,
+        date_depart: formData.date_depart,
+      }];
+      for (const selection of selectionsToCreate) {
+        if (!selection.room_id || !selection.date_arrivee || !selection.date_depart) continue;
         try {
           const exclude = initialData ? `&exclude_reservation_id=${initialData.id}` : '';
-          const response = await api.get(`/api/hebergement/rooms/availability?room_id=${formData.room_id}&date_arrivee=${formData.date_arrivee}&date_depart=${formData.date_depart}${exclude}`);
+          const response = await api.get(`/api/hebergement/rooms/availability?room_id=${selection.room_id}&date_arrivee=${selection.date_arrivee}&date_depart=${selection.date_depart}${exclude}`);
           if (!response.data.data.available) {
-            setRoomAvailabilityError('Cette chambre est déjà réservée sur cette période.');
-            toast.error('Cette chambre est déjà réservée sur cette période.');
-            setIsSubmitting(false);
-            return;
+            throw new Error(`La chambre ${rooms.find((room) => room.id === Number(selection.room_id))?.numero || selection.room_id} est déjà réservée sur la période sélectionnée.`);
           }
         } catch (error) {
+          if (error instanceof Error && error.message.includes('déjà réservée')) throw error;
           console.error('Error checking room availability:', error);
           // Le serveur vérifie aussi la disponibilité lors de la mise à jour.
         }
@@ -693,6 +720,22 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
       if (initialData) {
         await updateReservation(initialData.id, submitData);
         toast.success('Réservation mise à jour avec succès');
+      } else if (isBatchCreation) {
+        for (let index = 0; index < batchRoomTotals.length; index += 1) {
+          const { selection, total } = batchRoomTotals[index];
+          const roomId = Number(selection.room_id);
+          const servicesForReservation = index === 0 ? submitData.services_extras : [];
+          await createReservation({
+            ...submitData,
+            room_id: roomId,
+            date_arrivee: String(selection.date_arrivee).slice(0, 10),
+            date_depart: String(selection.date_depart).slice(0, 10),
+            montant_total: total + (index === 0 ? extrasTotal : 0),
+            services_extras: servicesForReservation,
+            occupants: submitData.occupants.filter((occupant) => Number(occupant.room_id) === roomId),
+          });
+        }
+        toast.success(`${batchRoomTotals.length} réservation(s) créée(s) en une seule opération`);
       } else {
         await createReservation(submitData);
         toast.success('Réservation créée avec succès');
@@ -700,8 +743,9 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
 
       if (onSuccess) {
         onSuccess();
+      } else {
+        onClose();
       }
-      onClose();
     } catch (error: any) {
       const errorMessage = error.response?.data?.message || 'Erreur lors de la sauvegarde';
       setApiError(errorMessage);
@@ -786,6 +830,27 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               </button>
             </div>
           </div>
+
+          {batchSelections.length > 1 && (
+            <div className="mb-5 rounded-xl border border-accent/30 bg-accent/5 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-primary">Chambres et dates sélectionnées</h4>
+                <span className="text-xs text-muted">Réservation {batchCurrentIndex + 1} sur {batchSelections.length}</span>
+              </div>
+              <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                {batchSelections.map((selection, index) => {
+                  const room = rooms.find((item) => item.id === Number(selection.room_id));
+                  const isCurrent = index === batchCurrentIndex;
+                  return (
+                    <div key={`${selection.room_id}-${selection.date_arrivee}-${index}`} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-2.5 py-1.5 text-xs ${isCurrent ? 'bg-accent/15 text-primary ring-1 ring-accent/40' : 'bg-surface/70 text-muted'}`}>
+                      <strong>Chambre {room?.numero || selection.room_id}{isCurrent ? ' · En cours' : ''}</strong>
+                      <span>{selection.date_arrivee ? formatDate(String(selection.date_arrivee).slice(0, 10)) : 'Date à définir'} → {selection.date_depart ? formatDate(String(selection.date_depart).slice(0, 10)) : 'Date à définir'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Erreur API */}
           {apiError && (
@@ -957,7 +1022,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   errors.room_id ? 'border-red-500 focus:border-red-500' : ''
                 }`}
                 required
-                disabled={isSubmitting || isScheduleLocked}
+                disabled={isSubmitting || isBatchCreation}
                 style={{ minHeight: '42px' }}
               >
                 <option value="">Sélectionner une chambre</option>
@@ -1032,7 +1097,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                     disabled={isSubmitting}
                   >
                     <option value="">Chambre *</option>
-                    {rooms.map((room) => <option key={room.id} value={room.id}>Ch. {room.numero}</option>)}
+                    {occupantSelectableRooms.map((room) => <option key={room.id} value={room.id}>Ch. {room.numero}</option>)}
                   </select>
                   <input
                     value={occupant.telephone}
@@ -1134,7 +1199,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   )}
                 </div>
                 {isScheduleLocked && (
-                  <p className="text-xs text-muted">La chambre et la date d'arrivée sont fixées par le planning.</p>
+                  <p className="text-xs text-muted">La date d'arrivée est fixée par le planning. Vous pouvez toujours choisir une autre chambre.</p>
                 )}
                 {errors.date_arrivee && (
                   <p className="text-red-400 text-xs flex items-center gap-1">
@@ -1519,9 +1584,15 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               )}
               <p className="text-xs text-muted">La remise sera soumise à validation de la direction.</p>
               <div className="rounded-lg bg-surface-2 p-3 text-sm space-y-1">
+                {isBatchCreation && (
+                  <>
+                    <div className="flex justify-between"><span>Hébergement ({batchRoomTotals.length} chambres)</span><strong>{formatCurrency(batchAccommodationTotal)}</strong></div>
+                    {extrasTotal > 0 && <div className="flex justify-between"><span>Services supplémentaires</span><strong>{formatCurrency(extrasTotal)}</strong></div>}
+                  </>
+                )}
                 <div className="flex justify-between"><span>Durée</span><strong>{nights} nuit{nights > 1 ? 's' : ''}</strong></div>
                 <div className="flex justify-between"><span>Type</span><strong>{formData.type_reservation === 'BOOKING' ? 'Booking.com' : 'Sur place'}</strong></div>
-                {formData.type_reservation === 'BOOKING' && manualPrice > 0 && (
+                {!isBatchCreation && formData.type_reservation === 'BOOKING' && manualPrice > 0 && (
                   <>
                     <div className="flex justify-between"><span>Prix/nuit Booking.com (€)</span><strong>{manualPrice.toFixed(2)} €</strong></div>
                     <div className="flex justify-between"><span>Total Booking.com (€)</span><strong>{(manualPrice * nights).toFixed(2)} €</strong></div>
@@ -1529,7 +1600,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                     <div className="flex justify-between"><span>Total converti (Ar)</span><strong>{formatCurrency(manualPrice * nights * parseFloat(exchangeRate))}</strong></div>
                   </>
                 )}
-                {formData.type_reservation !== 'BOOKING' && selectedRoom && nights > 0 && (
+                {!isBatchCreation && formData.type_reservation !== 'BOOKING' && selectedRoom && nights > 0 && (
                   <div className="flex justify-between"><span>Prix normal</span><strong>{formatCurrency(selectedRoom.prix_nuit || 0)}/nuit</strong></div>
                 )}
                 {formData.laundry_included && (
@@ -1557,7 +1628,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                     </div>
                   </>
                 ) : (
-                  <div className="flex justify-between text-accent pt-2 border-t border-base"><span>Total (Ar)</span><strong>{formatCurrency(grandTotal)}</strong></div>
+                  <div className="flex justify-between text-accent pt-2 border-t border-base"><span>{isBatchCreation ? 'Total des réservations (Ar)' : 'Total (Ar)'}</span><strong>{formatCurrency(isBatchCreation ? batchGrandTotal : grandTotal)}</strong></div>
                 )}
               </div>
               {initialData && (
@@ -1570,7 +1641,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   <Printer size={15} /> Imprimer le ticket (80 mm)
                 </button>
               )}
-              {selectedRoom && nights > 0 && formData.type_reservation !== 'BOOKING' && (
+              {!isBatchCreation && selectedRoom && nights > 0 && formData.type_reservation !== 'BOOKING' && (
                 <p className="text-xs text-muted">
                   💡 Calculé automatiquement : {nights} nuit{nights > 1 ? 's' : ''} × {formatCurrency(selectedRoom.prix_nuit || 0)} = {formatCurrency((selectedRoom.prix_nuit || 0) * nights)}
                 </p>

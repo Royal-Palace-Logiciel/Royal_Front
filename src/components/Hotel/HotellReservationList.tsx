@@ -39,6 +39,7 @@ interface ReservationListProps {
   onCheckIn?: (reservation: Reservation) => void;
   onCancel?: (reservationId: number) => void;
   onDelete?: (reservationId: number) => void;
+  onDataChange?: () => void;
   refreshTrigger?: number;
   paymentCancelledTrigger?: number;
   view?: 'active' | 'history';
@@ -82,7 +83,7 @@ const amountInFrenchWords = (amount: number): string => {
   return parts.join(' ');
 };
 
-export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEncaisser, onCheckIn, refreshTrigger, paymentCancelledTrigger, view = 'active' }) => {
+export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEncaisser, onCheckIn, onDataChange, refreshTrigger, paymentCancelledTrigger, view = 'active' }) => {
   const {
     reservations,
     loading: reservationsLoading,
@@ -532,8 +533,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       try {
         setIsProcessing(true);
         await cancelReservation(reservation.id);
-        toast.success('Réservation annulée');
         await loadReservations();
+        onDataChange?.();
+        toast.success('Réservation annulée');
       } catch (error: any) {
         toast.error(error.response?.data?.message || 'Erreur');
       } finally {
@@ -547,8 +549,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       try {
         setIsProcessing(true);
         await reservationService.updateReservationStatus(reservation.id, 'NO_SHOW');
-        toast.success('Réservation marquée comme No Show');
         await loadReservations();
+        onDataChange?.();
+        toast.success('Réservation marquée comme No Show');
       } catch (error: any) {
         toast.error(error.response?.data?.message || 'Erreur');
       } finally {
@@ -565,8 +568,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const handleValidateDiscount = async (reservation: Reservation) => {
     try {
       await reservationService.validateDiscount(reservation.id);
-      toast.success('Remise validée par la direction');
       await loadReservations();
+      onDataChange?.();
+      toast.success('Remise validée par la direction');
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Impossible de valider la remise');
     }
@@ -581,6 +585,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       setIsDeleteModalOpen(false);
       setReservationToDelete(null);
       await loadReservations();
+      onDataChange?.();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur');
     } finally {
