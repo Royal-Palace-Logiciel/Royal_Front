@@ -46,6 +46,15 @@ const sourceLabel = (reservation: Reservation) => {
     : reservation.origine_reservation === 'MAIL' ? 'E-mail' : 'Réception';
 };
 
+const roomingStatusLabel = (reservation: Reservation) => {
+  const status = String(reservation.statut).toUpperCase();
+  if (status === 'CHECKED_IN') return 'Check-in effectué';
+  if (status === 'EN_COURS') return 'En cours';
+  if (status === 'EN_ATTENTE') return 'En attente';
+  if (status === 'CONFIRMEE') return 'Confirmée';
+  return status;
+};
+
 const sortByRoom = (left: Reservation, right: Reservation, roomById: Map<number, Room>) =>
   String(roomById.get(left.room_id)?.numero || left.room_numero || '').localeCompare(
     String(roomById.get(right.room_id)?.numero || right.room_numero || ''), undefined, { numeric: true }
@@ -65,16 +74,6 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
   // Une sélection multi-chambres est enregistrée comme plusieurs réservations
   // partageant reservation_group_id. Dès qu'une chambre du groupe correspond à
   // la date du rapport, on détaille aussi ses chambres sœurs avec leurs propres dates.
-  const includeReservationGroups = (matchingReservations: Reservation[]) => {
-    const matchedIds = new Set(matchingReservations.map((reservation) => reservation.id));
-    const matchedGroupIds = new Set(matchingReservations
-      .map((reservation) => reservation.reservation_group_id)
-      .filter((groupId): groupId is string => Boolean(groupId)));
-    return validReservations.filter((reservation) =>
-      matchedIds.has(reservation.id)
-      || Boolean(reservation.reservation_group_id && matchedGroupIds.has(reservation.reservation_group_id))
-    );
-  };
   const inHouseMatches = validReservations
     .filter((reservation) => {
       const arrivalDate = String(reservation.date_arrivee).slice(0, 10);
@@ -85,16 +84,22 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
       // prévues ont été modifiées ou si le check-in a été fait en avance.
       return checkedIn || (arrivalDate < reportDate && departureDate > reportDate);
     });
-  const inHouse = includeReservationGroups(inHouseMatches)
+  // Le statut et les dates sont évalués chambre par chambre, même dans un groupe.
+  const inHouse = inHouseMatches
     .sort((left, right) => sortByRoom(left, right, roomById));
   const arrivalMatches = validReservations
     .filter((reservation) => String(reservation.date_arrivee).slice(0, 10) === reportDate
       && !['CHECKED_IN', 'EN_COURS'].includes(String(reservation.statut).toUpperCase()));
-  const inHouseGroupIds = new Set(inHouse
+  // Affiche aussi les autres chambres d'un groupe sélectionné, mais seulement
+  // en arrivée si elles ne sont pas elles-mêmes présentes en chambre.
+  const relevantGroupIds = new Set([...inHouseMatches, ...arrivalMatches]
     .map((reservation) => reservation.reservation_group_id)
     .filter((groupId): groupId is string => Boolean(groupId)));
-  const arrivals = includeReservationGroups(arrivalMatches)
-    .filter((reservation) => !reservation.reservation_group_id || !inHouseGroupIds.has(reservation.reservation_group_id))
+  const inHouseIds = new Set(inHouseMatches.map((reservation) => reservation.id));
+  const arrivals = validReservations
+    .filter((reservation) => !inHouseIds.has(reservation.id)
+      && (arrivalMatches.some((match) => match.id === reservation.id)
+        || Boolean(reservation.reservation_group_id && relevantGroupIds.has(reservation.reservation_group_id))))
     .sort((left, right) => sortByRoom(left, right, roomById));
 
   const occupantsForRoom = (reservation: Reservation) => {
@@ -139,7 +144,7 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
           <table className="min-w-[1050px] w-full border-collapse text-left text-xs">
             <thead>
               <tr className="bg-surface-2 text-[11px] uppercase tracking-wide text-secondary">
-                {['Occupant', 'Alt.', 'Chb', 'NB', 'PAX', 'Client', 'Heb', 'Res', 'Arr', 'Dép'].map((label) => (
+                {['Occupant', 'Alt.', 'Chb', 'NB', 'PAX', 'Client', 'Heb', 'Res', 'Statut', 'Arr', 'Dép'].map((label) => (
                   <th key={label} className="border border-base px-2 py-2 text-center">{label}</th>
                 ))}
               </tr>
@@ -157,12 +162,13 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
                     <td className="border border-base px-2 py-2 text-center">{clientName(reservation)}</td>
                     <td className="border border-base px-2 py-2 text-center">{sourceLabel(reservation)}</td>
                     <td className="border border-base px-2 py-2 text-center">{mealPlanLabel(reservation)}</td>
+                    <td className="border border-base px-2 py-2 text-center font-semibold">{roomingStatusLabel(reservation)}</td>
                     <td className="border border-base px-2 py-2 text-center">{displayDate(reservation.date_arrivee)}</td>
                     <td className="border border-base px-2 py-2 text-center">{displayDate(reservation.date_depart)}</td>
                   </tr>
                 );
               }) : (
-                <tr><td colSpan={10} className="border border-base px-4 py-8 text-center text-sm text-muted">Aucune réservation pour cette section à cette date.</td></tr>
+                <tr><td colSpan={11} className="border border-base px-4 py-8 text-center text-sm text-muted">Aucune réservation pour cette section à cette date.</td></tr>
               )}
             </tbody>
           </table>
