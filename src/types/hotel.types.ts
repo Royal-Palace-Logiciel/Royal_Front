@@ -85,6 +85,8 @@ export interface Reservation {
   date_arrivee: string;
   date_depart: string;
   pdj_inclus?: boolean;
+  formule_repas?: 'SANS_PENSION' | 'PETIT_DEJEUNER' | 'BED_AND_BREAKFAST' | 'DEMI_PENSION' | 'PENSION_COMPLETE';
+  lit_bebe?: boolean;
   moyen_paiement?: 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT' | 'CREDIT' | 'GRATUIT';
   montant_total: number | null;
   montant_brut?: number | null;

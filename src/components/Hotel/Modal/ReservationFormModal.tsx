@@ -1,4 +1,4 @@
-// hotel/modals/ReservationFormModal.tsx
+﻿// hotel/modals/ReservationFormModal.tsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { Reservation, Room, Client, ReservationExtraService, ReservationPayment } from '../../../types/hotel.types';
 import { reservationService } from '../../../services/reservation.service';
@@ -133,6 +133,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     date_arrivee: '',
     date_depart: '',
     pdj_inclus: false,
+    formule_repas: 'SANS_PENSION',
+    lit_bebe: false,
     montant_total: 0,
     statut: 'CONFIRMEE',
     type_reservation: 'BOOKING',
@@ -338,6 +340,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         date_arrivee: initialData.date_arrivee?.split('T')[0] || '',
         date_depart: initialData.date_depart?.split('T')[0] || '',
         pdj_inclus: Boolean(initialData.pdj_inclus),
+        formule_repas: initialData.formule_repas || (initialData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'),
+        lit_bebe: Boolean(initialData.lit_bebe),
         // montant_total du formulaire = partie hébergement ; les extras sont ajoutés à l'envoi
         montant_total: Math.max(0, Number(initialData.montant_total || 0) - initialExtrasTotal),
         statut: initialData.statut || 'CONFIRMEE',
@@ -363,6 +367,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         date_arrivee: '',
         date_depart: '',
         pdj_inclus: false,
+        formule_repas: 'SANS_PENSION',
+        lit_bebe: false,
         montant_total: 0,
         statut: 'CONFIRMEE',
         type_reservation: 'BOOKING',
@@ -696,6 +702,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         date_arrivee: formData.date_arrivee!,
         date_depart: formData.date_depart!,
         pdj_inclus: Boolean(formData.pdj_inclus),
+        formule_repas: formData.formule_repas || (formData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'),
+        lit_bebe: Boolean(formData.lit_bebe),
         montant_total: (formData.montant_total || 0) + extrasTotal,
         services_extras: extraServices.map(item => ({
           ...item,
@@ -1352,24 +1360,37 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 <CheckCircle size={14} className="inline mr-1.5" />
                 Petit-déjeuner
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, pdj_inclus: true }))}
-                  className={`p-2 rounded-lg border ${formData.pdj_inclus ? 'border-accent bg-accent/10 text-accent' : 'border-base text-muted'}`}
-                  disabled={isSubmitting}
-                >
-                  PDJ inclus
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, pdj_inclus: false }))}
-                  className={`p-2 rounded-lg border ${!formData.pdj_inclus ? 'border-accent bg-accent/10 text-accent' : 'border-base text-muted'}`}
-                  disabled={isSubmitting}
-                >
-                  PDJ non inclus
-                </button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {([
+                  ['SANS_PENSION', 'Petit-déjeuner non inclus'],
+                  ['PETIT_DEJEUNER', 'Petit-déjeuner inclus'],
+                  ['BED_AND_BREAKFAST', 'Bed & Breakfast (B&B)'],
+                  ['DEMI_PENSION', 'Demi-pension'],
+                  ['PENSION_COMPLETE', 'Pension complète'],
+                ] as const).map(([formule, label]) => (
+                  <label key={formule} className="flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary">
+                    <input
+                      type="checkbox"
+                      checked={(formData.formule_repas || (formData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')) === formule}
+                      onChange={(event) => {
+                        if (!event.target.checked) return;
+                        setFormData((previous) => ({ ...previous, formule_repas: formule, pdj_inclus: formule !== 'SANS_PENSION' }));
+                      }}
+                      disabled={isSubmitting}
+                    />
+                    {label}
+                  </label>
+                ))}
               </div>
+              <label className="flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.lit_bebe)}
+                  onChange={(event) => setFormData((previous) => ({ ...previous, lit_bebe: event.target.checked }))}
+                  disabled={isSubmitting}
+                />
+                Lit bébé
+              </label>
             </div>
 
             {/* Transferts & excursions */}
@@ -1824,3 +1845,4 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     </>
   );
 };
+

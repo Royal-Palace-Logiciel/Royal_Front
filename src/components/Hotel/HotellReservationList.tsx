@@ -1,4 +1,4 @@
-// components/Hotel/ReservationList.tsx
+﻿// components/Hotel/ReservationList.tsx
 import React, { useState, useEffect } from 'react';
 import { Reservation, ReservationPayment } from '../../types/hotel.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/data';
@@ -44,6 +44,14 @@ interface ReservationListProps {
   paymentCancelledTrigger?: number;
   view?: 'active' | 'history';
 }
+
+const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> = {
+  SANS_PENSION: 'Petit-déjeuner non inclus',
+  PETIT_DEJEUNER: 'Petit-déjeuner',
+  BED_AND_BREAKFAST: 'Bed & Breakfast',
+  DEMI_PENSION: 'Demi-pension',
+  PENSION_COMPLETE: 'Pension complète',
+};
 
 const numberBelowThousandInFrench = (value: number): string => {
   const units = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
@@ -767,9 +775,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         {res.laundry_included && (
                           <span className="text-purple-400">Blanchisserie {formatCurrency(res.laundry_price || 0)}</span>
                         )}
-                                        <span className={res.pdj_inclus ? 'text-emerald-400' : 'text-gray-500'}>
-                          {res.pdj_inclus ? 'PDJ inclus' : 'PDJ non inclus'}
+                        <span className={res.pdj_inclus ? 'text-emerald-400' : 'text-gray-500'}>
+                          {mealPlanLabels[res.formule_repas || (res.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')]}
                         </span>
+                        {res.lit_bebe && <span className="text-cyan-300">Lit bébé</span>}
                         {(() => {
                           const barSpend = Number(barSpendByReservation[res.id] ?? barSpendByReservation[res.room_id] ?? 0);
                           return barSpend > 0 ? (
@@ -1074,3 +1083,4 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     </div>
   );
 };
+
