@@ -590,10 +590,19 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const backendSorties = backendTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant), 0);
-  const hotelTotalEntrees = hotelLedgerTransactions
+  const currentDate = new Date();
+  const hotelReportDay = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+  const hotelTransactionsToday = hotelLedgerTransactions.filter((transaction) => String(transaction.created_at || '').slice(0, 10) === hotelReportDay);
+  const hotelTotalEntrees = hotelTransactionsToday
     .filter((transaction) => isFinancialInflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
-  const hotelTotalSorties = hotelLedgerTransactions
+  const hotelTotalSorties = hotelTransactionsToday
+    .filter((transaction) => isFinancialOutflow(transaction.type_flux))
+    .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
+  const hotelBalanceEntrees = hotelLedgerTransactions
+    .filter((transaction) => isFinancialInflow(transaction.type_flux))
+    .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
+  const hotelBalanceSorties = hotelLedgerTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
   const localCaisse = getModuleCaisseSolde(module);
@@ -601,7 +610,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // global /finance/summary inclut aussi les opérations déjà clôturées.
   const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
   const solde = isHotel
-    ? hotelTotalEntrees - hotelTotalSorties
+    ? hotelBalanceEntrees - hotelBalanceSorties
     : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
     ? (isHotel ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
@@ -1017,6 +1026,87 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     return printThermal(titleText, body);
   };
 
+  const handlePrintHotelDepartureReport = () => {
+    const printWindow = window.open('', '_blank', 'width=1100,height=800');
+    if (!printWindow) {
+      toast.error('Autorisez les fenêtres contextuelles pour imprimer le rapport.');
+      return;
+    }
+    const now = new Date();
+    const reportDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const dayTransactions = backendTransactions.filter((transaction) => String(transaction.created_at || '').slice(0, 10) === reportDay);
+    const dayInflows = dayTransactions.filter((transaction) => isFinancialInflow(transaction.type_flux));
+    const dayOutflows = dayTransactions.filter((transaction) => isFinancialOutflow(transaction.type_flux));
+    const inflows = dayInflows
+      .filter((transaction) => transaction.reservation_date_depart
+        && String(transaction.reservation_date_depart).slice(0, 10) === reportDay)
+      .sort((a, b) => String(a.reservation_date_depart).localeCompare(String(b.reservation_date_depart)));
+    const paymentTotals = new Map<string, number>();
+    dayInflows.forEach((transaction) => {
+      const payment = transaction.moyen_paiement || transaction.reservation_moyen_paiement || 'ESPECES';
+      paymentTotals.set(payment, (paymentTotals.get(payment) || 0) + Number(transaction.montant || 0));
+    });
+    const reservationLines = new Map<number, { transaction: FinancialTransaction; amount: number; payments: Set<string> }>();
+    inflows.forEach((transaction) => {
+      const id = Number(transaction.reference_id || transaction.id);
+      const payment = transaction.moyen_paiement || transaction.reservation_moyen_paiement || 'ESPECES';
+      const line = reservationLines.get(id) || { transaction, amount: 0, payments: new Set<string>() };
+      line.amount += Number(transaction.montant || 0);
+      line.payments.add(payment);
+      reservationLines.set(id, line);
+    });
+    const formatDateOnly = (value?: string | null) => {
+      if (!value) return '-';
+      const [year, month, day] = String(value).slice(0, 10).split('-');
+      return year && month && day ? `${day}/${month}/${year.slice(-2)}` : '-';
+    };
+    const rows = Array.from(reservationLines.values()).map(({ transaction, amount, payments }) => {
+      const client = [transaction.reservation_client_prenom, transaction.reservation_client_nom].filter(Boolean).join(' ') || 'Client';
+      return `<tr><td>${formatDateOnly(transaction.reservation_date_arrivee)}<br>${formatDateOnly(transaction.reservation_date_depart)}</td>
+        <td>${escapeHtml(client)}</td><td>${escapeHtml(transaction.reservation_invoice_number || `#${transaction.reference_id || '-'}`)}</td>
+        <td>${escapeHtml(transaction.reservation_room_numero || '-')}</td><td>${Number(transaction.reservation_pax || 1)}</td>
+        <td class="amount">${formatCurrency(amount)}</td><td>${escapeHtml(Array.from(payments).map((payment) => hotelPaymentLabels[payment] || payment).join(' / '))}</td></tr>`;
+    }).join('');
+    const dayInTotal = dayInflows.reduce((sum, transaction) => sum + Number(transaction.montant || 0), 0);
+    const dayOutTotal = dayOutflows.reduce((sum, transaction) => sum + Number(transaction.montant || 0), 0);
+    const summaryMethods: Array<[string, string, number]> = [
+      ['ESPECES', 'Espèces', paymentTotals.get('ESPECES') || 0],
+      ['CARTE', 'Carte / TPE', (paymentTotals.get('CARTE') || 0) + (paymentTotals.get('TPE') || 0)],
+      ['VIREMENT', 'Virement', paymentTotals.get('VIREMENT') || 0],
+      ['CREDIT', 'Crédit', paymentTotals.get('CREDIT') || 0],
+      ['CHEQUE', 'Chèque', paymentTotals.get('CHEQUE') || 0],
+      ['MVOLA', 'Mvola', paymentTotals.get('MVOLA') || 0],
+      ['ORANGE_MONEY', 'Orange Money', paymentTotals.get('ORANGE_MONEY') || 0],
+      ['GRATUIT', 'Gratuit', paymentTotals.get('GRATUIT') || 0],
+    ];
+    const knownMethods = new Set(summaryMethods.map(([key]) => key));
+    const extraMethods = Array.from(paymentTotals.entries())
+      .filter(([payment]) => !knownMethods.has(payment) && payment !== 'TPE');
+    const paymentRows = [
+      ...summaryMethods.map(([, label, amount]) => [label, amount] as [string, number]),
+      ...extraMethods.map(([payment, amount]) => [hotelPaymentLabels[payment] || payment, amount] as [string, number]),
+    ].map(([label, amount]) =>
+      `<div class="payment"><span>${escapeHtml(label)}</span><strong>${formatCurrency(amount)}</strong></div>`
+    ).join('');
+    const total = dayInTotal;
+    printWindow.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Départs effectués</title><style>
+      @page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:11px}
+      h1{text-align:center;font-size:16px;margin:0 0 5px}.subtitle{text-align:center;font-size:14px;font-weight:bold;text-decoration:underline;margin:0 0 18px}
+      .meta{display:flex;justify-content:space-between;margin-bottom:10px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #777;padding:6px 4px;text-align:center;vertical-align:middle;overflow-wrap:anywhere}th{background:#f2f2f2}
+      th:nth-child(1){width:13%}th:nth-child(2){width:24%}th:nth-child(3){width:13%}th:nth-child(4){width:8%}th:nth-child(5){width:6%}th:nth-child(6){width:17%}th:nth-child(7){width:19%}td:nth-child(2){font-weight:bold}.amount{text-align:right;white-space:nowrap;font-weight:bold}
+      .summary{width:55%;margin:18px 0 0 auto;border-top:1px solid #777;padding-top:8px}.summary-title{text-align:right;font-weight:bold;margin-bottom:8px}.payment,.total{display:flex;justify-content:space-between;padding:4px 0;text-transform:uppercase;font-weight:bold}.total{border-top:2px solid #222;margin-top:6px;padding-top:8px;font-size:16px}.footer{margin-top:30px;display:flex;justify-content:space-between;font-size:10px}
+      </style></head><body><h1>ROYAL PALACE</h1><p class="subtitle">DÉPARTS EFFECTUÉS LE ${formatDateOnly(reportDay)}</p>
+      <div class="meta"><span>Journée du ${formatDateOnly(reportDay)}</span><span>${inflows.length} départ(s)</span></div>
+      <table><thead><tr><th>Arriv/Dép</th><th>Nom du client</th><th>N° Facture</th><th>CH</th><th>AD</th><th>Montant</th><th>Paiement</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="7">Aucun départ avec encaissement.</td></tr>'}</tbody></table>
+      <section class="summary"><div class="summary-title">RECETTES DU JOUR J</div>${paymentRows}<div class="total"><span>TOTAL ENTRÉES</span><span>${formatCurrency(total)}</span></div>
+      <div class="payment"><span>TOTAL SORTIES DU JOUR J</span><strong>${formatCurrency(dayOutTotal)}</strong></div>
+      <div class="total"><span>SOLDE DU JOUR J</span><span>${formatCurrency(dayInTotal - dayOutTotal)}</span></div></section>
+      <div class="footer"><span>Caissier : ${escapeHtml([AuthService.getCurrentUser()?.prenom, AuthService.getCurrentUser()?.nom].filter(Boolean).join(' ') || AuthService.getCurrentUser()?.email || 'Utilisateur')}</span><span>Signature : ____________________</span></div>
+      <script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
+    printWindow.document.close();
+  };
+
   const confirmCloseHotelCaisse = async () => {
     if (backendTransactions.length === 0) return;
     const ids = backendTransactions.map((transaction) => transaction.id);
@@ -1180,7 +1270,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
               <span className="rounded-full bg-accent/15 px-3 py-1 text-sm font-semibold text-accent">{backendTransactions.length}</span>
             </div>
             <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintHotelReport()} disabled={backendTransactions.length === 0} className="justify-center">
+              <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={handlePrintHotelDepartureReport} disabled={backendTransactions.length === 0} className="justify-center">
                 Imprimer tout
               </Button>
               <Button size="sm" icon={<LockKeyhole size={14} />} onClick={() => setShowCloseHotelModal(true)} disabled={backendTransactions.length === 0 || hotelTransactionsAreClosed} className="justify-center">
