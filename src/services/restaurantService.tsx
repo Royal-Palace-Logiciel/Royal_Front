@@ -70,6 +70,12 @@ export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
     params: { date_debut: dateDebut, date_fin: dateFin },
   }).then(res => res.data);
 
+export const getHotelBreakfast = (date: string) =>
+  api.get<ApiResponse<{
+    items: Array<{ article: string; quantite: number; montant: number }>;
+    total: number;
+  }>>('/api/restaurant/reports/hotel-breakfast', { params: { date } }).then(res => res.data);
+
 // Fetch printable invoice HTML as text (uses api client so auth headers are included)
 export const getInvoiceHtml = (id: number) =>
   api.get<string>(`/api/restaurant/orders/${id}/invoice`, { responseType: 'text' as const }).then(res => res.data);
