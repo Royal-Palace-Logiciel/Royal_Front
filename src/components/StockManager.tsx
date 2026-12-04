@@ -529,6 +529,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const [isClosingOrders, setIsClosingOrders] = useState(false);
   const [showCloseHotelModal, setShowCloseHotelModal] = useState(false);
   const [isClosingHotel, setIsClosingHotel] = useState(false);
+  const [restaurantTransactionsAreClosed, setRestaurantTransactionsAreClosed] = useState(false);
   const [transactionsRefreshTrigger, setTransactionsRefreshTrigger] = useState(0);
 
   const isBar = module === 'bar';
@@ -546,20 +547,22 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       : isHotel
         ? 'Transactions Hôtel'
         : 'Transactions Restaurant';
+  const restaurantOrdersKey = allOrders.map((order) => `${order.id}:${order.statut || ''}`).join(',');
 
   useEffect(() => {
     if (!isBackendCaisse) return;
 
     Promise.all([
-      financeService.getTransactions({ module: module.toUpperCase(), include_closed: isHotel }),
+      financeService.getTransactions({ module: module.toUpperCase(), include_closed: isHotel || isRestaurant }),
       financeService.getFinancialStats(),
     ])
       .then(([transactions, stats]) => {
-        if (isHotel) {
+        if (isHotel || isRestaurant) {
           const snapshot = getHotelCashRegisterSnapshot(transactions);
           setHotelLedgerTransactions(transactions);
           setBackendTransactions(snapshot.transactions);
-          setHotelTransactionsAreClosed(snapshot.isClosed);
+          if (isHotel) setHotelTransactionsAreClosed(snapshot.isClosed);
+          if (isRestaurant) setRestaurantTransactionsAreClosed(snapshot.isClosed);
         } else {
           setBackendTransactions(transactions);
         }
@@ -568,7 +571,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
         setBackendError(null);
       })
       .catch(() => setBackendError('Impossible de charger les données de la caisse.'));
-  }, [isBackendCaisse, isHotel, module]);
+  }, [isBackendCaisse, isHotel, isRestaurant, module, transactionsRefreshTrigger, restaurantOrdersKey]);
 
   useEffect(() => {
     if (!isBar) return;
@@ -608,14 +611,14 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const localCaisse = getModuleCaisseSolde(module);
   // Hôtel : la carte reflète la caisse ouverte (transactions non clôturées) ; le résumé
   // global /finance/summary inclut aussi les opérations déjà clôturées.
-  const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
-  const solde = isHotel
+  const sortiesStock = moduleStockSummary && !isHotel && !isRestaurant ? Number(moduleStockSummary.sorties) : backendSorties;
+  const solde = isHotel || isRestaurant
     ? hotelTotalEntrees - hotelTotalSorties
     : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
-    ? (isHotel ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
+    ? (isHotel || isRestaurant ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
     : localCaisse.entrees;
-  const sorties = isHotel ? hotelTotalSorties : isBackendCaisse ? sortiesStock : localCaisse.sorties;
+  const sorties = isHotel || isRestaurant ? hotelTotalSorties : isBackendCaisse ? sortiesStock : localCaisse.sorties;
 
   // Récupération des commandes payées avec extraction sécurisée du montant
   const restaurantOrders = (state.orders || state.commandes || []).filter(
@@ -656,14 +659,15 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           description: `${form.categorie} - ${form.description}`,
         });
         const [transactions, stats] = await Promise.all([
-          financeService.getTransactions({ module: module.toUpperCase(), include_closed: isHotel }),
+          financeService.getTransactions({ module: module.toUpperCase(), include_closed: isHotel || isRestaurant }),
           financeService.getFinancialStats(),
         ]);
-        if (isHotel) {
+        if (isHotel || isRestaurant) {
           setHotelLedgerTransactions(transactions);
           const snapshot = getHotelCashRegisterSnapshot(transactions);
           setBackendTransactions(snapshot.transactions.length ? snapshot.transactions : [transaction]);
-          setHotelTransactionsAreClosed(snapshot.isClosed);
+          if (isHotel) setHotelTransactionsAreClosed(snapshot.isClosed);
+          if (isRestaurant) setRestaurantTransactionsAreClosed(snapshot.isClosed);
         } else {
           setBackendTransactions(transactions.length ? transactions : [transaction]);
         }
@@ -962,19 +966,34 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   };
 
   const handleCloseAllOrders = async () => {
-    if (!onCloseAllOrders || allOrders.length === 0) return;
+    if (!onCloseAllOrders || (isRestaurant
+      ? allOrders.length === 0 && (backendTransactions.length === 0 || restaurantTransactionsAreClosed)
+      : allOrders.length === 0)) return;
 
     setShowCloseOrdersModal(true);
   };
 
   const confirmCloseAllOrders = async () => {
-    if (!onCloseAllOrders || allOrders.length === 0) return;
+    if (!onCloseAllOrders) return;
 
     setIsClosingOrders(true);
     try {
-      handlePrintClosingReport();
+      if (isRestaurant) handlePrintHotelReport('Clôture de caisse Restaurant');
+      else handlePrintClosingReport();
       await onCloseAllOrders(allOrders.map((order) => order.id));
-      setBackendTransactions([]);
+      if (isRestaurant) {
+        const [transactions, stats] = await Promise.all([
+          financeService.getTransactions({ module: 'RESTAURANT', include_closed: true }),
+          financeService.getFinancialStats(),
+        ]);
+        const snapshot = getHotelCashRegisterSnapshot(transactions);
+        setHotelLedgerTransactions(transactions);
+        setBackendTransactions(snapshot.transactions);
+        setRestaurantTransactionsAreClosed(snapshot.isClosed);
+        setModuleStockSummary(stats.modules.find((item) => item.module.toLowerCase() === 'restaurant') || null);
+      } else {
+        setBackendTransactions([]);
+      }
       setTransactionsRefreshTrigger((value) => value + 1);
       await onRefresh?.();
       setShowCloseOrdersModal(false);
@@ -988,7 +1007,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // --- Caisse hôtel : impression globale et clôture des encaissements du jour ---
   const hotelPaymentLabels: Record<string, string> = {
     ESPECES: 'Espèces', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money',
-    CARTE: 'Carte bancaire', VIREMENT: 'Virement', CREDIT: 'Crédit', GRATUIT: 'Gratuit',
+    CARTE: 'Carte bancaire', VIREMENT: 'Virement', CHEQUE: 'Chèque', CREDIT: 'Crédit', GRATUIT: 'Gratuit',
   };
 
   const handlePrintHotelReport = (titleText = 'Rapport de caisse Hôtel') => {
@@ -1085,7 +1104,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       <Modal
         isOpen={showCloseOrdersModal}
         onClose={() => { if (!isClosingOrders) setShowCloseOrdersModal(false); }}
-        title="Clôturer les commandes"
+        title={isRestaurant ? 'Clôturer la caisse Restaurant' : 'Clôturer les commandes'}
         size="sm"
       >
         <div className="space-y-5">
@@ -1096,10 +1115,10 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
             <div className="min-w-0">
               <p className="font-semibold text-primary">Imprimer puis clôturer ?</p>
               <p className="mt-1 text-sm leading-relaxed text-secondary">
-                Les <strong>{allOrders.length} commande{allOrders.length > 1 ? 's' : ''}</strong> seront clôturées de la caisse.
+                {isRestaurant ? <>Les <strong>{backendTransactions.length} opération{backendTransactions.length > 1 ? 's' : ''}</strong> de caisse et <strong>{allOrders.length} commande{allOrders.length > 1 ? 's' : ''}</strong> seront clôturées.</> : <>Les <strong>{allOrders.length} commande{allOrders.length > 1 ? 's' : ''}</strong> seront clôturées de la caisse.</>}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted">
-                Elles resteront disponibles dans l’historique administrateur.
+                {isRestaurant ? 'Les opérations resteront enregistrées dans les finances et les commandes dans l’historique.' : 'Elles resteront disponibles dans l’historique administrateur.'}
               </p>
             </div>
           </div>
@@ -1176,17 +1195,17 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           <section className="rounded-2xl border border-accent/30 bg-surface p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-semibold text-primary">Commandes de la caisse</h3>
-                <p className="mt-1 text-xs text-muted">Impression et clôture globales</p>
+                <h3 className="font-semibold text-primary">{isRestaurant ? 'Caisse du jour' : 'Commandes de la caisse'}</h3>
+                <p className="mt-1 text-xs text-muted">{isRestaurant ? 'Impression et clôture des encaissements' : 'Impression et clôture globales'}</p>
               </div>
-              <span className="rounded-full bg-accent/15 px-3 py-1 text-sm font-semibold text-accent">{allOrders.length}</span>
+              <span className="rounded-full bg-accent/15 px-3 py-1 text-sm font-semibold text-accent">{isRestaurant ? backendTransactions.length : allOrders.length}</span>
             </div>
             <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintDailyOrderDetails()} disabled={allOrders.length === 0} className="justify-center">
                 Imprimer toutes
               </Button>
-              <Button size="sm" icon={<LockKeyhole size={14} />} onClick={() => void handleCloseAllOrders()} disabled={!onCloseAllOrders || allOrders.length === 0} className="justify-center">
-                Clôturer toutes
+              <Button size="sm" icon={<LockKeyhole size={14} />} onClick={() => void handleCloseAllOrders()} disabled={!onCloseAllOrders || (isRestaurant ? allOrders.length === 0 && (backendTransactions.length === 0 || restaurantTransactionsAreClosed) : allOrders.length === 0)} className="justify-center">
+                {isRestaurant ? 'Clôturer la caisse' : 'Clôturer toutes'}
               </Button>
               {currentBarSession && (
                 <Button size="sm" variant="secondary" icon={<LockKeyhole size={14} />} onClick={() => void handleCloseBarSession()} disabled={isClosingBarSession || pendingOrders.length > 0} title={pendingOrders.length > 0 ? 'Encaissez les commandes restantes avant la clôture' : 'Clôturer la session de caisse'} className="justify-center sm:col-span-2 lg:col-span-1 xl:col-span-2">

@@ -222,6 +222,7 @@ export const updateProduct = (id: number, data: Partial<{
 export interface RestaurantRecipeIngredient {
   ingredient_id: number;
   quantite: number;
+  unite?: string;
   ingredient_nom?: string;
   unite?: string;
 }

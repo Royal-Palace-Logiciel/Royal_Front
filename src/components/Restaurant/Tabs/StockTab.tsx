@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Package, Plus, History, X, Truck, BookOpen,
+  Package, Plus, History, X, BookOpen,
   ChevronRight, AlertTriangle, RefreshCw, Trash2, Search, Loader2, Edit2, AlertCircle,
 } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
@@ -35,7 +35,6 @@ interface StockItem {
 }
 
 interface StockLocation { id: number; nom: string; }
-interface Supplier { id: number; nom: string; telephone?: string; email?: string; }
 interface Category { id: number; nom: string; }
 interface Subcategory { id: number; category_id: number; nom: string; }
 
@@ -51,11 +50,7 @@ interface Product {
   portion_unite?: string | null;
 }
 
-interface Purchase {
-  id: number; supplier_nom: string; montant_total: number; statut: string;
-}
-
-type InnerTab = 'stock' | 'achats';
+type InnerTab = 'ingredients' | 'menu';
 
 // ==================== HELPERS ====================
 
@@ -98,8 +93,8 @@ const ModalShell: React.FC<{
 const TabBar: React.FC<{ active: InnerTab; onChange: (t: InnerTab) => void }> = ({ active, onChange }) => (
   <div className="flex gap-1 mb-5 p-1 rounded-xl w-fit" style={{ backgroundColor: 'var(--color-surface-2)' }}>
     {([
-      { key: 'stock' as const, label: 'Stock', icon: <Package size={14} /> },
-      { key: 'achats' as const, label: 'Achats', icon: <Truck size={14} /> },
+      { key: 'ingredients' as const, label: 'Ingrédients', icon: <Package size={14} /> },
+      { key: 'menu' as const, label: 'Stock menu', icon: <BookOpen size={14} /> },
     ]).map(t => (
       <button
         key={t.key}
@@ -119,7 +114,7 @@ const TabBar: React.FC<{ active: InnerTab; onChange: (t: InnerTab) => void }> = 
 // ==================== STOCK TAB ====================
 
 export const StockTab: React.FC = () => {
-  const [inner, setInner] = useState<InnerTab>('stock');
+  const [inner, setInner] = useState<InnerTab>('ingredients');
   return (
     <div className="rounded-2xl w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
       <div className="p-4">
@@ -127,8 +122,8 @@ export const StockTab: React.FC = () => {
           <Package size={18} className="text-accent" /> Gestion des Stocks — Restaurant
         </h3>
         <TabBar active={inner} onChange={setInner} />
-        {inner === 'stock' && <StockPanel />}
-        {inner === 'achats' && <AchatsPanel />}
+        {inner === 'ingredients' && <StockPanel stockType="MATIERE_PREMIERE" />}
+        {inner === 'menu' && <StockPanel stockType="PRODUIT_FINI" />}
       </div>
     </div>
   );
@@ -136,11 +131,10 @@ export const StockTab: React.FC = () => {
 
 // ==================== PANEL STOCK ====================
 
-const StockPanel: React.FC = () => {
+const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> = ({ stockType }) => {
   const { addNotification } = useHDA();
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<number | null>(null);
-  const [typeFilter, setTypeFilter] = useState<string>('');
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [stocks, setStocks] = useState<StockItem[]>([]);
@@ -169,7 +163,6 @@ const StockPanel: React.FC = () => {
   const [addErr, setAddErr] = useState('');
   const [addLoading, setAddLoading] = useState(false);
 
-  const [productTypes, setProductTypes] = useState<{ id: number; nom: string; actif: boolean }[]>([]);
 
   const getErrorMessage = (err: unknown) => {
     if (typeof err === 'object' && err !== null && 'response' in err) {
@@ -221,20 +214,11 @@ const StockPanel: React.FC = () => {
     }
   }, [form.category_id]);
 
-  useEffect(() => {
-    restaurantService.getProductTypes()
-      .then(res => {
-        if (res.success) setProductTypes(res.data);
-      })
-      .catch(console.error);
-  }, []);
-
-  const loadStocks = useCallback(async (requestedTypeFilter = typeFilter) => {
+  const loadStocks = useCallback(async () => {
     if (!selectedLoc) return;
     setLoading(true);
     setError(null);
-    const params: Record<string, any> = { location_id: selectedLoc };
-    if (requestedTypeFilter) params.type_produit = requestedTypeFilter;
+    const params: Record<string, any> = { location_id: selectedLoc, type_produit: stockType };
     try {
       const res = await restaurantService.getStocks(params);
       if (res.success) setStocks(res.data);
@@ -245,7 +229,7 @@ const StockPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedLoc, typeFilter]);
+  }, [selectedLoc, stockType]);
 
   useEffect(() => { loadStocks(); }, [loadStocks]);
 
@@ -325,8 +309,7 @@ const StockPanel: React.FC = () => {
         }
       }
 
-      setTypeFilter('');
-      await loadStocks('');
+      await loadStocks();
       setShowAddModal(false);
       setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0, portion_size: 0, portion_unite: 'g' });
       notifyStockLevel(form.nom.trim(), form.quantite, finalUnite);
@@ -383,7 +366,7 @@ const StockPanel: React.FC = () => {
 
   const filteredStocks = stocks.filter(item => {
     const matchSearch = item.product_nom.toLowerCase().includes(search.toLowerCase());
-    const matchType = !typeFilter || item.type_produit === typeFilter;
+    const matchType = item.type_produit === stockType;
     const status = computeStatus(Number(item.quantite));
     const matchStatus = filterStatus === 'all' || status === filterStatus;
     return matchSearch && matchType && matchStatus;
@@ -401,9 +384,12 @@ const StockPanel: React.FC = () => {
 
   const baseColumns = [
     {
-      key: 'product_nom', label: 'Produit', render: (item: any) => (
+      key: 'product_nom', label: stockType === 'MATIERE_PREMIERE' ? 'Ingrédient' : 'Plat / menu', render: (item: any) => (
         <div>
           <p className="text-white font-medium">{item.product_nom}</p>
+          <p className="text-emerald-400 text-xs font-semibold">
+            Stock disponible : {Number(item.quantite ?? 0).toLocaleString('fr-FR')} {item.unite || ''}
+          </p>
       <p className="text-slate-500 text-xs">
         {item.type_produit === 'PRODUIT_FINI' ? 'Plat / menu' : 'Ingrédient'} • {item.location_nom}
       </p>
@@ -415,8 +401,7 @@ const StockPanel: React.FC = () => {
     {
       key: 'quantite', label: 'Stock', render: (item: any) => (
         <div>
-          <p className="text-white font-semibold">{Number(item.quantite).toFixed(2)} {item.unite}</p>
-          <p className="text-slate-600 text-xs">Min: 5</p>
+          <p className="text-white font-semibold">{Number(item.quantite ?? 0).toLocaleString('fr-FR')} {item.unite}</p>
         </div>
       )
     },
@@ -444,9 +429,9 @@ const StockPanel: React.FC = () => {
     {
       key: 'actions', label: '', render: (item: any) => (
         <div className="flex gap-2">
-        {item.type_produit !== 'PRODUIT_FINI' && <button onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title="Modifier l'article">
+        <button onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title={stockType === 'PRODUIT_FINI' ? 'Ajuster le stock du plat' : 'Modifier l’ingrédient'}>
           <Edit2 size={14} />
-        </button>}
+        </button>
         {item.type_produit !== 'PRODUIT_FINI' && <button onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
           <Trash2 size={14} />
         </button>}
@@ -476,7 +461,7 @@ const StockPanel: React.FC = () => {
           {/* Stats Dashboard */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             {[
-              { label: 'Produits', value: enrichedStocks.length, color: 'text-white', sub: 'articles total' },
+              { label: stockType === 'MATIERE_PREMIERE' ? 'Ingrédients' : 'Plats du menu', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
               { label: 'Valeur Totale', value: formatCurrency(totalValue), color: 'text-accent', sub: 'en stock' },
               { label: 'Alertes', value: alerts, color: alerts > 0 ? 'text-amber-400' : 'text-emerald-400', sub: 'à surveiller' },
               { label: 'Épuisés', value: enrichedStocks.filter(i => i.status === 'epuise').length, color: 'text-red-400', sub: 'rupture de stock' },
@@ -500,16 +485,6 @@ const StockPanel: React.FC = () => {
                 >
                   {locations.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}
                 </select>
-                <select
-                  value={typeFilter}
-                  onChange={e => setTypeFilter(e.target.value)}
-                  className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
-                >
-                  <option value="">Tous types</option>
-                  {productTypes.map(type => (
-                    <option key={type.id} value={type.nom}>{type.nom}</option>
-                  ))}
-                </select>
               </div>
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 <div className="relative flex-1 sm:flex-none">
@@ -528,7 +503,7 @@ const StockPanel: React.FC = () => {
                 <button onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                   <History size={14} /> Historique
                 </button>
-                {userIsAdmin && (
+                {userIsAdmin && stockType === 'MATIERE_PREMIERE' && (
                   <Button icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
                     Ajouter
                   </Button>
@@ -544,9 +519,9 @@ const StockPanel: React.FC = () => {
 
           {/* Add Product Modal */}
           {showAddModal && (
-            <ModalShell title="Ajouter un produit" onClose={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0, portion_size: 0, portion_unite: 'g' }); }}>
+            <ModalShell title="Ajouter un ingrédient" onClose={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0, portion_size: 0, portion_unite: 'g' }); }}>
               <div className="space-y-4">
-                <Input label="Nom du produit" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Ex: Poulet 200g" required className="!text-black" />
+                <Input label="Nom de l’ingrédient" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Ex: Farine, sel, poulet" required className="!text-black" />
                 <Input label="Prix d'achat (MGA)" type="number" min="0.01" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} required className="!text-black" />
                 <Select
                   label="Unité"
@@ -574,7 +549,7 @@ const StockPanel: React.FC = () => {
           )}
 
           {/* Edit Stock Modal */}
-          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title="Modifier le produit & stock">
+          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title={stockType === 'PRODUIT_FINI' ? 'Ajuster le stock du plat' : 'Modifier l’ingrédient et son stock'}>
             <div className="space-y-4">
               <Input label="Nom du produit" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} />
               <Input label="Prix d'achat (MGA)" type="number" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
@@ -695,311 +670,3 @@ const StockPanel: React.FC = () => {
   );
 };
 
-// ==================== PANEL ACHATS ====================
-
-const AchatsPanel: React.FC = () => {
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [locations, setLocations] = useState<StockLocation[]>([]);
-  const [purchases, setPurchases] = useState<Purchase[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const [showPurchaseModal, setShowPurchaseModal] = useState(false);
-  const [showSupplierModal, setShowSupplierModal] = useState(false);
-  const [selectedPurchase, setSelectedPurchase] = useState<any | null>(null);
-  const [showDetailModal, setShowDetailModal] = useState(false);
-
-  // Nouvel achat
-  const [supplierId, setSupplierId] = useState<number | ''>('');
-  const [lines, setLines] = useState([{ product_id: '' as number | '', location_id: '' as number | '', quantite: 0, prix_unitaire: 0 }]);
-  const [purchaseErr, setPurchaseErr] = useState('');
-  const [purchaseLoading, setPurchaseLoading] = useState(false);
-
-  // Nouveau fournisseur
-  const [supNom, setSupNom] = useState('');
-  const [supTel, setSupTel] = useState('');
-  const [supEmail, setSupEmail] = useState('');
-  const [supErr, setSupErr] = useState('');
-  const [supLoading, setSupLoading] = useState(false);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    Promise.all([
-      restaurantService.getSuppliers(),
-      restaurantService.getProducts({ actif: true }),
-      restaurantService.getStockLocations(),
-      restaurantService.getPurchases(),
-    ]).then(([sup, prod, loc, pur]: any[]) => {
-      setSuppliers(sup?.data || sup || []);
-      setProducts(prod?.data || prod || []);
-      setLocations(loc?.data || loc || []);
-      setPurchases(pur?.data || pur || []);
-    }).catch(console.error).finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const updateLine = (i: number, field: string, val: any) =>
-    setLines(prev => prev.map((l, idx) => idx === i ? { ...l, [field]: val } : l));
-
-  const total = lines.reduce((s, l) => s + (l.quantite * l.prix_unitaire), 0);
-
-  const handlePurchase = async () => {
-    if (!supplierId) { setPurchaseErr('Fournisseur requis.'); return; }
-    for (const l of lines) {
-      if (!l.product_id || !l.location_id || l.quantite <= 0 || l.prix_unitaire <= 0) {
-        setPurchaseErr('Toutes les lignes doivent être complètes et > 0.'); return;
-      }
-    }
-    setPurchaseLoading(true); setPurchaseErr('');
-    try {
-      const res = await restaurantService.createPurchase({
-        supplier_id: Number(supplierId),
-        items: lines.map(l => ({
-          product_id: Number(l.product_id),
-          location_id: Number(l.location_id),
-          quantite: l.quantite,
-          prix_unitaire: l.prix_unitaire,
-        })),
-      });
-      if (res.success) {
-        await load();
-        setShowPurchaseModal(false);
-        setSupplierId('');
-        setLines([{ product_id: '', location_id: '', quantite: 0, prix_unitaire: 0 }]);
-      }
-    } catch (e: any) { setPurchaseErr(e.message); }
-    finally { setPurchaseLoading(false); }
-  };
-
-  const handleSupplier = async () => {
-    if (!supNom.trim()) { setSupErr('Nom requis.'); return; }
-    setSupLoading(true); setSupErr('');
-    try {
-      const res = await restaurantService.createSupplier({ nom: supNom.trim(), telephone: supTel || undefined, email: supEmail || undefined });
-      if (res.success) {
-        setSuppliers(prev => [...prev, res.data]);
-        setShowSupplierModal(false);
-        setSupNom(''); setSupTel(''); setSupEmail('');
-      }
-    } catch (e: any) { setSupErr(e.message); }
-    finally { setSupLoading(false); }
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h4 className="text-primary font-semibold flex items-center gap-2">
-          <Truck size={16} className="text-accent" /> Gestion des Achats
-        </h4>
-        <div className="flex gap-2">
-          <button
-            className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5"
-            style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color: 'var(--color-primary)' }}
-            onClick={() => setShowSupplierModal(true)}
-          >
-            <Plus size={14} /> Nouveau fournisseur
-          </button>
-          <button
-            className="px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5"
-            style={{ backgroundColor: 'var(--color-accent)', color: 'black' }}
-            onClick={() => setShowPurchaseModal(true)}
-          >
-            <Plus size={14} /> Nouvel achat
-          </button>
-        </div>
-      </div>
-
-      {loading ? (
-        <p className="text-sm text-muted py-8 text-center">Chargement...</p>
-      ) : (
-        <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--color-border)' }}>
-          <table className="w-full text-sm">
-            <thead className="text-muted" style={{ backgroundColor: 'var(--color-surface-2)' }}>
-              <tr>
-                <th className="text-left p-3">ID</th>
-                <th className="text-left p-3">Fournisseur</th>
-                <th className="text-right p-3">Montant</th>
-                <th className="text-center p-3">Statut</th>
-                <th className="text-center p-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {purchases.map(p => (
-                <tr key={p.id} className="border-t" style={{ borderColor: 'var(--color-border)' }}>
-                  <td className="p-3 text-secondary">#{p.id}</td>
-                  <td className="p-3 text-primary font-medium">{p.supplier_nom}</td>
-                  <td className="p-3 text-right text-accent font-semibold">{formatCurrency(p.montant_total)}</td>
-                  <td className="p-3 text-center">
-                    <span className={`px-2 py-0.5 rounded text-xs font-medium ${p.statut === 'COMPLETED' ? 'bg-success-bg text-success' : 'bg-warning-bg text-warning'}`}>
-                      {p.statut}
-                    </span>
-                  </td>
-                  <td className="p-3 text-center">
-                    <button
-                      className="text-xs text-muted hover:text-primary"
-                      onClick={() => { setSelectedPurchase(p); setShowDetailModal(true); }}
-                    >
-                      Détails
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {purchases.length === 0 && (
-                <tr><td colSpan={5} className="p-8 text-center text-muted">Aucun achat enregistré</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Modal Nouvel Achat */}
-      {showPurchaseModal && (
-        <ModalShell title="Nouvel achat" onClose={() => setShowPurchaseModal(false)} wide>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm text-secondary mb-1">Fournisseur <span className="text-danger">*</span></label>
-              <select
-                value={supplierId}
-                onChange={e => setSupplierId(Number(e.target.value) || '')}
-                className={inputClass} style={inputStyle}
-              >
-                <option value="">Sélectionner...</option>
-                {suppliers.map(s => <option key={s.id} value={s.id}>{s.nom}</option>)}
-              </select>
-            </div>
-            <div className="space-y-2">
-              <label className="block text-sm text-secondary mb-1">Lignes de commande</label>
-              {lines.map((l, i) => (
-                <div key={i} className="grid grid-cols-12 gap-2 items-end">
-                  <div className="col-span-4">
-                    <select
-                      value={l.product_id}
-                      onChange={e => updateLine(i, 'product_id', e.target.value)}
-                      className={inputClass} style={inputStyle}
-                    >
-                      <option value="">Produit...</option>
-                      {products.map(p => <option key={p.id} value={p.id}>{p.nom}</option>)}
-                    </select>
-                  </div>
-                  <div className="col-span-3">
-                    <select
-                      value={l.location_id}
-                      onChange={e => updateLine(i, 'location_id', e.target.value)}
-                      className={inputClass} style={inputStyle}
-                    >
-                      <option value="">Emplacement...</option>
-                      {locations.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}
-                    </select>
-                  </div>
-                  <div className="col-span-2">
-                    <input
-                      type="number" min="0.01" step="any" placeholder="Qté"
-                      value={l.quantite || ''} onChange={e => updateLine(i, 'quantite', Number(e.target.value))}
-                      className={inputClass} style={inputStyle}
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <input
-                      type="number" min="0" step="any" placeholder="Prix"
-                      value={l.prix_unitaire || ''} onChange={e => updateLine(i, 'prix_unitaire', Number(e.target.value))}
-                      className={inputClass} style={inputStyle}
-                    />
-                  </div>
-                  <div className="col-span-1">
-                    <button
-                      onClick={() => setLines(prev => prev.filter((_, idx) => idx !== i))}
-                      className="w-full h-9 rounded-lg text-danger bg-danger-bg flex items-center justify-center"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <button
-                onClick={() => setLines(prev => [...prev, { product_id: '', location_id: '', quantite: 0, prix_unitaire: 0 }])}
-                className="text-xs text-accent hover:underline"
-              >
-                + Ajouter une ligne
-              </button>
-            </div>
-            <div className="flex justify-between items-center p-3 rounded-lg" style={{ backgroundColor: 'var(--color-surface-2)' }}>
-              <span className="text-sm text-secondary">Total estimé:</span>
-              <span className="text-lg font-bold text-accent">{formatCurrency(total)}</span>
-            </div>
-            {purchaseErr && <p className="text-xs text-danger">{purchaseErr}</p>}
-            <div className="flex gap-2 justify-end pt-1">
-              <button
-                className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
-                style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color: 'var(--color-primary)' }}
-                onClick={() => setShowPurchaseModal(false)}
-                disabled={purchaseLoading}
-              >
-                Annuler
-              </button>
-              <button
-                className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
-                style={{ backgroundColor: 'var(--color-accent)', color: 'black' }}
-                onClick={handlePurchase}
-                disabled={purchaseLoading}
-              >
-                {purchaseLoading ? 'Création…' : 'Créer'}
-              </button>
-            </div>
-          </div>
-        </ModalShell>
-      )}
-
-      {/* Modal Nouveau Fournisseur */}
-      {showSupplierModal && (
-        <ModalShell title="Nouveau fournisseur" onClose={() => setShowSupplierModal(false)}>
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm text-secondary mb-1">Nom <span className="text-danger">*</span></label>
-              <input
-                type="text" placeholder="Ex: Metro Cash & Carry"
-                value={supNom} onChange={e => setSupNom(e.target.value)}
-                className={inputClass} style={inputStyle}
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-secondary mb-1">Téléphone</label>
-              <input
-                type="tel" placeholder="Ex: +261 34 00 000 00"
-                value={supTel} onChange={e => setSupTel(e.target.value)}
-                className={inputClass} style={inputStyle}
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-secondary mb-1">Email</label>
-              <input
-                type="email" placeholder="Ex: contact@fournisseur.mg"
-                value={supEmail} onChange={e => setSupEmail(e.target.value)}
-                className={inputClass} style={inputStyle}
-              />
-            </div>
-            {supErr && <p className="text-xs text-danger">{supErr}</p>}
-            <div className="flex gap-2 justify-end pt-1">
-              <button
-                className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
-                style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color: 'var(--color-primary)' }}
-                onClick={() => setShowSupplierModal(false)}
-                disabled={supLoading}
-              >
-                Annuler
-              </button>
-              <button
-                className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
-                style={{ backgroundColor: 'var(--color-accent)', color: 'black' }}
-                onClick={handleSupplier}
-                disabled={supLoading}
-              >
-                {supLoading ? 'Création…' : 'Créer'}
-              </button>
-            </div>
-          </div>
-        </ModalShell>
-      )}
-    </div>
-  );
-};

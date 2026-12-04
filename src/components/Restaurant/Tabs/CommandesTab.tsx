@@ -192,6 +192,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               { value: 'ESPECES', label: 'Espèces' },
               { value: 'CREDIT', label: 'Crédit' },
               { value: 'TPE', label: 'TPE' },
+              { value: 'CHEQUE', label: 'Chèque' },
               { value: 'ORANGE_MONEY', label: 'Orange Money' },
               { value: 'MVOLA', label: 'MVola' },
               { value: 'GRATUIT', label: 'Gratuit' },
