@@ -51,6 +51,7 @@ import type { HotelPaymentMethod } from '../services/reservation.service';
 import { Room, Reservation } from '../types/hotel.types';
 import { CaisseManager } from '../components/StockManager';
 import { HotelMiniBar } from '../components/Hotel/HotelMiniBar';
+import { HotelMiniBarSalesHistory } from '../components/Hotel/HotelMiniBarSalesHistory';
 import { HotelProductHistory } from '../components/Hotel/HotelProductHistory';
 import AuthService from '../services/authService';
 import { filterTabsByRole, getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
@@ -598,6 +599,7 @@ const HotelPage: React.FC = () => {
               refreshTrigger={dataRefreshKey}
               paymentCancelledTrigger={paymentCancelledTrigger}
             />
+            <HotelMiniBarSalesHistory refreshTrigger={dataRefreshKey} onChange={() => setDataRefreshKey((prev) => prev + 1)} />
           </div>
         )}
         {activeTab === 'clients' && (

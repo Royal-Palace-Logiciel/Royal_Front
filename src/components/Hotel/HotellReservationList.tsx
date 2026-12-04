@@ -1,5 +1,5 @@
 ﻿// components/Hotel/ReservationList.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Reservation, ReservationPayment } from '../../types/hotel.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/data';
 import {
@@ -107,6 +107,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const { clients, loading: clientsLoading, loadClients } = useClients();
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const [users, setUsers] = useState<any[]>([]);
+  const [historyReservations, setHistoryReservations] = useState<Reservation[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const [selectedStatus, setSelectedStatus] = useState<string>('TOUS');
   const [searchTerm, setSearchTerm] = useState('');
@@ -380,6 +382,20 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
 
+  const loadHistoryReservations = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const response = await api.get('/api/hebergement/reservations/history', { params: { limit: 1000 } });
+      const payload = response.data?.data ?? response.data;
+      setHistoryReservations(Array.isArray(payload) ? payload : []);
+    } catch (error: any) {
+      setHistoryReservations([]);
+      toast.error(error?.response?.data?.message || "Impossible de charger l'historique des réservations.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (expandedId === null) {
       setExpandedPayments([]);
@@ -400,7 +416,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   // Charger toutes les données
   useEffect(() => {
     const loadAllData = async () => {
-      await Promise.all([loadReservations(), loadClients(), loadRooms()]);
+      await Promise.all([view === 'history' ? loadHistoryReservations() : loadReservations(), loadClients(), loadRooms()]);
       // Load users for history filtering
       try {
         const response = await api.get('/api/hebergement/users');
@@ -411,13 +427,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       }
     };
     loadAllData();
-  }, [loadReservations, loadClients, loadRooms]);
+  }, [view, loadHistoryReservations, loadReservations, loadClients, loadRooms]);
 
   useEffect(() => {
     if (refreshTrigger !== undefined) {
-      loadReservations();
+      if (view === 'history') void loadHistoryReservations();
+      else void loadReservations();
     }
-  }, [loadReservations, refreshTrigger]);
+  }, [view, loadHistoryReservations, loadReservations, refreshTrigger]);
 
   useEffect(() => {
     let cancelled = false;
@@ -500,18 +517,19 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   }, [reservations]);
 
   // Enrichir les réservations
+  const displayedReservations = view === 'history' ? historyReservations : reservations;
   useEffect(() => {
-    if (reservations.length > 0 && clients.length > 0 && rooms.length > 0) {
-      const enriched = reservations.map(res => ({
+    if (displayedReservations.length > 0 && clients.length > 0 && rooms.length > 0) {
+      const enriched = displayedReservations.map(res => ({
         ...res,
-        client: clients.find(c => c.id === res.client_id),
-        room: rooms.find(r => r.id === res.room_id)
+        client: clients.find(c => c.id === res.client_id) || { nom: (res as any).client_nom, prenom: (res as any).client_prenom },
+        room: rooms.find(r => r.id === res.room_id) || { numero: (res as any).room_numero },
       }));
       setEnrichedReservations(enriched);
     } else {
-      setEnrichedReservations(reservations);
+      setEnrichedReservations(displayedReservations);
     }
-  }, [reservations, clients, rooms]);
+  }, [displayedReservations, clients, rooms]);
 
   // Filtrer
   const filteredReservations = enrichedReservations.filter(res => {
@@ -524,7 +542,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     // Filter by tab (active vs history)
     const matchesTab = view === 'active'
       ? !['ANNULEE', 'NO_SHOW'].includes(res.statut) && !checkedOutReservationIds.has(res.id)
-      : ['ANNULEE', 'NO_SHOW'].includes(res.statut) || checkedOutReservationIds.has(res.id);
+      : true;
 
     // Custom status filtering based on user's requirements
     let matchesStatus = true;
@@ -816,7 +834,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         </select>
         <button
           type="button"
-          onClick={() => Promise.all([loadReservations(), loadClients(), loadRooms()])}
+          onClick={() => Promise.all([view === 'history' ? loadHistoryReservations() : loadReservations(), loadClients(), loadRooms()])}
           className="px-3 py-2 bg-accent text-black rounded-lg text-sm hover:bg-accent-2 transition"
         >
           🔄
@@ -872,7 +890,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           )}
         </div>
 
-        {reservationRows.length === 0 ? (
+        {view === 'history' && historyLoading ? (
+          <div className="text-center py-8 text-gray-500 text-sm">Chargement de l’historique...</div>
+        ) : reservationRows.length === 0 ? (
           <div className="text-center py-8 text-gray-500 text-sm">
             <Calendar size={32} className="mx-auto text-gray-600 mb-2" />
             Aucune réservation
