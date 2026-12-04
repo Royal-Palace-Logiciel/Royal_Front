@@ -197,6 +197,15 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       const reservationClient = (detailedReservation.client || reservation.client) as any;
       const clientName = [reservationClient?.prenom, reservationClient?.nom].filter(Boolean).join(' ')
         || (detailedReservation as any).client_nom || (reservation as any).client_nom || `Client #${reservation.client_id}`;
+      const clientDisplayName = reservationClient?.nom_societe || (detailedReservation as any).client_nom_societe || clientName;
+      const clientFiscalDetails = [
+        ['NIF', reservationClient?.nif || (detailedReservation as any).client_nif],
+        ['STAT', reservationClient?.stat || (detailedReservation as any).client_stat],
+        ['RCS', reservationClient?.rcs || (detailedReservation as any).client_rcs],
+      ].filter(([, value]) => String(value || '').trim());
+      const clientFiscalLine = clientFiscalDetails.length
+        ? `<br><span class="client-fiscal">${clientFiscalDetails.map(([label, value]) => `<span>${label} : ${escapeHtml(value)}</span>`).join('<br>')}</span>`
+        : '';
       const clientAddress = reservationClient?.adresse || '';
       const isCompanyClient = ['SOCIETE', 'TOUR_OPERATEUR'].includes(String(reservationClient?.type_client || (detailedReservation as any).client_type_client || '').toUpperCase());
       const occupantNames = (detailedReservation.occupants || reservation.occupants || [])
@@ -239,6 +248,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           .logo{width:100%;max-width:245px;height:auto;object-fit:contain}.address{font-size:10.5px;line-height:1.55}.address strong{font-size:11px;color:#243447}
           .title-row{display:flex;justify-content:space-between;align-items:flex-end;margin:20px 0 12px}.title{font-size:20px;letter-spacing:.08em;color:#243447;margin:0}.invoice-no{text-align:right;font-size:12px}
           .meta{display:grid;grid-template-columns:1.2fr 1fr 1fr;border:1px solid #aab2bc;background:#f2f4f6;margin:12px 0 20px}.meta-cell{padding:10px 12px;border-right:1px solid #c6ccd3;min-height:58px}.meta-cell:last-child{border-right:0}.label{display:block;color:#687483;font-size:9px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}.meta strong{font-size:12px}
+          .client-fiscal{display:inline-block;margin-top:3px;color:#536170;font-size:10px;line-height:1.5}
           .stay{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 18px}.stay span{color:#536170}.stay strong{color:#202833}
           table{width:100%;border-collapse:collapse}thead{display:table-header-group}th{padding:9px 8px;text-align:left;background:#243447;color:white;text-transform:uppercase;letter-spacing:.06em;font-size:9px}th:last-child,td:last-child{text-align:right}td{padding:10px 8px;border-bottom:1px solid #d9dee4}tbody tr:nth-child(even){background:#f7f8fa}.qty,.unit{text-align:center!important}.unit{white-space:nowrap}
           .total-wrap{display:flex;justify-content:flex-end;margin:15px 0 28px}.total{min-width:250px;border-top:2px solid #b58a36;padding:10px 0;display:flex;justify-content:space-between;align-items:baseline;font-size:12px}.total strong{font-size:18px;color:#243447}
@@ -248,7 +258,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         </style></head><body><div class="top-rule"></div>
         <header class="letterhead"><img class="logo" src="/logo_n.png" alt="Royal Palace Antsirabe"><div class="address"><strong>Lot 512 C 61 Tsarasaotra, Antsirabe 110</strong><br>CIF 0046292 / DGI-M du 09/05/2025<br>NIF 4000133786<br>STAT 55101 12 2011 0 00244<br>Tél. 034 49 040 40 / 020 44 490 40<br>Mail : royalpalace.resa@moov.mg</div></header>
         <div class="title-row"><h1 class="title">${invoice.invoice_type === 'FINALE' ? 'FACTURE' : 'FACTURE PROFORMA'}</h1><div class="invoice-no"><strong>N° ${escapeHtml(invoice.numero || '')}</strong><br>${escapeHtml(issuedDate)}</div></div>
-        <section class="meta"><div class="meta-cell"><span class="label">Client</span><strong>${escapeHtml(clientName)}</strong>${occupantLine}${clientAddress ? `<br>${escapeHtml(clientAddress)}` : ''}</div><div class="meta-cell"><span class="label">Chambre</span><strong>${escapeHtml(roomNumber)}</strong></div><div class="meta-cell"><span class="label">Date de facture</span><strong>${escapeHtml(issuedDate)}</strong></div></section>
+        <section class="meta"><div class="meta-cell"><span class="label">Client</span><strong>${escapeHtml(clientDisplayName)}</strong>${clientFiscalLine}${occupantLine}${clientAddress ? `<br>${escapeHtml(clientAddress)}` : ''}</div><div class="meta-cell"><span class="label">Chambre</span><strong>${escapeHtml(roomNumber)}</strong></div><div class="meta-cell"><span class="label">Date de facture</span><strong>${escapeHtml(issuedDate)}</strong></div></section>
         <div class="stay"><span>Date arrivée : <strong>${escapeHtml(formatDate(reservation.date_arrivee))}</strong></span><span>Date départ : <strong>${escapeHtml(formatDate(reservation.date_depart))}</strong></span><span>Nuits : <strong>${nights}</strong></span></div>
         <table><thead><tr><th>Désignation</th><th class="qty">Qté</th><th class="unit">Prix unitaire</th><th>Total</th></tr></thead><tbody>${(invoice.items || []).map((item: any) => `<tr><td>${escapeHtml(item.description || '')}</td><td class="qty">${Number(item.quantite || 1)}</td><td class="unit">${Number(item.prix_unitaire || 0).toLocaleString('fr-FR')} Ar</td><td>${Number(item.montant || 0).toLocaleString('fr-FR')} Ar</td></tr>`).join('')}</tbody></table>
         <div class="total-wrap"><div class="total"><span>TOTAL À PAYER</span><strong>${totalAmount.toLocaleString('fr-FR')} Ar</strong></div></div>
