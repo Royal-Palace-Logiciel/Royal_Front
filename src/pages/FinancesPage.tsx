@@ -186,7 +186,7 @@ export const FinancesPage: React.FC = () => {
       
       // Fetch all data in parallel
       const [transactionsData, statsData] = await Promise.all([
-        financeService.getTransactions(),
+        financeService.getTransactions({ include_closed: true }),
         financeService.getFinancialStats(),
       ]);
 

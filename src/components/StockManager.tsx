@@ -1,6 +1,6 @@
 // src/components/StockManager.tsx
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, Search, AlertCircle, Package, Loader2, DollarSign, RefreshCw, Printer, LockKeyhole } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, AlertCircle, Package, Loader2, DollarSign, RefreshCw, Printer, LockKeyhole, Download } from 'lucide-react';
 import api from '../lib/api';
 import { DataTable, Modal, Input, Select, Button, Badge, CaisseCard } from './UI';
 import BarTransactionsCard from './Bar/BarTransactionsCard';
@@ -592,17 +592,17 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     .reduce((total, transaction) => total + Number(transaction.montant), 0);
   const currentDate = new Date();
   const hotelReportDay = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
-  const hotelTransactionsToday = hotelLedgerTransactions.filter((transaction) => String(transaction.created_at || '').slice(0, 10) === hotelReportDay);
+  const hotelTransactionsToday = hotelLedgerTransactions.filter((transaction) => {
+    const isClosed = transaction.cloturee === true || Number(transaction.cloturee) === 1;
+    const createdAt = new Date(transaction.created_at);
+    if (Number.isNaN(createdAt.getTime())) return false;
+    const transactionDay = `${createdAt.getFullYear()}-${String(createdAt.getMonth() + 1).padStart(2, '0')}-${String(createdAt.getDate()).padStart(2, '0')}`;
+    return !isClosed && transactionDay === hotelReportDay;
+  });
   const hotelTotalEntrees = hotelTransactionsToday
     .filter((transaction) => isFinancialInflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
   const hotelTotalSorties = hotelTransactionsToday
-    .filter((transaction) => isFinancialOutflow(transaction.type_flux))
-    .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
-  const hotelBalanceEntrees = hotelLedgerTransactions
-    .filter((transaction) => isFinancialInflow(transaction.type_flux))
-    .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
-  const hotelBalanceSorties = hotelLedgerTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
   const localCaisse = getModuleCaisseSolde(module);
@@ -610,7 +610,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // global /finance/summary inclut aussi les opérations déjà clôturées.
   const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
   const solde = isHotel
-    ? hotelBalanceEntrees - hotelBalanceSorties
+    ? hotelTotalEntrees - hotelTotalSorties
     : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
     ? (isHotel ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
@@ -1026,6 +1026,33 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     return printThermal(titleText, body);
   };
 
+  const handleExportHotelReport = () => {
+    const sorted = [...backendTransactions].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const columns = ['Date', 'Type', 'Description', 'Client', 'Chambre', 'Mode de paiement', 'Montant'];
+    const rows = sorted.map((transaction) => {
+      const client = [transaction.reservation_client_prenom, transaction.reservation_client_nom].filter(Boolean).join(' ');
+      const values = [
+        transaction.created_at ? new Date(transaction.created_at).toLocaleString('fr-FR') : '',
+        isFinancialInflow(transaction.type_flux) ? 'Encaissement' : isFinancialOutflow(transaction.type_flux) ? 'Sortie' : transaction.type_flux,
+        transaction.description || '',
+        client,
+        transaction.reservation_room_numero ? `Ch. ${transaction.reservation_room_numero}` : '',
+        transaction.moyen_paiement || transaction.reservation_moyen_paiement || '',
+        Number(transaction.montant || 0).toFixed(2),
+      ];
+      return values.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';');
+    });
+    const csv = `\uFEFF${[columns.join(';'), ...rows].join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `rapport-caisse-hotel-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const confirmCloseHotelCaisse = async () => {
     if (backendTransactions.length === 0) return;
     const ids = backendTransactions.map((transaction) => transaction.id);
@@ -1191,6 +1218,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
             <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintHotelReport()} disabled={backendTransactions.length === 0} className="justify-center">
                 Imprimer tout
+              </Button>
+              <Button size="sm" variant="secondary" icon={<Download size={14} />} onClick={handleExportHotelReport} disabled={backendTransactions.length === 0} className="justify-center">
+                Exporter CSV
               </Button>
               <Button size="sm" icon={<LockKeyhole size={14} />} onClick={() => setShowCloseHotelModal(true)} disabled={backendTransactions.length === 0 || hotelTransactionsAreClosed} className="justify-center">
                 Clôturer la caisse
