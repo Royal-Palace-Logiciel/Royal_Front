@@ -209,11 +209,19 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
     }
   };
 
-  const moveReservationToRoom = async (reservation: Reservation, room: Room) => {
-    if (reservation.room_id === room.id) return;
+  const moveReservation = async (reservation: Reservation, room: Room, targetDay: string) => {
+    const oldArrival = String(reservation.date_arrivee).slice(0, 10);
+    const oldDeparture = String(reservation.date_depart).slice(0, 10);
+    const nights = Math.max(1, Math.round((parseDate(oldDeparture).getTime() - parseDate(oldArrival).getTime()) / DAY_MS));
+    const newDeparture = addDays(targetDay, nights);
+    if (reservation.room_id === room.id && oldArrival === targetDay) return;
     setBusy(true);
     try {
-      await reservationService.updateReservation(reservation.id, { room_id: room.id });
+      await reservationService.updateReservation(reservation.id, {
+        room_id: room.id,
+        date_arrivee: targetDay,
+        date_depart: newDeparture,
+      });
       toast.success(`Réservation #${reservation.id} déplacée vers la chambre ${room.numero}`);
       await Promise.all([loadRooms(), loadReservations()]);
       onDataChange?.();
@@ -252,11 +260,11 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         }}
         onDragEnd={() => setDraggedReservation(null)}
         onDragOver={(event) => {
-          if (draggedReservation && !reservation && !isRoomUnavailable) event.preventDefault();
+          if (draggedReservation && !reservation && !isRoomUnavailable && !busy) event.preventDefault();
         }}
         onDrop={(event) => {
           event.preventDefault();
-          if (draggedReservation && !reservation && !isRoomUnavailable) void moveReservationToRoom(draggedReservation, room);
+          if (draggedReservation && !reservation && !isRoomUnavailable && !busy) void moveReservation(draggedReservation, room, day);
         }}
         className={`relative min-h-16 min-w-28 border-r border-b border-base p-1.5 text-left transition-colors hover:bg-accent/10 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
         title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
@@ -280,7 +288,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-bold text-primary"><CalendarDays size={20} className="text-accent" /> Planning des réservations</h3>
-          <p className="text-xs text-muted">Activez la sélection multiple pour choisir plusieurs chambres et dates, puis créez-les en une seule fois.</p>
+          <p className="text-xs text-muted">Glissez une réservation vers une chambre et une date libres pour déplacer le séjour. La durée est conservée.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => { setIsMultiSelectMode((active) => !active); setSelectedCells(new Set()); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isMultiSelectMode ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>{isMultiSelectMode ? 'Terminer la sélection' : 'Sélection multiple'}</button>

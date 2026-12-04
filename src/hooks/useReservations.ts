@@ -91,8 +91,17 @@ export const useReservations = () => {
 
   // Annuler une réservation
   const cancelReservation = useCallback(async (id: number) => {
-    return await updateStatus(id, 'ANNULEE');
-  }, [updateStatus]);
+    try {
+      setError(null);
+      const updated = await reservationService.cancelReservation(id);
+      setReservations(prev => prev.map(res => res.id === id ? updated : res));
+      return updated;
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Erreur lors de l’annulation');
+      console.error('❌ cancelReservation error:', err);
+      throw err;
+    }
+  }, []);
 
   useEffect(() => {
     loadReservations();

@@ -590,10 +590,19 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   const backendSorties = backendTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant), 0);
-  const hotelTotalEntrees = hotelLedgerTransactions
+  const currentDate = new Date();
+  const hotelReportDay = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+  const hotelTransactionsToday = hotelLedgerTransactions.filter((transaction) => String(transaction.created_at || '').slice(0, 10) === hotelReportDay);
+  const hotelTotalEntrees = hotelTransactionsToday
     .filter((transaction) => isFinancialInflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
-  const hotelTotalSorties = hotelLedgerTransactions
+  const hotelTotalSorties = hotelTransactionsToday
+    .filter((transaction) => isFinancialOutflow(transaction.type_flux))
+    .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
+  const hotelBalanceEntrees = hotelLedgerTransactions
+    .filter((transaction) => isFinancialInflow(transaction.type_flux))
+    .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
+  const hotelBalanceSorties = hotelLedgerTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant || 0), 0);
   const localCaisse = getModuleCaisseSolde(module);
@@ -601,7 +610,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // global /finance/summary inclut aussi les opérations déjà clôturées.
   const sortiesStock = moduleStockSummary && !isHotel ? Number(moduleStockSummary.sorties) : backendSorties;
   const solde = isHotel
-    ? hotelTotalEntrees - hotelTotalSorties
+    ? hotelBalanceEntrees - hotelBalanceSorties
     : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
     ? (isHotel ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))

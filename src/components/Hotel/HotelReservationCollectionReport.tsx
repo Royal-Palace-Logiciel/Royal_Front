@@ -398,7 +398,7 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
               <button
                 type="button"
                 onClick={() => void copyReport()}
-                aria-label="Copier le rapport Hôtel pour WhatsApp"
+                aria-label="Copier le rapport Hôtel"
                 className="inline-flex items-center gap-2 rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm font-medium text-primary transition-colors hover:border-accent hover:text-accent"
               >
                 <Clipboard size={16} aria-hidden="true" /> {copied ? 'Copié' : 'Copier'}

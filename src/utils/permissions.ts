@@ -16,7 +16,7 @@ export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
   caissier: ['finances', 'restaurant', 'bar', 'alcool', 'spa', 'hebergement'],
   caisse: ['finances', 'restaurant', 'bar', 'alcool', 'spa', 'hebergement'],
   stock_manager: ['hotel', 'restaurant', 'bar', 'alcool', 'hebergement'],
-  receptioniste: ['hebergement', 'hotel', 'bar', 'clients'],
+  receptioniste: ['hebergement', 'hotel', 'bar', 'spa', 'clients'],
   water: ['bar'],
   barman: ['bar'],
   hotesse: ['bar'],
@@ -95,6 +95,7 @@ export function canAccessModule(
 
   // 2. Modules réservés strictement à l'admin
   if (ADMIN_ONLY_MODULES.includes(moduleId as ModuleType)) return false;
+  if (role === 'receptioniste' && moduleId === 'spa') return true;
 
   // RH : tout utilisateur connecté y a accès (sa propre fiche + demande de congé),
   // y compris le barman — vérifié avant la restriction stricte ci-dessous pour ne

@@ -147,6 +147,11 @@ export const reservationService = {
     }
   },
 
+  cancelReservation: async (id: number): Promise<Reservation> => {
+    const response = await api.post<ApiResponse<Reservation>>(`${BASE_URL}/${id}/cancel`);
+    return response.data.data;
+  },
+
   validateDiscount: async (id: number): Promise<Reservation> => {
     const response = await api.post<ApiResponse<Reservation>>(`${BASE_URL}/${id}/validate-discount`);
     return response.data.data;
