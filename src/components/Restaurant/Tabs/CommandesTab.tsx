@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Badge, Button, DataTable, Modal, Select } from '../../UI';
 import { formatCurrency, formatDate } from '../../../utils/data';
-import { Plus, Trash2, XCircle, Pencil, CheckCircle2 } from 'lucide-react';
+import { Plus, Trash2, XCircle, Pencil, CheckCircle2, Coffee } from 'lucide-react';
 import type { Order } from '../types';
 import AuthService from '../../../services/authService';
 import { isAdmin, isCashier } from '../../../utils/permissions';
+import * as restaurantService from '../../../services/restaurantService';
 
 const STATUTS_ORDER: Record<string, { label: string; variant: string }> = {
   EN_ATTENTE: { label: 'En attente', variant: 'warning' },
@@ -42,9 +43,29 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const [paymentMethod, setPaymentMethod] = useState('ESPECES');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [hotelBreakfast, setHotelBreakfast] = useState<{ items: Array<{ article: string; quantite: number; montant: number }>; total: number }>({ items: [], total: 0 });
+  const [isLoadingBreakfast, setIsLoadingBreakfast] = useState(true);
+  const [breakfastError, setBreakfastError] = useState(false);
   const currentUser = AuthService.getCurrentUser();
   const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
+  const today = new Date();
+  const serviceDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  useEffect(() => {
+    let active = true;
+    setIsLoadingBreakfast(true);
+    restaurantService.getHotelBreakfast(serviceDate)
+      .then((response) => {
+        if (!active) return;
+        if (!response.success) throw new Error(response.message || 'Chargement impossible');
+        setHotelBreakfast(response.data || { items: [], total: 0 });
+        setBreakfastError(false);
+      })
+      .catch(() => { if (active) setBreakfastError(true); })
+      .finally(() => { if (active) setIsLoadingBreakfast(false); });
+    return () => { active = false; };
+  }, [serviceDate]);
   const getLocationLabel = (order: Order) => {
     const normalized = order.location_type?.trim().toUpperCase();
     if (normalized === 'POCKER' || normalized === 'POCKER GRATUIT' || normalized === 'GRATUIT POCKER') return 'Gratuit Pocker';
@@ -171,6 +192,29 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           Nouvelle commande
         </Button>
       </div>
+      <section className="mx-3 my-3 rounded-xl border border-accent/25 bg-surface-2 p-4 sm:mx-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Coffee size={18} className="text-accent" />
+            <h4 className="font-semibold text-primary">Petit-déjeuner Hôtel / Hébergement</h4>
+            <span className="text-xs text-muted">À servir aujourd’hui</span>
+          </div>
+          <span className="font-semibold text-accent">{isLoadingBreakfast ? 'Chargement…' : formatCurrency(hotelBreakfast.total)}</span>
+        </div>
+        {breakfastError ? (
+          <p className="mt-2 text-sm text-red-400">Impossible de charger les petits-déjeuners inclus.</p>
+        ) : hotelBreakfast.items.length > 0 ? (
+          <div className="mt-3 divide-y divide-base">
+            {hotelBreakfast.items.map((item) => (
+              <div key={item.article} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span className="text-primary">{item.article} <span className="text-secondary">· {item.quantite} réservation{item.quantite === 1 ? '' : 's'}</span></span>
+                <span className="text-secondary">{formatCurrency(item.montant)}</span>
+              </div>
+            ))}
+          </div>
+        ) : !isLoadingBreakfast && <p className="mt-2 text-sm text-muted">Aucun petit-déjeuner inclus prévu aujourd’hui.</p>}
+        <p className="mt-2 text-xs text-muted">Inclus aux réservations de l’hôtel, affiché pour le service et non à encaisser ici.</p>
+      </section>
       <div className="overflow-x-auto">
         <DataTable data={data} columns={columns as any} />
       </div>
@@ -192,6 +236,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
               { value: 'ESPECES', label: 'Espèces' },
               { value: 'CREDIT', label: 'Crédit' },
               { value: 'TPE', label: 'TPE' },
+              { value: 'CHEQUE', label: 'Chèque' },
               { value: 'ORANGE_MONEY', label: 'Orange Money' },
               { value: 'MVOLA', label: 'MVola' },
               { value: 'GRATUIT', label: 'Gratuit' },

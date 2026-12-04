@@ -186,7 +186,7 @@ export const FinancesPage: React.FC = () => {
       
       // Fetch all data in parallel
       const [transactionsData, statsData] = await Promise.all([
-        financeService.getTransactions(),
+        financeService.getTransactions({ include_closed: true }),
         financeService.getFinancialStats(),
       ]);
 
@@ -225,115 +225,6 @@ export const FinancesPage: React.FC = () => {
       console.error('Error fetching financial data:', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleExport = () => {
-    try {
-      // Check if there is any data to export
-      const hasTransactions = transactions.length > 0;
-      const hasModuleData = modulesSoldes.length > 0;
-
-      if (!hasTransactions && !hasModuleData) {
-        alert('Aucune donnée financière à exporter. Veuillez vérifier que les données sont chargées.');
-        return;
-      }
-
-      // Create CSV content
-      const csvRows: string[][] = [];
-      
-      // Add header section with report metadata
-      csvRows.push(['RAPPORT FINANCIER - ROYAL PALACE ANTSIRABE']);
-      csvRows.push(['Généré le:', new Date().toLocaleString('fr-FR')]);
-      csvRows.push(['Nombre total de transactions:', transactions.length.toString()]);
-      csvRows.push([]);
-      
-      // ── Section 1: Global statistics ──
-      csvRows.push(['═══ STATISTIQUES GLOBALES ═══']);
-      csvRows.push(['Indicateur', 'Montant (MGA)']);
-      csvRows.push(['Solde Global', financialStats.soldeGlobal.toString()]);
-      csvRows.push(['Total Revenus', financialStats.totalRevenu.toString()]);
-      csvRows.push(['Total Dépenses', financialStats.totalDepenses.toString()]);
-      csvRows.push([]);
-      
-      // ── Section 2: Module-specific caisse data ──
-      csvRows.push(['═══ CAISSES PAR MODULE ═══']);
-      csvRows.push(['Module', 'Solde (MGA)', 'Entrées (MGA)', 'Sorties (MGA)']);
-      if (hasModuleData) {
-        displayedModulesSoldes.forEach(m => {
-          csvRows.push([
-            moduleConfig[m.module]?.label || m.module,
-            m.solde.toString(),
-            m.entrees.toString(),
-            m.sorties.toString()
-          ]);
-        });
-      } else {
-        csvRows.push(['Aucune donnée de caisse disponible']);
-      }
-      csvRows.push([]);
-      
-      // ── Section 3: Full transaction history (ALL transactions, not filtered) ──
-      csvRows.push(['═══ HISTORIQUE COMPLET DES TRANSACTIONS ═══']);
-      csvRows.push(['ID', 'Date', 'Module', 'Type de Flux', 'Description', 'Montant (MGA)', 'Référence', 'Statut Sync']);
-      
-      if (hasTransactions) {
-        // Use raw transactions from backend (not the filtered allTransactions)
-        // Sort by date descending for the export
-        const sortedTransactions = [...transactions].sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        );
-
-        sortedTransactions.forEach(tx => {
-          const moduleName = moduleConfig[tx.module?.toLowerCase()]?.label || tx.module || 'Inconnu';
-          csvRows.push([
-            tx.id.toString(),
-            tx.created_at ? formatDate(tx.created_at) : 'N/A',
-            moduleName,
-            tx.type_flux?.toUpperCase().includes('ENTREE') ? 'ENTRÉE' : 'SORTIE',
-            tx.description || 'Transaction',
-            Number(tx.montant).toString(),
-            tx.ref_flux_global || '',
-            tx.statut_sync || ''
-          ]);
-        });
-      } else {
-        csvRows.push(['Aucune transaction enregistrée']);
-      }
-      
-      // Convert to CSV string with proper escaping
-      const csvContent = csvRows.map(row => 
-        row.map(cell => {
-          const cellStr = String(cell ?? '');
-          // Wrap in quotes if contains comma, quote, newline, or semicolon
-          if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n') || cellStr.includes(';')) {
-            return `"${cellStr.replace(/"/g, '""')}"`;
-          }
-          return cellStr;
-        }).join(',')
-      ).join('\n');
-      
-      // Create and trigger download with BOM for Excel UTF-8 compatibility
-      const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      
-      const filename = `rapport_financier_HDA_${new Date().toISOString().split('T')[0]}.csv`;
-      link.setAttribute('href', url);
-      link.setAttribute('download', filename);
-      link.style.visibility = 'hidden';
-      
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      
-      // Cleanup the object URL
-      URL.revokeObjectURL(url);
-      
-      console.log(`✅ Export financier réussi: ${filename} (${transactions.length} transactions)`);
-    } catch (error) {
-      console.error('❌ Erreur lors de l\'export:', error);
-      alert('Erreur lors de l\'export des données financières. Veuillez réessayer.');
     }
   };
 
@@ -578,14 +469,6 @@ export const FinancesPage: React.FC = () => {
             <CreditCard size={16} />
             <span className="hidden md:inline">Paiement</span>
           </button> */}
-          <button 
-            onClick={handleExport}
-            disabled={loading}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-2 border border-base text-muted hover:text-primary text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Download size={16} />
-            <span className="hidden md:inline">Exporter</span>
-          </button>
           <div className="w-12 h-12 rounded-xl bg-accent flex items-center justify-center">
             <DollarSign size={24} className="text-black" />
           </div>

@@ -42,6 +42,12 @@ export interface ClientFormData {
 
 export interface ClientWithDetails extends Client {
   solde: number | null;
+  nom_societe?: string | null;
+  nif?: string | null;
+  stat?: string | null;
+  rcs?: string | null;
+  cif?: string | null;
+  reference_client?: string | null;
   kyc?: ClientKyc | null;
 }
 

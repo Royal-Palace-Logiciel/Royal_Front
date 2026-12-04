@@ -1,5 +1,5 @@
 ﻿// components/Hotel/ReservationList.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Reservation, ReservationPayment } from '../../types/hotel.types';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/data';
 import {
@@ -52,6 +52,8 @@ const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> 
   DEMI_PENSION: 'Demi-pension',
   PENSION_COMPLETE: 'Pension complète',
 };
+const HOTEL_STAY_TAX_PER_NIGHT = 5000;
+const HOTEL_VAT_RATE = 0.2;
 
 const numberBelowThousandInFrench = (value: number): string => {
   const units = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
@@ -105,6 +107,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const { clients, loading: clientsLoading, loadClients } = useClients();
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const [users, setUsers] = useState<any[]>([]);
+  const [historyReservations, setHistoryReservations] = useState<Reservation[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const [selectedStatus, setSelectedStatus] = useState<string>('TOUS');
   const [searchTerm, setSearchTerm] = useState('');
@@ -128,8 +132,23 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [invoiceDraftItems, setInvoiceDraftItems] = useState<Array<{ description: string; quantite: number; prix_unitaire: number }>>([]);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
+  const [printChoice, setPrintChoice] = useState<{ type: 'single'; reservation: Reservation } | { type: 'group'; reservations: Reservation[] } | null>(null);
+  const [showVatTable, setShowVatTable] = useState(false);
 
-  const handlePrintGroupInvoice = (visibleMembers: Reservation[]) => {
+  const openPrintChoice = (choice: NonNullable<typeof printChoice>) => {
+    setShowVatTable(false);
+    setPrintChoice(choice);
+  };
+
+  const confirmPrintChoice = () => {
+    const choice = printChoice;
+    if (!choice) return;
+    setPrintChoice(null);
+    if (choice.type === 'single') void handlePrintInvoice(choice.reservation, showVatTable);
+    else handlePrintGroupInvoice(choice.reservations, showVatTable);
+  };
+
+  const handlePrintGroupInvoice = (visibleMembers: Reservation[], includeVatTable = false) => {
     const groupId = visibleMembers[0]?.reservation_group_id;
     const members = (groupId
       ? enrichedReservations.filter((reservation) => reservation.reservation_group_id === groupId)
@@ -148,6 +167,11 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     const companyName = first.client?.nom || (first as any).client_nom || `Client #${first.client_id}`;
     const address = first.client?.adresse || '';
     const total = members.reduce((sum, member) => sum + Number(member.montant_total || 0), 0);
+    const totalNights = members.reduce((sum, member) => sum + Math.max(0, Math.ceil((new Date(member.date_depart).getTime() - new Date(member.date_arrivee).getTime()) / 86400000)), 0);
+    const stayTax = Math.min(total, totalNights * HOTEL_STAY_TAX_PER_NIGHT);
+    const taxableGross = Math.max(0, total - stayTax);
+    const totalHt = Math.round(taxableGross / (1 + HOTEL_VAT_RATE));
+    const vat = taxableGross - totalHt;
     const paid = members.reduce((sum, member) => sum + Number(member.montant_paye || 0), 0);
     const remaining = Math.max(0, total - paid);
     const lines = members.map((member) => {
@@ -164,14 +188,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       <div class="top"></div><header class="head"><div><div class="brand">ROYAL PALACE · ANTSIRABE</div><div class="muted">Hébergement</div></div><div style="text-align:right">${escapeHtml(formatDate(new Date().toISOString()))}<div class="ref">${reference}</div></div></header>
       <h1 class="title">FACTURE D’ENSEMBLE</h1><section class="client"><span class="muted">Client / Société</span><strong>${escapeHtml(companyName)}</strong>${address ? `<span>${escapeHtml(address)}</span>` : ''}<div class="ref">${members.length} chambre(s)</div></section>
       <table><thead><tr><th>Chambre</th><th>Séjour</th><th class="qty">Nuits</th><th style="text-align:right">Montant</th></tr></thead><tbody>${lines}</tbody></table>
-      <section class="summary"><div><span>Total</span><strong>${total.toLocaleString('fr-FR')} Ar</strong></div><div><span>Déjà payé</span><strong>${paid.toLocaleString('fr-FR')} Ar</strong></div><div class="total"><span>Reste à payer</span><span>${remaining.toLocaleString('fr-FR')} Ar</span></div></section>
+      <section class="summary">${includeVatTable ? `<div><span>TOTAL HT</span><strong>${totalHt.toLocaleString('fr-FR')} Ar</strong></div><div><span>TAXE DE SÉJOUR (TH)</span><strong>${stayTax.toLocaleString('fr-FR')} Ar</strong></div><div><span>TVA 20 %</span><strong>${vat.toLocaleString('fr-FR')} Ar</strong></div><div><span>TOTAL TTC</span><strong>${total.toLocaleString('fr-FR')} Ar</strong></div>` : `<div><span>Total</span><strong>${total.toLocaleString('fr-FR')} Ar</strong></div>`}<div><span>Déjà payé</span><strong>${paid.toLocaleString('fr-FR')} Ar</strong></div><div class="total"><span>Reste à payer</span><span>${remaining.toLocaleString('fr-FR')} Ar</span></div></section>
       <footer class="footer">Facture consolidée des réservations du groupe · Royal Palace · Antsirabe</footer></body></html>`);
     popup.document.close();
     popup.focus();
     window.setTimeout(() => popup.print(), 250);
   };
 
-  const handlePrintInvoice = async (reservation: Reservation) => {
+  const handlePrintInvoice = async (reservation: Reservation, includeVatTable = false) => {
     const popup = window.open('', '_blank');
     if (!popup) {
       toast.error('Autorisez les fenêtres contextuelles pour imprimer la facture.');
@@ -197,6 +221,15 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       const reservationClient = (detailedReservation.client || reservation.client) as any;
       const clientName = [reservationClient?.prenom, reservationClient?.nom].filter(Boolean).join(' ')
         || (detailedReservation as any).client_nom || (reservation as any).client_nom || `Client #${reservation.client_id}`;
+      const clientDisplayName = reservationClient?.nom_societe || (detailedReservation as any).client_nom_societe || clientName;
+      const clientFiscalDetails = [
+        ['NIF', reservationClient?.nif || (detailedReservation as any).client_nif],
+        ['STAT', reservationClient?.stat || (detailedReservation as any).client_stat],
+        ['RCS', reservationClient?.rcs || (detailedReservation as any).client_rcs],
+      ].filter(([, value]) => String(value || '').trim());
+      const clientFiscalLine = clientFiscalDetails.length
+        ? `<br><span class="client-fiscal">${clientFiscalDetails.map(([label, value]) => `<span>${label} : ${escapeHtml(value)}</span>`).join('<br>')}</span>`
+        : '';
       const clientAddress = reservationClient?.adresse || '';
       const isCompanyClient = ['SOCIETE', 'TOUR_OPERATEUR'].includes(String(reservationClient?.type_client || (detailedReservation as any).client_type_client || '').toUpperCase());
       const occupantNames = (detailedReservation.occupants || reservation.occupants || [])
@@ -230,6 +263,13 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         : paymentModes[String(detailedReservation.moyen_paiement || reservation.moyen_paiement || '').toUpperCase()]
           || detailedReservation.moyen_paiement || reservation.moyen_paiement || 'À préciser';
       const totalAmount = Number(invoice.montant_total || 0);
+      const stayTax = Math.min(totalAmount, nights * HOTEL_STAY_TAX_PER_NIGHT);
+      const taxableGross = Math.max(0, totalAmount - stayTax);
+      const totalHt = Math.round(taxableGross / (1 + HOTEL_VAT_RATE));
+      const vat = taxableGross - totalHt;
+      const vatSummary = includeVatTable
+        ? `<table class="vat-table"><tbody><tr><td>TOTAL HT</td><td>${totalHt.toLocaleString('fr-FR')} Ar</td></tr><tr><td>TAXE DE SÉJOUR (TH)</td><td>${stayTax.toLocaleString('fr-FR')} Ar</td></tr><tr><td>TVA 20 %</td><td>${vat.toLocaleString('fr-FR')} Ar</td></tr><tr class="vat-total"><td>TOTAL TTC</td><td>${totalAmount.toLocaleString('fr-FR')} Ar</td></tr></tbody></table>`
+        : `<div class="total"><span>TOTAL À PAYER</span><strong>${totalAmount.toLocaleString('fr-FR')} Ar</strong></div>`;
       const issuedDate = formatDate(invoice.issued_at || invoice.created_at || reservation.created_at || new Date().toISOString());
       popup.document.open();
       popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(invoice.numero || 'Facture')}</title>
@@ -239,19 +279,21 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           .logo{width:100%;max-width:245px;height:auto;object-fit:contain}.address{font-size:10.5px;line-height:1.55}.address strong{font-size:11px;color:#243447}
           .title-row{display:flex;justify-content:space-between;align-items:flex-end;margin:20px 0 12px}.title{font-size:20px;letter-spacing:.08em;color:#243447;margin:0}.invoice-no{text-align:right;font-size:12px}
           .meta{display:grid;grid-template-columns:1.2fr 1fr 1fr;border:1px solid #aab2bc;background:#f2f4f6;margin:12px 0 20px}.meta-cell{padding:10px 12px;border-right:1px solid #c6ccd3;min-height:58px}.meta-cell:last-child{border-right:0}.label{display:block;color:#687483;font-size:9px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}.meta strong{font-size:12px}
+          .client-fiscal{display:inline-block;margin-top:3px;color:#536170;font-size:10px;line-height:1.5}
           .stay{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 18px}.stay span{color:#536170}.stay strong{color:#202833}
           table{width:100%;border-collapse:collapse}thead{display:table-header-group}th{padding:9px 8px;text-align:left;background:#243447;color:white;text-transform:uppercase;letter-spacing:.06em;font-size:9px}th:last-child,td:last-child{text-align:right}td{padding:10px 8px;border-bottom:1px solid #d9dee4}tbody tr:nth-child(even){background:#f7f8fa}.qty,.unit{text-align:center!important}.unit{white-space:nowrap}
           .total-wrap{display:flex;justify-content:flex-end;margin:15px 0 28px}.total{min-width:250px;border-top:2px solid #b58a36;padding:10px 0;display:flex;justify-content:space-between;align-items:baseline;font-size:12px}.total strong{font-size:18px;color:#243447}
+          .vat-table{width:290px;margin:15px 0 28px auto;border-collapse:collapse;font-size:11px}.vat-table td{padding:5px 8px;border:1px solid #c6ccd3}.vat-table td:last-child{text-align:right;white-space:nowrap}.vat-total{font-weight:bold;background:#f2f4f6}
           .sign{margin-top:24px;text-align:right;color:#65717e;font-size:10px}
           .footer{margin-top:auto;border-top:1px solid #b9c0c8;padding-top:7px;color:#536170;font-size:8.5px;line-height:1.45}.footer-summary{margin-bottom:7px;line-height:1.55}.footer-summary strong{font-style:italic;color:#243447}.footer-legal{text-align:center;border-top:1px solid #d8dde3;padding-top:5px}.footer-legal strong{color:#243447;letter-spacing:.04em}
           @media screen{body{max-width:210mm;min-height:273mm;margin:18px auto;padding:12mm;box-shadow:0 4px 24px #17212b22}}
         </style></head><body><div class="top-rule"></div>
         <header class="letterhead"><img class="logo" src="/logo_n.png" alt="Royal Palace Antsirabe"><div class="address"><strong>Lot 512 C 61 Tsarasaotra, Antsirabe 110</strong><br>CIF 0046292 / DGI-M du 09/05/2025<br>NIF 4000133786<br>STAT 55101 12 2011 0 00244<br>Tél. 034 49 040 40 / 020 44 490 40<br>Mail : royalpalace.resa@moov.mg</div></header>
         <div class="title-row"><h1 class="title">${invoice.invoice_type === 'FINALE' ? 'FACTURE' : 'FACTURE PROFORMA'}</h1><div class="invoice-no"><strong>N° ${escapeHtml(invoice.numero || '')}</strong><br>${escapeHtml(issuedDate)}</div></div>
-        <section class="meta"><div class="meta-cell"><span class="label">Client</span><strong>${escapeHtml(clientName)}</strong>${occupantLine}${clientAddress ? `<br>${escapeHtml(clientAddress)}` : ''}</div><div class="meta-cell"><span class="label">Chambre</span><strong>${escapeHtml(roomNumber)}</strong></div><div class="meta-cell"><span class="label">Date de facture</span><strong>${escapeHtml(issuedDate)}</strong></div></section>
+        <section class="meta"><div class="meta-cell"><span class="label">Client</span><strong>${escapeHtml(clientDisplayName)}</strong>${clientFiscalLine}${occupantLine}${clientAddress ? `<br>${escapeHtml(clientAddress)}` : ''}</div><div class="meta-cell"><span class="label">Chambre</span><strong>${escapeHtml(roomNumber)}</strong></div><div class="meta-cell"><span class="label">Date de facture</span><strong>${escapeHtml(issuedDate)}</strong></div></section>
         <div class="stay"><span>Date arrivée : <strong>${escapeHtml(formatDate(reservation.date_arrivee))}</strong></span><span>Date départ : <strong>${escapeHtml(formatDate(reservation.date_depart))}</strong></span><span>Nuits : <strong>${nights}</strong></span></div>
         <table><thead><tr><th>Désignation</th><th class="qty">Qté</th><th class="unit">Prix unitaire</th><th>Total</th></tr></thead><tbody>${(invoice.items || []).map((item: any) => `<tr><td>${escapeHtml(item.description || '')}</td><td class="qty">${Number(item.quantite || 1)}</td><td class="unit">${Number(item.prix_unitaire || 0).toLocaleString('fr-FR')} Ar</td><td>${Number(item.montant || 0).toLocaleString('fr-FR')} Ar</td></tr>`).join('')}</tbody></table>
-        <div class="total-wrap"><div class="total"><span>TOTAL À PAYER</span><strong>${totalAmount.toLocaleString('fr-FR')} Ar</strong></div></div>
+        <div class="total-wrap">${vatSummary}</div>
         <div class="sign">${escapeHtml(issuedDate)}<br>La Direction</div>
         <footer class="footer"><div class="footer-summary">Arrêté la présente facture à la somme de : <strong>${amountInFrenchWords(totalAmount)} Ariary</strong><br>Échéance : 1 mois après réception de la facture<br>Mode de paiement : ${escapeHtml(paymentMode)}</div><div class="footer-legal"><strong>Service et taxes compris · ROYAL PALACE · ANTSIRABE</strong><br>CIF 0046292 / DGI-M du 09/05/2025 · NIF 4000133786 · STAT 55101 12 2011 0 00244</div></footer>
         </body></html>`);
@@ -340,6 +382,20 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const isDirection = ['admin', 'manager'].includes(String(AuthService.getCurrentUser()?.role || '').toLowerCase());
 
+  const loadHistoryReservations = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const response = await api.get('/api/hebergement/reservations/history', { params: { limit: 1000 } });
+      const payload = response.data?.data ?? response.data;
+      setHistoryReservations(Array.isArray(payload) ? payload : []);
+    } catch (error: any) {
+      setHistoryReservations([]);
+      toast.error(error?.response?.data?.message || "Impossible de charger l'historique des réservations.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (expandedId === null) {
       setExpandedPayments([]);
@@ -360,7 +416,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   // Charger toutes les données
   useEffect(() => {
     const loadAllData = async () => {
-      await Promise.all([loadReservations(), loadClients(), loadRooms()]);
+      await Promise.all([view === 'history' ? loadHistoryReservations() : loadReservations(), loadClients(), loadRooms()]);
       // Load users for history filtering
       try {
         const response = await api.get('/api/hebergement/users');
@@ -371,13 +427,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       }
     };
     loadAllData();
-  }, [loadReservations, loadClients, loadRooms]);
+  }, [view, loadHistoryReservations, loadReservations, loadClients, loadRooms]);
 
   useEffect(() => {
     if (refreshTrigger !== undefined) {
-      loadReservations();
+      if (view === 'history') void loadHistoryReservations();
+      else void loadReservations();
     }
-  }, [loadReservations, refreshTrigger]);
+  }, [view, loadHistoryReservations, loadReservations, refreshTrigger]);
 
   useEffect(() => {
     let cancelled = false;
@@ -460,18 +517,19 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   }, [reservations]);
 
   // Enrichir les réservations
+  const displayedReservations = view === 'history' ? historyReservations : reservations;
   useEffect(() => {
-    if (reservations.length > 0 && clients.length > 0 && rooms.length > 0) {
-      const enriched = reservations.map(res => ({
+    if (displayedReservations.length > 0 && clients.length > 0 && rooms.length > 0) {
+      const enriched = displayedReservations.map(res => ({
         ...res,
-        client: clients.find(c => c.id === res.client_id),
-        room: rooms.find(r => r.id === res.room_id)
+        client: clients.find(c => c.id === res.client_id) || { nom: (res as any).client_nom, prenom: (res as any).client_prenom },
+        room: rooms.find(r => r.id === res.room_id) || { numero: (res as any).room_numero },
       }));
       setEnrichedReservations(enriched);
     } else {
-      setEnrichedReservations(reservations);
+      setEnrichedReservations(displayedReservations);
     }
-  }, [reservations, clients, rooms]);
+  }, [displayedReservations, clients, rooms]);
 
   // Filtrer
   const filteredReservations = enrichedReservations.filter(res => {
@@ -484,7 +542,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     // Filter by tab (active vs history)
     const matchesTab = view === 'active'
       ? !['ANNULEE', 'NO_SHOW'].includes(res.statut) && !checkedOutReservationIds.has(res.id)
-      : ['ANNULEE', 'NO_SHOW'].includes(res.statut) || checkedOutReservationIds.has(res.id);
+      : true;
 
     // Custom status filtering based on user's requirements
     let matchesStatus = true;
@@ -776,7 +834,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         </select>
         <button
           type="button"
-          onClick={() => Promise.all([loadReservations(), loadClients(), loadRooms()])}
+          onClick={() => Promise.all([view === 'history' ? loadHistoryReservations() : loadReservations(), loadClients(), loadRooms()])}
           className="px-3 py-2 bg-accent text-black rounded-lg text-sm hover:bg-accent-2 transition"
         >
           🔄
@@ -832,7 +890,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           )}
         </div>
 
-        {reservationRows.length === 0 ? (
+        {view === 'history' && historyLoading ? (
+          <div className="text-center py-8 text-gray-500 text-sm">Chargement de l’historique...</div>
+        ) : reservationRows.length === 0 ? (
           <div className="text-center py-8 text-gray-500 text-sm">
             <Calendar size={32} className="mx-auto text-gray-600 mb-2" />
             Aucune réservation
@@ -875,7 +935,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                 <div className="space-y-2 border-t border-gray-800 p-3">
                   <div className="flex justify-end">
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => handlePrintGroupInvoice(members)} className="rounded border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10">Facture d’ensemble</button>
+                      <button type="button" onClick={() => openPrintChoice({ type: 'group', reservations: members })} className="rounded border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10">Facture d’ensemble</button>
                       <button type="button" onClick={() => openGroupEdit(members)} className="rounded border border-accent/40 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/10">Modifier le groupe</button>
                     </div>
                   </div>
@@ -890,7 +950,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       <div className="flex flex-wrap items-center gap-1">
                         {onCheckIn && member.statut === 'CONFIRMEE' && <button type="button" onClick={() => onCheckIn(member)} className="rounded border border-blue-500/30 px-2 py-1 text-xs text-blue-300">Check-in</button>}
                         {onEncaisser && ['CHECKED_IN', 'EN_COURS'].includes(member.statut) && Number(member.montant_total || 0) - Number(member.montant_paye || 0) > 0.01 && <button type="button" onClick={() => onEncaisser(member)} className="rounded border border-emerald-500/30 px-2 py-1 text-xs text-emerald-300">Encaisser</button>}
-                        <button type="button" onClick={() => void handlePrintInvoice(member)} className="rounded border border-gray-700 px-2 py-1 text-xs text-gray-300">Facture</button>
+                        <button type="button" onClick={() => openPrintChoice({ type: 'single', reservation: member })} className="rounded border border-gray-700 px-2 py-1 text-xs text-gray-300">Facture</button>
                         {member.statut !== 'ANNULEE' && member.statut !== 'TERMINEE' && <button type="button" onClick={() => handleCancel(member)} className="rounded p-1.5 text-red-400 hover:bg-red-500/10" title="Annuler cette chambre"><X size={14} /></button>}
                         <button type="button" onClick={() => handleDeleteClick(member)} className="rounded p-1.5 text-gray-500 hover:bg-red-500/10 hover:text-red-400" title="Supprimer cette chambre"><Trash2 size={14} /></button>
                       </div>
@@ -1046,7 +1106,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handlePrintInvoice(res)}
+                      onClick={() => openPrintChoice({ type: 'single', reservation: res })}
                       className="px-2 py-1 text-xs rounded border border-base text-gray-300 hover:bg-gray-800"
                       title="Imprimer la facture proforma ou finale"
                     >
@@ -1247,6 +1307,23 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                 <button type="button" onClick={() => setInvoiceBeingEdited(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-800 hover:bg-gray-100">Annuler</button>
                 <button type="button" onClick={() => void handleSaveInvoice()} disabled={invoiceSaving} className="flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-500 disabled:opacity-50">{invoiceSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />} Enregistrer</button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {printChoice && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-xl border border-gray-700 bg-gray-900 p-6 shadow-2xl">
+            <h3 className="text-lg font-semibold text-white">Imprimer la facture</h3>
+            <p className="mt-2 text-sm text-gray-400">Souhaitez-vous afficher le tableau récapitulatif HT, TH et TVA sur la facture ?</p>
+            <label className="mt-5 flex cursor-pointer items-center gap-3 rounded-lg border border-gray-700 bg-gray-800 p-3 text-sm text-gray-200">
+              <input type="checkbox" checked={showVatTable} onChange={(event) => setShowVatTable(event.target.checked)} className="h-4 w-4 accent-amber-500" />
+              Afficher le tableau de TVA
+            </label>
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" onClick={() => setPrintChoice(null)} className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800">Annuler</button>
+              <button type="button" onClick={confirmPrintChoice} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-2"><Printer size={16} /> Continuer vers l’impression</button>
             </div>
           </div>
         </div>

@@ -12,11 +12,14 @@ import {
   Sparkles,
   Users,
   Edit,
-  Trash2
+  Trash2,
+  UserPlus
 } from 'lucide-react';
-import { Client } from '../../services/client.service';
+import { Client, ClientFormData, clientService } from '../../services/client.service';
 import { useClients } from '../../hooks/useClients';
 import { toast } from 'react-hot-toast';
+import { ClientCoreFormFields } from '../Clients/ClientCoreFormFields';
+import { signatureService } from '../../services/signature.service';
 
 interface ClientSearchProps {
   onSelect: (client: Client) => void;
@@ -39,14 +42,23 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
-  const [editFormData, setEditFormData] = useState({
-    nom: '',
-    prenom: '',
-    telephone: '',
-    email: '',
-    statut: 'ACTIF' as 'ACTIF' | 'INACTIF' | 'BLOCKED'
+  const [editFormData, setEditFormData] = useState<ClientFormData>({
+    type_client: 'INDIVIDUEL', nom: '', prenom: '', telephone: '', email: '', adresse: '',
+    date_naissance: '', type_piece: '', numero_piece: '', code_client: '', statut: 'ACTIF',
+    nom_societe: '', nif: '', stat: '', rcs: '', cif: '', reference_client: '',
   });
+  const [editFormErrors, setEditFormErrors] = useState<Record<string, string>>({});
+  const [editSignature, setEditSignature] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [newClientErrors, setNewClientErrors] = useState<Record<string, string>>({});
+  const [newClientSignature, setNewClientSignature] = useState<string | null>(null);
+  const [newClientData, setNewClientData] = useState<ClientFormData>({
+    type_client: 'INDIVIDUEL', nom: '', prenom: '', telephone: '', email: '', adresse: '',
+    date_naissance: '', type_piece: '', numero_piece: '', code_client: '', statut: 'ACTIF',
+    nom_societe: '', nif: '', stat: '', rcs: '', cif: '', reference_client: '',
+  });
 
   // Charger tous les clients au montage
   useEffect(() => {
@@ -75,17 +87,80 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
     );
   };
 
+  const openAddModal = async () => {
+    setNewClientData({ type_client: 'INDIVIDUEL', nom: '', prenom: '', telephone: '', email: '', adresse: '', date_naissance: '', type_piece: '', numero_piece: '', code_client: '', statut: 'ACTIF', nom_societe: '', nif: '', stat: '', rcs: '', cif: '', reference_client: '' });
+    setNewClientErrors({});
+    setNewClientSignature(null);
+    setAddModalOpen(true);
+    try {
+      const code = await clientService.getNextClientCode();
+      setNewClientData((current) => ({ ...current, code_client: code }));
+    } catch (err) {
+      console.error('Erreur lors de la génération du code client:', err);
+    }
+  };
+
+  const handleNewClientChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setNewClientData((current) => ({ ...current, [name]: value }));
+    setNewClientErrors((current) => ({ ...current, [name]: '' }));
+  };
+
+  const handleCreateClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errors: Record<string, string> = {};
+    if (newClientData.type_client === 'INDIVIDUEL' && !newClientData.nom?.trim()) errors.nom = 'Le nom est obligatoire';
+    if (newClientData.type_client !== 'INDIVIDUEL' && !newClientData.nom_societe?.trim()) errors.nom_societe = 'Le nom de société est obligatoire';
+    if (!newClientData.email?.trim()) errors.email = "L'email est obligatoire";
+    if (!newClientData.telephone?.trim()) errors.telephone = 'Le téléphone est obligatoire';
+    if (!newClientData.adresse?.trim()) errors.adresse = "L'adresse est obligatoire";
+    if (newClientData.type_client === 'TOUR_OPERATEUR' && !newClientData.reference_client?.trim()) errors.reference_client = 'La référence client est obligatoire';
+    if (newClientData.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newClientData.email.trim())) errors.email = "L'adresse email n'est pas valide";
+    if (Object.keys(errors).length) { setNewClientErrors(errors); return; }
+    setIsCreating(true);
+    try {
+      const createdClient = await createClient({ ...newClientData, nom: newClientData.nom?.trim() || newClientData.nom_societe?.trim() || '' });
+      if (newClientSignature) {
+        await signatureService.createSignature('client_kyc', createdClient.id, newClientSignature, createdClient.id);
+      }
+      toast.success('Client créé avec succès');
+      setAddModalOpen(false);
+      await loadClients();
+    } catch (err: any) {
+      const message = err.response?.data?.message || 'Erreur lors de la création du client';
+      setNewClientErrors((current) => ({ ...current, general: message }));
+      toast.error(message);
+    } finally { setIsCreating(false); }
+  };
+
   // Ouvrir le modal de modification
-  const handleEditClick = (client: any) => {
+  const handleEditClick = async (client: Client) => {
     setClientToEdit(client);
-    setEditFormData({
-      nom: client.nom || '',
-      prenom: client.prenom || '',
-      telephone: client.telephone || '',
-      email: client.email || '',
-      statut: (client.statut as any) || 'ACTIF'
-    });
+    setEditFormErrors({});
+    setEditSignature(null);
     setEditModalOpen(true);
+    setIsSubmitting(true);
+    try {
+      const details = await clientService.getClientWithDetails(client.id);
+      setEditFormData({
+        type_client: details.type_client || 'INDIVIDUEL', nom: details.nom || '', prenom: details.prenom || '',
+        telephone: details.telephone || '', email: details.email || '', adresse: details.adresse || '',
+        date_naissance: details.date_naissance?.slice(0, 10) || '', type_piece: details.type_piece || '',
+        numero_piece: details.numero_piece || '', code_client: details.code_client || '', statut: details.statut || 'ACTIF',
+        nom_societe: details.nom_societe || '', nif: details.nif || '', stat: details.stat || '',
+        rcs: details.rcs || '', cif: details.cif || '', reference_client: details.reference_client || '',
+      });
+    } catch (err: any) {
+      setEditFormData({
+        type_client: client.type_client || 'INDIVIDUEL', nom: client.nom || '', prenom: client.prenom || '',
+        telephone: client.telephone || '', email: client.email || '', adresse: client.adresse || '',
+        date_naissance: client.date_naissance || '', type_piece: client.type_piece || '', numero_piece: client.numero_piece || '',
+        code_client: client.code_client || '', statut: client.statut || 'ACTIF',
+      });
+      toast.error(err.response?.data?.message || 'Impossible de charger les détails du client');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Soumettre la modification
@@ -93,20 +168,25 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
     e.preventDefault();
     
     if (!clientToEdit) return;
-    
+    const errors: Record<string, string> = {};
+    if (editFormData.type_client === 'INDIVIDUEL' && !editFormData.nom?.trim()) errors.nom = 'Le nom est obligatoire';
+    if (editFormData.type_client !== 'INDIVIDUEL' && !editFormData.nom_societe?.trim()) errors.nom_societe = 'Le nom de société est obligatoire';
+    if (!editFormData.email?.trim()) errors.email = "L'email est obligatoire";
+    if (!editFormData.telephone?.trim()) errors.telephone = 'Le téléphone est obligatoire';
+    if (!editFormData.adresse?.trim()) errors.adresse = "L'adresse est obligatoire";
+    if (editFormData.type_client === 'TOUR_OPERATEUR' && !editFormData.reference_client?.trim()) errors.reference_client = 'La référence client est obligatoire';
+    if (editFormData.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editFormData.email.trim())) errors.email = "L'adresse email n'est pas valide";
+    if (Object.keys(errors).length) { setEditFormErrors(errors); return; }
     setIsSubmitting(true);
     try {
-      // Préparer les données à envoyer
-      const updatedData = {
-        nom: editFormData.nom.trim(),
-        prenom: editFormData.prenom.trim() || undefined,
-        telephone: editFormData.telephone.trim() || undefined,
-        email: editFormData.email.trim() || undefined,
-        statut: editFormData.statut
+      const updatedData: ClientFormData = {
+        ...editFormData,
+        nom: editFormData.nom?.trim() || editFormData.nom_societe?.trim() || '',
+        prenom: editFormData.prenom?.trim(), telephone: editFormData.telephone?.trim(),
+        email: editFormData.email?.trim(), adresse: editFormData.adresse?.trim(),
       };
-
-      // Appeler updateClient du hook
-      await updateClient(clientToEdit.id, updatedData);
+      const updatedClient = await updateClient(clientToEdit.id, updatedData);
+      if (editSignature) await signatureService.createSignature('client_kyc', updatedClient.id, editSignature, updatedClient.id);
       
       toast.success('Client modifié avec succès');
       setEditModalOpen(false);
@@ -117,7 +197,7 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
       
       // Appeler onEdit si fourni
       if (onEdit) {
-        onEdit({ ...clientToEdit, ...updatedData } as any);
+        onEdit({ ...clientToEdit, ...updatedData } as Client);
       }
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur lors de la modification');
@@ -229,12 +309,14 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
             {clients.length} client{clients.length > 1 ? 's' : ''} disponible{clients.length > 1 ? 's' : ''}
           </span>
         </div>
-        <button
-          onClick={() => loadClients()}
-          className="text-xs text-gray-500 hover:text-gray-300 transition"
-        >
-          🔄 Actualiser
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={openAddModal} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-accent text-black rounded-lg hover:bg-accent-2 transition text-xs font-semibold">
+            <UserPlus size={14} /> Ajouter un client
+          </button>
+          <button onClick={() => loadClients()} className="text-xs text-gray-500 hover:text-gray-300 transition">
+            Actualiser
+          </button>
+        </div>
       </div>
 
       {/* Tableau des clients */}
@@ -345,125 +427,23 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
         </div>
       )}
 
-      {/* Modal de modification avec updateClient */}
-      {editModalOpen && clientToEdit && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl p-6 max-w-md w-full">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-white font-bold text-lg">✏️ Modifier le client</h3>
-              <button
-                onClick={() => {
-                  setEditModalOpen(false);
-                  setClientToEdit(null);
-                }}
-                className="text-gray-400 hover:text-gray-300 transition"
-                disabled={isSubmitting}
-              >
-                <X size={20} />
-              </button>
+      {addModalOpen && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-[60]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-6 border-b border-gray-800">
+              <div>
+                <h3 className="text-white font-bold text-lg">Nouveau client</h3>
+                <p className="text-gray-400 text-sm">Création rapide</p>
+              </div>
+              <button onClick={() => setAddModalOpen(false)} className="text-gray-400 hover:text-gray-300" disabled={isCreating}><X size={20} /></button>
             </div>
-
-            <form onSubmit={handleEditSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                  Nom <span className="text-red-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={editFormData.nom}
-                  onChange={(e) => setEditFormData({ ...editFormData, nom: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                  required
-                  disabled={isSubmitting}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                  Prénom
-                </label>
-                <input
-                  type="text"
-                  value={editFormData.prenom}
-                  onChange={(e) => setEditFormData({ ...editFormData, prenom: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                  disabled={isSubmitting}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                  Téléphone
-                </label>
-                <input
-                  type="tel"
-                  value={editFormData.telephone}
-                  onChange={(e) => setEditFormData({ ...editFormData, telephone: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                  disabled={isSubmitting}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={editFormData.email}
-                  onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
-                  className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                  disabled={isSubmitting}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">
-                  Statut
-                </label>
-                <select
-                  value={editFormData.statut}
-                  onChange={(e) => setEditFormData({ 
-                    ...editFormData, 
-                    statut: e.target.value as 'ACTIF' | 'INACTIF' | 'BLOCKED' 
-                  })}
-                  className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:border-accent"
-                  disabled={isSubmitting}
-                >
-                  <option value="ACTIF">Actif</option>
-                  <option value="INACTIF">Inactif</option>
-                  <option value="BLOCKED">Bloqué</option>
-                </select>
-              </div>
-
-              <div className="flex gap-3 pt-4 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditModalOpen(false);
-                    setClientToEdit(null);
-                  }}
-                  className="flex-1 px-4 py-2 border border-gray-700 rounded-lg text-gray-300 hover:bg-gray-800 transition text-sm"
-                  disabled={isSubmitting}
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-4 py-2 bg-accent text-black rounded-lg hover:bg-accent-2 transition text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader size={16} className="animate-spin" />
-                      Modification...
-                    </>
-                  ) : (
-                    <>
-                      <Edit size={16} />
-                      Modifier
-                    </>
-                  )}
+            <form onSubmit={handleCreateClient} className="p-6 space-y-4 overflow-y-auto">
+              {newClientErrors.general && <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">{newClientErrors.general}</div>}
+              <ClientCoreFormFields formData={newClientData} formErrors={newClientErrors} onChange={handleNewClientChange} isSubmitting={isCreating} signature={newClientSignature} onSignatureChange={setNewClientSignature} />
+              <div className="flex justify-end gap-3 pt-4 border-t border-gray-800">
+                <button type="button" onClick={() => setAddModalOpen(false)} className="px-5 py-2.5 bg-gray-800 text-gray-300 font-medium rounded-xl hover:bg-gray-700 transition" disabled={isCreating}>Annuler</button>
+                <button type="submit" className="px-6 py-2.5 bg-accent text-white font-medium rounded-xl hover:bg-accent-2 transition flex items-center gap-2 disabled:opacity-50" disabled={isCreating}>
+                  {isCreating ? <><Loader size={18} className="animate-spin" /> Création...</> : <><UserPlus size={18} /> Créer le client</>}
                 </button>
               </div>
             </form>
@@ -471,6 +451,37 @@ export const ClientSearch: React.FC<ClientSearchProps> = ({
         </div>
       )}
 
+      {/* Modal de modification avec updateClient */}
+      {editModalOpen && clientToEdit && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-6 border-b border-gray-800">
+              <div>
+                <h3 className="text-white font-bold text-lg">Modifier le client</h3>
+                <p className="text-gray-400 text-sm">Coordonnées et informations administratives</p>
+              </div>
+              <button onClick={() => { setEditModalOpen(false); setClientToEdit(null); }} className="text-gray-400 hover:text-gray-300 transition" disabled={isSubmitting}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4 overflow-y-auto">
+              {editFormErrors.general && <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">{editFormErrors.general}</div>}
+              <ClientCoreFormFields
+                formData={editFormData}
+                formErrors={editFormErrors}
+                onChange={(e) => { const { name, value } = e.target; setEditFormData((current) => ({ ...current, [name]: value })); setEditFormErrors((current) => ({ ...current, [name]: '' })); }}
+                isSubmitting={isSubmitting}
+                signature={editSignature}
+                onSignatureChange={setEditSignature}
+              />
+              <div className="flex justify-end gap-3 pt-4 border-t border-gray-800">
+                <button type="button" onClick={() => { setEditModalOpen(false); setClientToEdit(null); }} className="px-5 py-2.5 bg-gray-800 text-gray-300 font-medium rounded-xl hover:bg-gray-700 transition" disabled={isSubmitting}>Annuler</button>
+                <button type="submit" className="px-6 py-2.5 bg-accent text-white font-medium rounded-xl hover:bg-accent-2 transition flex items-center gap-2 disabled:opacity-50" disabled={isSubmitting}>
+                  {isSubmitting ? <><Loader size={18} className="animate-spin" /> Enregistrement...</> : <><Edit size={18} /> Enregistrer les modifications</>}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
       {/* Modal de confirmation de suppression */}
       {deleteModalOpen && clientToDelete && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">

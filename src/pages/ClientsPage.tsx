@@ -98,6 +98,12 @@ const ClientsPage: React.FC = () => {
   const initialFormData: ClientFormData = {
     type_client: 'INDIVIDUEL',
     nom: '',
+    nom_societe: '',
+    nif: '',
+    stat: '',
+    rcs: '',
+    cif: '',
+    reference_client: '',
     prenom: '',
     email: '',
     telephone: '',
@@ -453,18 +459,31 @@ const ClientsPage: React.FC = () => {
 
   // Ouvrir le modal de modification
   const openEditModal = async (client: Client): Promise<void> => {
+    let clientDetails: any = client;
+    try {
+      clientDetails = await loadClientWithDetails(client.id) || client;
+    } catch {
+      // Keep the base client data available if the extended record is unavailable.
+    }
     setEditingClient(client);
     setFormData({
-      code_client: client.code_client || '',
-      nom: client.nom,
-      prenom: client.prenom || '',
-      email: client.email || '',
-      telephone: client.telephone || '',
-      adresse: client.adresse || '',
-      date_naissance: client.date_naissance || '',
-      type_piece: client.type_piece || '',
-      numero_piece: client.numero_piece || '',
-      statut: client.statut || 'ACTIF',
+      code_client: clientDetails.code_client || '',
+      type_client: clientDetails.type_client || 'INDIVIDUEL',
+      nom: clientDetails.nom || '',
+      nom_societe: clientDetails.nom_societe || '',
+      nif: clientDetails.nif || '',
+      stat: clientDetails.stat || '',
+      rcs: clientDetails.rcs || '',
+      cif: clientDetails.cif || '',
+      reference_client: clientDetails.reference_client || '',
+      prenom: clientDetails.prenom || '',
+      email: clientDetails.email || '',
+      telephone: clientDetails.telephone || '',
+      adresse: clientDetails.adresse || '',
+      date_naissance: clientDetails.date_naissance || '',
+      type_piece: clientDetails.type_piece || '',
+      numero_piece: clientDetails.numero_piece || '',
+      statut: clientDetails.statut || 'ACTIF',
     });
     setFormErrors({});
     setClientSignature(null);

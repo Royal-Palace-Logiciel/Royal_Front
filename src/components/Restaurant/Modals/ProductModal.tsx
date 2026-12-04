@@ -16,7 +16,15 @@ interface StockIngredient {
 interface RecipeIngredientDraft {
   ingredient_id: string;
   quantite: string;
+  unite: string;
 }
+
+const compatibleRecipeUnits = (stockUnit: string) => {
+  const unit = stockUnit.trim().toUpperCase();
+  if (['KG', 'KILO', 'KILOGRAMME', 'KILOGRAMMES', 'G', 'GR', 'GRAMME', 'GRAMMES'].includes(unit)) return ['G', 'KG'];
+  if (['L', 'LITRE', 'LITRES', 'CL', 'CENTILITRE', 'CENTILITRES', 'ML', 'MILLILITRE', 'MILLILITRES'].includes(unit)) return ['ML', 'CL', 'L'];
+  return [stockUnit];
+};
 
 interface ProductModalProps {
   isOpen: boolean;
@@ -155,6 +163,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         setRecipeIngredients(recipeResponse.data.map((ingredient) => ({
           ingredient_id: String(ingredient.ingredient_id),
           quantite: String(ingredient.quantite),
+          unite: ingredient.unite || '',
         })));
       } catch (error) {
         if (cancelled) return;
@@ -171,7 +180,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const handleSubmit = async () => {
     if (!form.nom.trim()) return;
     if (recipeIngredients.some((ingredient) =>
-      !ingredient.ingredient_id || !Number.isFinite(Number(ingredient.quantite)) || Number(ingredient.quantite) <= 0
+      !ingredient.ingredient_id || !Number.isFinite(Number(ingredient.quantite)) || Number(ingredient.quantite) <= 0 || !ingredient.unite
     )) {
       showToast('Choisissez un ingrédient et saisissez une quantité positive pour chaque ligne.', 'error');
       return;
@@ -210,6 +219,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         ingredients: recipeIngredients.map((ingredient) => ({
           ingredient_id: Number(ingredient.ingredient_id),
           quantite: Number(ingredient.quantite),
+          unite: ingredient.unite,
         }))
       };
 
@@ -299,7 +309,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               variant="secondary"
               size="sm"
               icon={<Plus size={14} />}
-              onClick={() => setRecipeIngredients((current) => [...current, { ingredient_id: '', quantite: '' }])}
+              onClick={() => setRecipeIngredients((current) => [...current, { ingredient_id: '', quantite: '', unite: '' }])}
             >
               Ajouter
             </Button>
@@ -329,7 +339,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <select
                     value={ingredient.ingredient_id}
                     onChange={(event) => setRecipeIngredients((current) => current.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, ingredient_id: event.target.value } : item
+                      itemIndex === index ? {
+                        ...item,
+                        ingredient_id: event.target.value,
+                        unite: stockIngredients.find((stockItem) => String(stockItem.product_id) === event.target.value)?.unite || '',
+                      } : item
                     ))}
                     className="h-11 w-full rounded-xl border border-slate-700/50 bg-slate-900 px-3 text-sm text-white"
                   >
@@ -338,7 +352,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       .filter((item) => !usedIds.has(String(item.product_id)))
                       .map((item) => (
                         <option key={item.product_id} value={item.product_id}>
-                          {item.product_nom} — {Number(item.quantite)} {item.unite} en stock
+                          {item.product_nom}
                         </option>
                       ))}
                   </select>
@@ -356,12 +370,18 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 />
                 <label className="space-y-1 text-xs font-medium text-secondary">
                   <span>Unité</span>
-                  <input
-                    readOnly
-                    value={selectedIngredient?.unite || ''}
-                    placeholder="Choisir"
+                  <select
+                    value={ingredient.unite || selectedIngredient?.unite || ''}
+                    onChange={(event) => setRecipeIngredients((current) => current.map((item, itemIndex) =>
+                      itemIndex === index ? { ...item, unite: event.target.value } : item
+                    ))}
                     className="h-11 w-full rounded-xl border border-slate-700/50 bg-slate-900 px-3 text-sm text-white"
-                  />
+                  >
+                    <option value="">Choisir</option>
+                    {compatibleRecipeUnits(selectedIngredient?.unite || '').map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
+                  </select>
                 </label>
                 <button
                   type="button"

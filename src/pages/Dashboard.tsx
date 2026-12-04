@@ -74,7 +74,7 @@ export const Dashboard: React.FC = () => {
       try {
         const [summary, transactions] = await Promise.all([
           financeService.getFinancialStats(),
-          financeService.getTransactions(),
+          financeService.getTransactions({ include_closed: true }),
         ]);
         setFinancialStats(summary);
         setRecentTransactions(transactions.slice(0, 6));
