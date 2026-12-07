@@ -87,4 +87,17 @@ export const stockService = {
     const response = await api.get(`/api/stock/movements${params.toString() ? `?${params.toString()}` : ''}`);
     return response.data?.data || response.data || [];
   },
+
+  async getMovementHistory(filters?: {
+    location_id?: number;
+    type?: 'ENTREE' | 'SORTIE';
+    limit?: number;
+  }) {
+    const params = new URLSearchParams();
+    if (filters?.location_id) params.append('location_id', String(filters.location_id));
+    if (filters?.type) params.append('type', filters.type);
+    if (filters?.limit) params.append('limit', String(filters.limit));
+    const response = await api.get(`/api/stock/movements/history${params.toString() ? `?${params.toString()}` : ''}`);
+    return response.data?.data || response.data || [];
+  },
 };

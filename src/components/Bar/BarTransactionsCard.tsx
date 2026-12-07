@@ -46,7 +46,10 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
   }, [fetchTransactions, refreshTrigger]);
 
   const totalVentes = transactions.reduce((sum, tx) => sum + (tx.quantite * tx.prix_unitaire), 0);
-  const totalQuantite = transactions.reduce((sum, tx) => sum + tx.quantite, 0);
+  const totalQuantite = transactions.reduce(
+    (sumInHundredths, tx) => sumInHundredths + Math.round((Number(tx.quantite) || 0) * 100),
+    0
+  ) / 100;
 
   const handlePrintTransaction = (transaction: Transaction) => {
     const connectedCashier = [AuthService.getCurrentUser()?.prenom, AuthService.getCurrentUser()?.nom].filter(Boolean).join(' ') || AuthService.getCurrentUser()?.email || 'Utilisateur connecté';
@@ -88,7 +91,7 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
         </div>
         <div className="bg-slate-900 border border-slate-800/50 rounded-xl p-4">
           <p className="text-slate-500 text-xs font-medium mb-1">Qt&eacute; Totale</p>
-          <p className="text-emerald-400 font-bold text-lg">{totalQuantite}</p>
+          <p className="text-emerald-400 font-bold text-lg">{new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(totalQuantite)}</p>
         </div>
       </div>
 
