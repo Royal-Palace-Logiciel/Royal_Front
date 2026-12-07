@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, History, Search, WalletCards } from 'lucide-react';
+import { History, Search, WalletCards } from 'lucide-react';
 import api from '../../lib/api';
 import { getBarHistory } from '../../services/bar.service';
-import { getPafHistory, type PafClosure } from '../../services/paf.service';
 import { formatCurrency } from '../../utils/data';
 
-type HistoryTab = 'paf' | 'caisse';
 type CashHistoryOrder = {
   id: number;
   client: string;
@@ -82,9 +80,7 @@ const cashLocation = (order: CashHistoryOrder) => {
 };
 
 export const BarHistory: React.FC = () => {
-  const [tab, setTab] = useState<HistoryTab>('paf');
   const [query, setQuery] = useState('');
-  const [pafClosures, setPafClosures] = useState<PafClosure[]>([]);
   const [cashOrders, setCashOrders] = useState<CashHistoryOrder[]>([]);
   const [roomCharges, setRoomCharges] = useState<RoomChargeHistory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -215,15 +211,11 @@ export const BarHistory: React.FC = () => {
       setLoading(true);
       setError(null);
       try {
-        const [pafResult, caisseResult, roomResult] = await Promise.allSettled([
-          getPafHistory(),
+        const [caisseResult, roomResult] = await Promise.allSettled([
           getBarHistory(),
           loadRoomCharges(),
         ]);
 
-        if (pafResult.status === 'fulfilled') {
-          setPafClosures(pafResult.value);
-        }
         if (caisseResult.status === 'fulfilled') {
           setCashOrders(caisseResult.value as CashHistoryOrder[]);
         }
@@ -231,15 +223,7 @@ export const BarHistory: React.FC = () => {
           setRoomCharges(roomResult.value);
         }
 
-        const hasAnyData = (
-          pafResult.status === 'fulfilled' && Array.isArray(pafResult.value) && pafResult.value.length > 0
-        ) || (
-          caisseResult.status === 'fulfilled' && Array.isArray(caisseResult.value) && caisseResult.value.length > 0
-        ) || (
-          roomResult.status === 'fulfilled' && Array.isArray(roomResult.value) && roomResult.value.length > 0
-        );
-
-        if (!hasAnyData) {
+        if (caisseResult.status === 'rejected' && roomResult.status === 'rejected') {
           setError("L'historique n'a pas pu être chargé.");
         }
       } catch (loadError) {
@@ -253,10 +237,6 @@ export const BarHistory: React.FC = () => {
   }, []);
 
   const normalizedQuery = query.trim().toLocaleLowerCase('fr-FR');
-  const filteredPaf = useMemo(() => pafClosures.filter((closure) => {
-    const haystack = [closure.reference, closure.date, formatDate(closure.dateCloture), dateSearchValue(closure.dateCloture)].join(' ').toLocaleLowerCase('fr-FR');
-    return haystack.includes(normalizedQuery) || dateMatchesQuery(closure.dateCloture, normalizedQuery);
-  }), [pafClosures, normalizedQuery]);
   const filteredCash = useMemo(() => cashOrders.filter((order) => {
     const haystack = [cashLocation(order), order.client, formatDate(order.cloture_at || order.created_at), dateSearchValue(order.cloture_at || order.created_at), order.moyen_paiement].join(' ').toLocaleLowerCase('fr-FR');
     return haystack.includes(normalizedQuery) || dateMatchesQuery(order.cloture_at || order.created_at, normalizedQuery);
@@ -272,34 +252,19 @@ export const BarHistory: React.FC = () => {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"><History size={22} /></div>
-            <div><h2 className="font-semibold text-primary">Historique</h2><p className="mt-1 text-sm text-muted">Archives conservées après la clôture des PAF et de la caisse.</p></div>
+            <div><h2 className="font-semibold text-primary">Historique de la caisse</h2><p className="mt-1 text-sm text-muted">Commandes clôturées et consommations portées en chambre.</p></div>
           </div>
           <div className="relative w-full sm:w-80">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
             <input value={query} onChange={(event) => setQuery(event.target.value)} type="date" aria-label="Rechercher par date" className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2.5 text-sm text-primary outline-none focus:border-accent" />
           </div>
         </div>
-        <div className="mt-5 flex w-fit rounded-xl border border-base bg-surface-2 p-1">
-          <button type="button" onClick={() => setTab('paf')} className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === 'paf' ? 'bg-accent text-black' : 'text-muted hover:text-primary'}`}>Historique PAF</button>
-          <button type="button" onClick={() => setTab('caisse')} className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === 'caisse' ? 'bg-accent text-black' : 'text-muted hover:text-primary'}`}>Historique Caisse</button>
-        </div>
       </div>
 
       {loading && <div className="rounded-xl border border-base bg-surface p-6 text-sm text-muted">Chargement de l'historique…</div>}
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{error}</div>}
 
-      {!loading && !error && tab === 'paf' && (
-        <div className="space-y-3">
-          {filteredPaf.length === 0 ? <EmptyHistory label="Aucune clôture PAF ne correspond à cette recherche." /> : filteredPaf.map((closure) => (
-            <article key={closure.id} className="rounded-xl border border-base bg-surface p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-primary">{closure.reference}</p><p className="mt-1 flex items-center gap-1 text-xs text-muted"><CalendarDays size={13} /> Session du {closure.date} · clôturée le {formatDate(closure.dateCloture)}</p></div><strong className="text-lg text-accent">{formatCurrency(closure.summary.totalAmount)}</strong></div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs"><Stat label="Tickets" value={closure.summary.totalTickets} /><Stat label="Hommes" value={closure.summary.homme} /><Stat label="Femmes" value={closure.summary.femme} /></div>
-            </article>
-          ))}
-        </div>
-      )}
-
-      {!loading && !error && tab === 'caisse' && (
+      {!loading && !error && (
         <div className="space-y-4">
           <div className="space-y-3">
             {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
@@ -346,5 +311,4 @@ export const BarHistory: React.FC = () => {
   );
 };
 
-const Stat = ({ label, value }: { label: string; value: number }) => <div className="rounded-lg bg-surface-2 p-2"><p className="text-muted">{label}</p><p className="mt-1 font-semibold text-primary">{value}</p></div>;
 const EmptyHistory = ({ label }: { label: string }) => <div className="rounded-xl border border-base bg-surface p-6 text-center text-sm text-muted">{label}</div>;

@@ -15,7 +15,6 @@ import { CocktailMenu } from '../components/Bar/CocktailMenu';
 import { BestSellers } from '../components/Bar/BestSellers';
 import { BarCommandeView } from '../components/Bar/BarCommande';
 import { BarReports } from '../components/Bar/BarReports';
-import { PafSection } from '../components/Bar/PafSection';
 import { BarHistory } from '../components/Bar/BarHistory';
 import { ProductHistory } from '../components/Bar/ProductHistory';
 import { BarEquipmentManager } from '../components/Bar/BarEquipmentManager';
@@ -296,8 +295,6 @@ export const BarPage: React.FC = () => {
           stockMap={stockMap}
         />
       )}
-
-      {activeTab === 'paf' && <PafSection />}
 
       {activeTab === 'stock' && (
         <StockManager
