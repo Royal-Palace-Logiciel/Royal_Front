@@ -16,7 +16,6 @@ import { Dashboard } from "./pages/Dashboard";
 import { ToastProvider } from "./context/ToastContext";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
-import { RHPage } from "./pages/RHPage";
 import PlanningPage from "./pages/PlanningPage";
 
 function App() {
@@ -123,13 +122,6 @@ function App() {
 
               <Route element={<ProtectedRoute moduleId="planning" allowedRoles={['admin', 'manager']} />}>
                 <Route path="/planning" element={<PlanningPage />} />
-              </Route>
-
-              {/* RH : ouvert à tout utilisateur connecté. admin/manager voient la gestion
-                  complète ; les autres rôles voient uniquement leur propre fiche RH
-                  (voir RHPage.tsx et canAccessModule). */}
-              <Route element={<ProtectedRoute moduleId="rh" />}>
-                <Route path="/rh" element={<RHPage />} />
               </Route>
 
               <Route

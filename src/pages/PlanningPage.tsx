@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ContactRound, Download, Pencil, Plus, Save, ShieldCheck, Sparkles, Trash2, UtensilsCrossed, Wine } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import planningService, { PlanningAssignment } from '../services/planning.service';
-import rhService, { RHEmployee } from '../services/rh.service';
+import planningService, { PlanningAssignment, PlanningEmployee } from '../services/planning.service';
 import { exportWeeklyPlanningPdf } from '../utils/planningPdf';
 import { exportWeeklyPlanningJpg } from '../utils/planningJpg';
 
@@ -56,7 +55,7 @@ const scheduleForDate = (date: string, category: string, slot: number) => {
   return defaultSchedule;
 };
 const emptyAssignments = (date: string, category: string): PlanningAssignment[] => Array.from({ length: 6 }, (_, index) => ({ slot: index + 1, employeeId: null, employeeName: '', schedule: scheduleForDate(date, category, index + 1) }));
-const fullName = (employee: RHEmployee) => `${employee.first_name} ${employee.last_name}`.trim();
+const fullName = (employee: PlanningEmployee) => `${employee.first_name} ${employee.last_name}`.trim();
 const displayDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const normalizeSchedule = (schedule: string) => {
   if (!schedule.trim()) return '';
@@ -115,7 +114,7 @@ export default function PlanningPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [weekAssignments, setWeekAssignments] = useState<Record<string, PlanningAssignment[]>>({});
   const [dirtyDates, setDirtyDates] = useState<string[]>([]);
-  const [employees, setEmployees] = useState<RHEmployee[]>([]);
+  const [employees, setEmployees] = useState<PlanningEmployee[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -140,8 +139,8 @@ export default function PlanningPage() {
 
   useEffect(() => {
     let active = true;
-    rhService.listEmployees({ limit: 100, status: 'ACTIF' })
-      .then((result) => { if (active) setEmployees(result.rows); })
+    planningService.listEmployees()
+      .then((result) => { if (active) setEmployees(result); })
       .catch(() => { if (active) setEmployees([]); });
     return () => { active = false; };
   }, []);
