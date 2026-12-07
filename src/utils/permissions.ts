@@ -11,8 +11,8 @@ import { ModuleType, UserRole } from '../types';
  * - stock_manager : uniquement les fonctions de gestion de stock (onglets stock)
  */
 export const ROLE_MODULE_PERMISSIONS: Record<string, ModuleType[]> = {
-  admin: ['dashboard', 'hebergement', 'hotel', 'restaurant', 'bar', 'alcool', 'spa', 'finances', 'clients', 'utilisateurs', 'rh', 'planning'],
-  manager: ['dashboard', 'rh'],
+  admin: ['dashboard', 'hebergement', 'hotel', 'restaurant', 'bar', 'alcool', 'spa', 'finances', 'clients', 'utilisateurs', 'planning'],
+  manager: ['dashboard'],
   caissier: ['finances', 'restaurant', 'bar', 'alcool', 'spa', 'hebergement'],
   caisse: ['finances', 'restaurant', 'bar', 'alcool', 'spa', 'hebergement'],
   stock_manager: ['hotel', 'restaurant', 'bar', 'alcool', 'hebergement'],
@@ -33,7 +33,7 @@ const ADMIN_ONLY_MODULES: ModuleType[] = ['utilisateurs'];
  * (tableau de strings, tableau d'objets, JSON stringifié, CSV).
  */
 // Modules retirés du logiciel : encore présents sur d'anciens comptes, ils sont ignorés.
-const REMOVED_MODULES = ['casino'];
+const REMOVED_MODULES = ['casino', 'rh'];
 
 export function parseUserModules(rawModules: any): string[] {
   return parseRawModules(rawModules).filter((m) => !REMOVED_MODULES.includes(m));
@@ -97,14 +97,7 @@ export function canAccessModule(
   if (ADMIN_ONLY_MODULES.includes(moduleId as ModuleType)) return false;
   if (role === 'receptioniste' && moduleId === 'spa') return true;
 
-  // RH : tout utilisateur connecté y a accès (sa propre fiche + demande de congé),
-  // y compris le barman — vérifié avant la restriction stricte ci-dessous pour ne
-  // pas être court-circuité par elle. Le contenu réellement affiché/autorisé est
-  // filtré dans RHPage et côté backend via /rh/me ; seuls admin/manager voient la
-  // vue de gestion complète.
-  if (moduleId === 'rh' && role !== 'hotesse') return true;
-
-  // 3. Barman : accès UNIQUEMENT au module bar (en dehors de RH ci-dessus)
+  // 3. Barman : accès UNIQUEMENT au module bar.
   if (role === 'water' || role === 'barman' || role === 'hotesse') {
     return moduleId === 'bar';
   }

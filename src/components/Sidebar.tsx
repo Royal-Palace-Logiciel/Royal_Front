@@ -7,7 +7,7 @@ import { canAccessModule } from '../utils/permissions';
 import {
   LayoutDashboard, BedDouble, Hotel, UtensilsCrossed,
   Wine, Waves, DollarSign, X, MoreHorizontal,
-  UserCog, UserRoundPlus, Martini, UsersRound, CalendarDays
+  UserCog, UserRoundPlus, Martini, CalendarDays
 } from 'lucide-react';
 import logo from '../assets/logo_n.png';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -33,7 +33,6 @@ const navItems: NavItem[] = [
   { id: 'spa', label: 'SPA — Piscine', icon: <Waves size={20} />, iconColor: '#0891b2', gradient: 'from-accent to-accent-2', path: "/spa", roles: ['admin', 'manager', 'caisse', 'caissier', 'receptioniste'] },
   // { id: 'alcool', label: 'Alcool', icon: <Martini size={20} />, gradient: 'from-amber-500 to-orange-500', path: "/alcool", roles: ['admin', 'manager', 'water', 'caissier', 'caisse', 'stock_manager'] },
   { id: 'finances', label: 'Finances', icon: <DollarSign size={20} />, iconColor: '#a87b22', gradient: 'from-accent to-accent-2', path: "/finances", roles: ['admin', 'manager', 'caisse', 'caissier'] },
-  { id: 'rh', label: 'Ressources humaines', icon: <UsersRound size={20} />, iconColor: '#c026d3', gradient: 'from-accent to-accent-2', path: "/rh", roles: ['admin', 'manager', 'receptioniste', 'housekeeping', 'caisse', 'caissier', 'water', 'barman'] },
   { id: 'planning', label: 'Planning', icon: <CalendarDays size={20} />, iconColor: '#2563eb', gradient: 'from-accent to-accent-2', path: "/planning", roles: ['admin', 'manager'] },
   { id: 'clients', label: 'Clients', icon: <UserRoundPlus size={20} />, iconColor: '#65a30d', gradient: 'from-accent to-accent-2', path: "/clients", roles: ['admin', 'manager', 'receptioniste', 'caisse', 'caissier'] },
   { id: 'utilisateurs', label: 'Utilisateurs', icon: <UserCog size={20} />, iconColor: '#9333ea', gradient: 'from-accent to-accent-2', path: "/utilisateurs", roles: ['admin'] },

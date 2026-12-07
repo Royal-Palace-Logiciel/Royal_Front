@@ -13,7 +13,13 @@ export interface DailyPlanning {
   assignments: PlanningAssignment[];
 }
 
+export interface PlanningEmployee { id: number; first_name: string; last_name: string; }
+
 const planningService = {
+  async listEmployees() {
+    const response = await api.get('/api/planning/employees', { params: { limit: 100, status: 'ACTIF' } });
+    return response.data.data as PlanningEmployee[];
+  },
   async getDaily(date: string, category: string) {
     return (await api.get('/api/planning', { params: { date, category } })).data.data as DailyPlanning;
   },

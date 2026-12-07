@@ -1,6 +1,6 @@
 // ==================== TYPES GLOBAUX ====================
 
-export type ModuleType = 'hebergement' | 'hotel' | 'restaurant' | 'bar' | 'alcool' | 'spa' | 'finances' | 'utilisateurs' | 'dashboard' | 'clients' | 'rh' | 'planning';
+export type ModuleType = 'hebergement' | 'hotel' | 'restaurant' | 'bar' | 'alcool' | 'spa' | 'finances' | 'utilisateurs' | 'dashboard' | 'clients' | 'planning';
 
 // Valeurs autorisées par l'ENUM `users.role` du backend.
 export type UserRole = 'admin' | 'manager' | 'receptioniste' | 'caisse' | 'water' | 'housekeeping' | 'hotesse';
