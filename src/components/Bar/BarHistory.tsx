@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { History, Search, WalletCards } from 'lucide-react';
+import { History, Search, WalletCards, Trash2 } from 'lucide-react';
 import api from '../../lib/api';
 import { getBarHistory } from '../../services/bar.service';
 import { formatCurrency } from '../../utils/data';
+import barService from '../../services/bar.service';
 
 type CashHistoryOrder = {
   id: number;
@@ -85,6 +86,22 @@ export const BarHistory: React.FC = () => {
   const [roomCharges, setRoomCharges] = useState<RoomChargeHistory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<number | null>(null);
+
+  const deleteArchivedOrder = async (order: CashHistoryOrder) => {
+    if (!window.confirm(`Supprimer définitivement la commande #${order.id} de l’historique ?\nLes articles seront remis en stock et la recette sera annulée.`)) return;
+    setDeletingOrderId(order.id);
+    setError(null);
+    try {
+      await barService.deleteBarOrder(order.id);
+      setCashOrders((current) => current.filter((item) => item.id !== order.id));
+      setRoomCharges(await loadRoomCharges());
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || err.response?.data?.message || 'La commande n’a pas pu être supprimée.');
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
 
   const loadRoomCharges = async (): Promise<RoomChargeHistory[]> => {
     const [reservationsResponse, consumptionsResponse, barOrdersResponse] = await Promise.all([
@@ -268,7 +285,7 @@ export const BarHistory: React.FC = () => {
         <div className="space-y-4">
           <div className="space-y-3">
             {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{order.client || 'Client non renseigné'}</p><p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong></div></article>
+              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{order.client || 'Client non renseigné'}</p><p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><div className="flex items-center justify-between gap-3 sm:justify-end"><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong><button type="button" onClick={() => void deleteArchivedOrder(order)} disabled={deletingOrderId === order.id} aria-label={`Supprimer la commande ${order.id}`} title="Supprimer la commande et corriger le stock et la caisse" className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"><Trash2 size={16} /></button></div></div></article>
             ))}
           </div>
 

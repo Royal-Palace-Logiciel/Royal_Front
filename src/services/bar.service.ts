@@ -156,6 +156,8 @@ export const getProductHistory = async (params: { dateFrom?: string; dateTo?: st
   }
   return [];
 };
+export const deleteProductHistoryGroup = async (date: string, productId: number) =>
+  remove<{ deleted: number; restored_quantity: number }>(`/product-history/${encodeURIComponent(date)}/${productId}`);
 
 const barService = {
   getBarTables, getBarTableById, createBarTable, updateBarTable, deleteBarTable, getBarTablesStats,

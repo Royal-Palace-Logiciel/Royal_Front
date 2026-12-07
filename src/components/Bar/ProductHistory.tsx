@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Package, Search, TrendingUp } from 'lucide-react';
+import { CalendarDays, Package, Search, TrendingUp, Trash2 } from 'lucide-react';
 import barService from '../../services/bar.service';
+import { deleteProductHistoryGroup } from '../../services/bar.service';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 
@@ -23,6 +24,7 @@ export const ProductHistory: React.FC = () => {
   const [items, setItems] = useState<ProductHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
   const loadHistory = async () => {
     setLoading(true);
@@ -35,6 +37,20 @@ export const ProductHistory: React.FC = () => {
       setError("Impossible de charger l'historique des produits.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const deleteHistoryItem = async (item: ProductHistoryItem) => {
+    const key = `${item.date_vente}-${item.product_id}`;
+    if (!window.confirm(`Supprimer ${item.produit} vendu le ${formatDateLong(item.date_vente)} ?\nLe stock et la recette associée seront corrigés.`)) return;
+    setDeletingKey(key);
+    try {
+      await deleteProductHistoryGroup(item.date_vente, item.product_id);
+      await loadHistory();
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || err.response?.data?.message || 'Impossible de supprimer cette ligne d’inventaire.');
+    } finally {
+      setDeletingKey(null);
     }
   };
 
@@ -211,7 +227,7 @@ export const ProductHistory: React.FC = () => {
                       <span className="text-secondary truncate">{item.produit}</span>
                       <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
                     </div>
-                    <strong className="shrink-0 text-accent">{formatCurrency(item.montant_total)}</strong>
+                    <div className="flex shrink-0 items-center gap-3"><strong className="text-accent">{formatCurrency(item.montant_total)}</strong><button type="button" onClick={() => void deleteHistoryItem(item)} disabled={deletingKey === `${item.date_vente}-${item.product_id}`} aria-label={`Supprimer ${item.produit} du ${group.date}`} title="Supprimer cette vente de l’inventaire" className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"><Trash2 size={15} /></button></div>
                   </li>
                 ))}
               </ul>
