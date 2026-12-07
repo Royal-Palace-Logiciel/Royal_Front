@@ -995,6 +995,10 @@ export const BarCommandeView: React.FC<Props> = ({
               <span>Total</span>
               <span className="text-accent">{formatCurrency(selectedItems.reduce((sum, item) => sum + item.prix * item.quantite, 0))}</span>
             </div>
+            <div className="mt-4 flex gap-3">
+              <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">Annuler</Button>
+              <Button type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />Créer la commande</Button>
+            </div>
           </section>
 
           <section className="min-w-0 rounded-xl border border-base bg-surface p-4 sm:p-5 xl:col-start-1 xl:row-start-2">
@@ -1017,7 +1021,7 @@ export const BarCommandeView: React.FC<Props> = ({
             </div>
           </section>
 
-          <div className="flex gap-3 pt-2 xl:col-start-2">
+          <div className="hidden">
             <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
               Annuler
             </Button>
