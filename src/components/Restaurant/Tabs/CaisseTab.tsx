@@ -12,6 +12,11 @@ interface CaisseTabProps {
 
 
 export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, onCloseAllOrders, onRefresh }) => {
+  const getClientName = (order: any) => [
+    order.client_nom || order.client?.nom,
+    order.client_prenom || order.client?.prenom,
+  ].filter(Boolean).join(' ').trim();
+
   const getOrderTotal = (order: any) => {
     const itemTotal = (order.items || []).reduce((sum: number, item: any) => (
       sum + Number(item.prix_unitaire || item.prix || 0) * Number(item.quantite || 0)
@@ -21,7 +26,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
 
   const allOrders = orders.filter((order) => order.statut !== 'ANNULEE').map((order) => ({
     id: Number(order.id),
-    client: order.client_nom || order.client?.nom || 'Client anonyme',
+    client: getClientName(order) || undefined,
     table: order.table?.numero || order.table_numero || order.table_id,
     total: getOrderTotal(order),
     statut: order.statut,
@@ -45,7 +50,7 @@ export const CaisseTab: React.FC<CaisseTabProps> = ({ orders = [], onPayment, on
         allOrders={allOrders}
         pendingOrders={orders.filter((order) => order.statut !== 'PAYEE' && order.statut !== 'PAYE' && order.statut !== 'ANNULEE').map((order) => ({
           id: Number(order.id),
-          client: order.client_nom || order.client?.nom || 'Client anonyme',
+          client: getClientName(order) || undefined,
           table: order.table?.numero || order.table_numero || order.table_id,
           total: getOrderTotal(order),
           created_at: order.created_at,

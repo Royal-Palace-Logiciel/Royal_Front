@@ -1,8 +1,8 @@
 // src/components/Restaurant/Modals/ProductModal.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { Modal, Input, Button } from '../../UI';
 import { useToast } from '../../../context/ToastContext';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Category, Product } from '../types';
 
@@ -18,6 +18,64 @@ interface RecipeIngredientDraft {
   quantite: string;
   unite: string;
 }
+
+interface IngredientSearchSelectProps {
+  options: StockIngredient[];
+  value: string;
+  onChange: (ingredient: StockIngredient) => void;
+}
+
+const IngredientSearchSelect: React.FC<IngredientSearchSelectProps> = ({ options, value, onChange }) => {
+  const listboxId = useId();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const selected = options.find((item) => String(item.product_id) === value);
+  const normalizedQuery = normalizeProductName(query);
+  const filtered = options.filter((item) => normalizeProductName(item.product_nom).includes(normalizedQuery));
+
+  return (
+    <div className="space-y-1">
+      <div className="relative">
+        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          value={open ? query : selected?.product_nom || ''}
+          onFocus={() => { setQuery(''); setOpen(true); }}
+          onClick={() => { if (!open) { setQuery(''); setOpen(true); } }}
+          onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') { setOpen(false); setQuery(''); }
+            if (event.key === 'Enter' && filtered[0]) { event.preventDefault(); onChange(filtered[0]); setOpen(false); setQuery(''); }
+          }}
+          placeholder="Rechercher un ingrédient..."
+          className="h-11 w-full rounded-xl border border-slate-700/50 bg-slate-900 py-2 pl-9 pr-9 text-sm text-white outline-none focus:border-accent"
+        />
+        <ChevronDown size={16} className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+      </div>
+      {open && (
+        <div id={listboxId} role="listbox" className="max-h-52 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-1 shadow-lg">
+          {filtered.length ? filtered.map((item) => (
+            <button
+              key={item.product_id}
+              type="button"
+              role="option"
+              aria-selected={String(item.product_id) === value}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => { onChange(item); setOpen(false); setQuery(''); }}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-2 ${String(item.product_id) === value ? 'bg-accent/10 text-accent' : 'text-primary'}`}
+            >
+              <span>{item.product_nom}</span><span className="ml-3 shrink-0 text-xs text-muted">Stock : {item.quantite} {item.unite}</span>
+            </button>
+          )) : <p className="px-3 py-3 text-sm text-muted">Aucun ingrédient trouvé.</p>}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const compatibleRecipeUnits = (stockUnit: string) => {
   const unit = stockUnit.trim().toUpperCase();
@@ -336,26 +394,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               <div key={index} className="grid grid-cols-1 gap-2 rounded-lg bg-slate-800/70 p-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(90px,0.7fr)_minmax(90px,0.9fr)_36px] sm:items-end">
                 <label className="space-y-1 text-xs font-medium text-secondary">
                   <span>Ingrédient</span>
-                  <select
+                  <IngredientSearchSelect
+                    options={stockIngredients.filter((item) => !usedIds.has(String(item.product_id)))}
                     value={ingredient.ingredient_id}
-                    onChange={(event) => setRecipeIngredients((current) => current.map((item, itemIndex) =>
+                    onChange={(selected) => setRecipeIngredients((current) => current.map((item, itemIndex) =>
                       itemIndex === index ? {
                         ...item,
-                        ingredient_id: event.target.value,
-                        unite: stockIngredients.find((stockItem) => String(stockItem.product_id) === event.target.value)?.unite || '',
+                        ingredient_id: String(selected.product_id),
+                        unite: selected.unite || '',
                       } : item
                     ))}
-                    className="h-11 w-full rounded-xl border border-slate-700/50 bg-slate-900 px-3 text-sm text-white"
-                  >
-                    <option value="">Sélectionner un ingrédient</option>
-                    {stockIngredients
-                      .filter((item) => !usedIds.has(String(item.product_id)))
-                      .map((item) => (
-                        <option key={item.product_id} value={item.product_id}>
-                          {item.product_nom}
-                        </option>
-                      ))}
-                  </select>
+                  />
                 </label>
                 <Input
                   label="Quantité"

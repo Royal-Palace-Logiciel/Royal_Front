@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Search, AlertCircle, Package, Loader2, DollarSign,
 import api from '../lib/api';
 import { DataTable, Modal, Input, Select, Button, Badge, CaisseCard } from './UI';
 import BarTransactionsCard from './Bar/BarTransactionsCard';
+import BarStockOutflows from './Bar/BarStockOutflows';
 import { formatCurrency } from '../utils/data';
 import AuthService from '../services/authService';
 import { isAdmin } from '../utils/permissions';
@@ -587,11 +588,14 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       .catch(() => setCurrentBarSession(null));
   }, [isBar]);
 
-  const backendEntrees = backendTransactions
+  // Les lignes BAR affichées sont non clôturées ; une vente ajoute uniquement une entrée.
+  const cashTransactions = backendTransactions;
+  const backendEntrees = cashTransactions
     .filter((transaction) => isFinancialInflow(transaction.type_flux))
     .reduce((total, transaction) => total + Number(transaction.montant), 0);
-  const backendSorties = backendTransactions
+  const backendSorties = cashTransactions
     .filter((transaction) => isFinancialOutflow(transaction.type_flux))
+    .filter((transaction) => !isBar || !/^BAR-ORDER-\d+-STOCK$/.test(String(transaction.ref_flux_global || '')))
     .reduce((total, transaction) => total + Number(transaction.montant), 0);
   const currentDate = new Date();
   const hotelReportDay = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
@@ -612,13 +616,15 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   // Hôtel : la carte reflète la caisse ouverte (transactions non clôturées) ; le résumé
   // global /finance/summary inclut aussi les opérations déjà clôturées.
   const sortiesStock = moduleStockSummary && !isHotel && !isRestaurant ? Number(moduleStockSummary.sorties) : backendSorties;
-  const solde = isHotel || isRestaurant
+  const solde = isBar
+    ? backendEntrees
+    : isHotel || isRestaurant
     ? hotelTotalEntrees - hotelTotalSorties
     : isBackendCaisse ? backendEntrees - sortiesStock : localCaisse.solde;
   const entrees = isBackendCaisse
-    ? (isHotel || isRestaurant ? hotelTotalEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
+    ? (isHotel || isRestaurant ? hotelTotalEntrees : isBar ? backendEntrees : Math.max(Number(moduleStockSummary?.entrees || 0), backendEntrees))
     : localCaisse.entrees;
-  const sorties = isHotel || isRestaurant ? hotelTotalSorties : isBackendCaisse ? sortiesStock : localCaisse.sorties;
+  const sorties = isHotel || isRestaurant ? hotelTotalSorties : isBar ? backendSorties : isBackendCaisse ? sortiesStock : localCaisse.sorties;
 
   // Récupération des commandes payées avec extraction sécurisée du montant
   const restaurantOrders = (state.orders || state.commandes || []).filter(
@@ -698,7 +704,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   };
 
   const transactions = isBackendCaisse
-    ? backendTransactions.map((transaction) => ({
+    ? backendTransactions
+      .filter((transaction) => !isRestaurant || !/^Paiement commande restaurant\s+#\d+$/i.test(transaction.description || '') || !allOrders.some((order) => Number(order.id) === Number(transaction.reference_id)))
+      .map((transaction) => ({
         type: isFinancialInflow(transaction.type_flux) ? 'entree' : 'sortie',
         montant: transaction.montant,
         description: transaction.description,
@@ -878,6 +886,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       await barService.closeBarSession({ session_id: currentBarSession.id, fond_final: fondFinal });
       handlePrintCloseReport(fondFinal);
       setCurrentBarSession(null);
+      setTransactionsRefreshTrigger((trigger) => trigger + 1);
       setBackendError(null);
       window.alert('La caisse Bar & Lounge a été clôturée.');
     } catch (error: any) {
@@ -1189,7 +1198,10 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       <div className={isOrderRegister || isHotel ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]' : ''}>
         {/* Caisse Card */}
         {canViewBarBalance && (
-          <CaisseCard solde={solde} entrees={entrees} sorties={sorties} title={title || 'Caisse'} gradient={gradient} />
+          <div className="space-y-4">
+            <CaisseCard solde={solde} entrees={entrees} sorties={sorties} title={title || 'Caisse'} gradient={gradient} />
+            {isBar && <BarStockOutflows refreshTrigger={transactionsRefreshTrigger} />}
+          </div>
         )}
         {isOrderRegister && (
           <section className="rounded-2xl border border-accent/30 bg-surface p-5">
@@ -1262,7 +1274,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       <div className="overflow-hidden rounded-2xl border border-accent/30 bg-surface">
         <div className="flex items-center justify-between border-b border-base px-6 py-4">
           <div>
-            <h3 className="font-semibold text-primary">Commandes à encaisser</h3>
+            <h3 className="font-semibold text-primary">Cmd à encaisser</h3>
             <p className="text-xs text-muted">Commandes servies en attente de paiement</p>
           </div>
           <div className="flex items-center gap-2">
@@ -1271,13 +1283,13 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           </div>
         </div>
         {pendingOrders.length === 0 ? (
-          <p className="px-6 py-6 text-center text-sm text-muted">Aucune commande à encaisser.</p>
+          <p className="px-6 py-6 text-center text-sm text-muted">Aucune cmd à encaisser.</p>
         ) : (
           <div className="divide-y divide-base">
             {pendingOrders.map((order) => (
               <div key={order.id} className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-medium text-primary">Commande #{order.id} · {order.client || 'Client anonyme'}</p>
+                  <p className="font-medium text-primary">Cmd #{order.id}{order.client ? ` · ${order.client}` : ''}</p>
                   <p className="text-xs text-muted">{order.table ? `Table ${order.table}` : 'Sans table'}{order.nombre_personnes ? ` · ${order.nombre_personnes} personne${order.nombre_personnes > 1 ? 's' : ''}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
                   {order.moyen_paiement && <p className="text-xs text-muted">Paiement : {order.moyen_paiement === 'CARTE' ? 'Carte bancaire' : order.moyen_paiement === 'TPE' ? 'TPE' : order.moyen_paiement === 'CREDIT' ? 'Crédit' : order.moyen_paiement === 'EURO' ? 'Euro' : order.moyen_paiement === 'ORANGE_MONEY' ? 'Orange Money' : order.moyen_paiement === 'MVOLA' ? 'MVola' : order.moyen_paiement === 'DOLLAR' ? 'Dollar' : order.moyen_paiement === 'VIREMENT' ? 'Virement' : order.moyen_paiement === 'CHEQUE' ? 'Chèque' : 'Espèces'}</p>}
                   {order.items && order.items.length > 0 && (
@@ -1314,7 +1326,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm bg-emerald-500/10 text-emerald-400">↗</div>
                   <div>
-                    <p className="text-white font-medium text-sm">Commande #{order.id} · {order.client || 'Client anonyme'}</p>
+                    <p className="text-white font-medium text-sm">Cmd #{order.id}{order.client ? ` · ${order.client}` : ''}</p>
                     <p className="text-slate-500 text-xs">Vente Restaurant{order.table ? ` · Table ${order.table}` : ''}{order.created_at ? ` · ${new Date(order.created_at).toLocaleString('fr-FR')}` : ''}</p>
                   </div>
                 </div>

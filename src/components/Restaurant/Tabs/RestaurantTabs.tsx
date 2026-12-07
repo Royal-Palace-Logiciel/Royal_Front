@@ -1,11 +1,12 @@
 import React from 'react';
-import { ShoppingCart, UtensilsCrossed, Package, DollarSign, History, FileText, ClipboardList } from 'lucide-react';
+import { ShoppingCart, UtensilsCrossed, Package, DollarSign, History, FileText, ClipboardList, Building2 } from 'lucide-react';
 import AuthService from '../../../services/authService';
 import { filterTabsByRole } from '../../../utils/permissions';
 
 const TABS = [
   { id: 'commandes', label: 'Commandes', icon: <ShoppingCart size={16} /> },
   { id: 'menu', label: 'Menu', icon: <UtensilsCrossed size={16} /> },
+  { id: 'conference', label: 'Salle de conférence', icon: <Building2 size={16} /> },
   { id: 'stock', label: 'Stock', icon: <Package size={16} /> },
   { id: 'caisse', label: 'Caisse', icon: <DollarSign size={16} /> },
   { id: 'historique', label: 'Historique', icon: <History size={16} /> },

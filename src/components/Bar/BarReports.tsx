@@ -1,217 +1,221 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Download, FileText, RefreshCw, Save } from 'lucide-react';
 import type { BarCommande, BarStockItem } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
-import { printThermalText } from '../../utils/thermalPrint';
-import { Clipboard, Printer, Save } from 'lucide-react';
 import barService from '../../services/bar.service';
 
-interface Props {
-  commandes: BarCommande[];
-  stock: BarStockItem[];
-}
+interface Props { commandes: BarCommande[]; stock: BarStockItem[] }
+type PaymentTotal = [string, number];
 
-const defaultPersonnel = {
-  gerante: 'Mme Malala',
-  hotesse: '',
-  cuisine: '',
-  accueil: '',
-  securite: '',
-};
-
+const defaultPersonnel = { gerante: 'Mme Malala', hotesse: '', cuisine: '', accueil: '', securite: '' };
 const defaultManual = { gratuit: '', depense: '', bouteille: '', pourboire: '' };
-
-const getTodayDateString = () => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+const localDate = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
-
-const isSameDay = (dateStr?: string, targetDate?: string) => {
-  if (!dateStr || !targetDate) return false;
-  if (dateStr.slice(0, 10) === targetDate) return true;
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return false;
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}` === targetDate;
+const isSameDay = (dateValue: string | undefined, reportDate: string) => {
+  if (!dateValue) return false;
+  const direct = dateValue.slice(0, 10);
+  if (direct === reportDate) return true;
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return false;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` === reportDate;
 };
+const paymentLabel = (method: string) => ({
+  ESPECES: 'Espèces', CARTE: 'Carte / TPE', TPE: 'Carte / TPE', VIREMENT: 'Virement',
+  CREDIT: 'Crédit', CHEQUE: 'Chèque', MVOLA: 'Mvola', ORANGE_MONEY: 'Orange Money', GRATUIT: 'Gratuit',
+} as Record<string, string>)[method] || method.replaceAll('_', ' ');
+const csvCell = (value: unknown) => {
+  let text = String(value ?? '');
+  if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
+const isPaid = (order: BarCommande) => ['encaissée', 'cloturee'].includes(String(order.statut).trim().toLocaleLowerCase('fr-FR'));
+const isFree = (order: BarCommande) => {
+  const method = String(order.moyen_paiement || '').trim().toUpperCase();
+  const observation = String(order.observation || '').trim().toUpperCase();
+  return method === 'GRATUIT' || ['GRATUIT', 'POCKER', 'POKER', 'POCKER GRATUIT', 'POKER GRATUIT'].includes(observation);
+};
+const paymentModes = ['ESPECES', 'CARTE', 'TPE', 'VIREMENT', 'CREDIT', 'CHEQUE', 'MVOLA', 'ORANGE_MONEY', 'GRATUIT'];
 
 export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
-  const [reportDate, setReportDate] = useState(getTodayDateString);
-  const commandesDuJour = useMemo(() => commandes.filter((commande) => {
-    return isSameDay(commande.created_at, reportDate);
-  }), [commandes, reportDate]);
-  const ventes = commandesDuJour.filter((commande) => commande.statut === 'Encaissée');
-  const chiffreAffaires = ventes.reduce((total, commande) => total + commande.total, 0);
-  const articlesVendus = ventes.reduce((total, commande) => total + commande.items.reduce((sum, item) => sum + item.quantite, 0), 0);
+  const [reportDate, setReportDate] = useState(localDate);
   const [personnel, setPersonnel] = useState(defaultPersonnel);
   const [manual, setManual] = useState(defaultManual);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingReport, setIsLoadingReport] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [closedOrders, setClosedOrders] = useState<BarCommande[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [savedReportText, setSavedReportText] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setPersonnel(defaultPersonnel);
-    setManual(defaultManual);
-    setSavedReportText('');
-    setCopied(false);
     setIsLoadingReport(true);
     setSaveMessage(null);
-    void barService.getBarDailyReport(reportDate)
+    barService.getBarDailyReport(reportDate)
       .then((saved) => {
-        if (!active || !saved || !('personnel' in saved)) return;
-        setPersonnel((current) => ({ ...current, ...(saved.personnel || {}) }));
-        setManual((current) => ({ ...current, ...(saved.manual || {}) }));
+        if (!active) return;
+        setPersonnel({ ...defaultPersonnel, ...(saved?.personnel || {}) });
+        setManual({ ...defaultManual, ...(saved?.manual || {}) });
       })
-      .catch((error) => console.error('Erreur chargement rapport bar:', error))
-      .finally(() => {
-        if (active) setIsLoadingReport(false);
-      });
+      .catch((cause) => console.error('Erreur chargement rapport bar:', cause))
+      .finally(() => { if (active) setIsLoadingReport(false); });
     return () => { active = false; };
-  }, [reportDate]);
+  }, [reportDate, reloadKey]);
 
-  const metrics = useMemo(() => {
-    const ordersForDate = commandesDuJour;
-    const ventesForDate = ordersForDate.filter((order) => order.statut === 'Encaissée');
-    const amountByPayment = (method: string) => ventesForDate
-      .filter((order) => String(order.moyen_paiement || 'ESPECES').toUpperCase() === method)
-      .reduce((sum, order) => sum + order.total, 0);
+  useEffect(() => {
+    let active = true;
+    barService.getBarHistory()
+      .then((history) => { if (active) setClosedOrders(history as BarCommande[]); })
+      .catch((cause) => { console.error('Erreur chargement historique des commandes pour le rapport bar:', cause); if (active) setClosedOrders([]); });
+    return () => { active = false; };
+  }, [reloadKey]);
 
-    const isFreeOrder = (order: BarCommande) => {
-      const payment = String(order.moyen_paiement || '').trim().toUpperCase();
-      const obs = String(order.observation || '').trim().toUpperCase();
-      return (
-        payment === 'GRATUIT' ||
-        obs === 'GRATUIT' ||
-        obs === 'POCKER' ||
-        obs === 'POKER' ||
-        obs === 'POCKER GRATUIT' ||
-        obs === 'POKER GRATUIT' ||
-        (Number(order.table) === 0 && payment === 'GRATUIT')
-      );
-    };
-
-    const freeOrders = ordersForDate.filter(isFreeOrder);
-    const gratuitDetails = freeOrders.map((order) => {
-      const clientName = order.client?.trim() || 'Client anonyme';
-      const obs = order.observation?.trim().toUpperCase();
-      const isPoker = obs === 'POCKER' || obs === 'POKER' || obs === 'POCKER GRATUIT' || obs === 'POKER GRATUIT';
-      const tag = isPoker ? ' (Poker)' : '';
-      return {
-        name: `${clientName}${tag}`,
-        total: Number(order.total || 0),
-      };
+  const allOrders = useMemo(() => {
+    const byId = new Map<number, BarCommande>();
+    [...closedOrders, ...commandes].forEach((order) => byId.set(order.id, order));
+    return [...byId.values()];
+  }, [closedOrders, commandes]);
+  const ordersForDate = useMemo(() => allOrders.filter((order) => isSameDay(order.created_at, reportDate)), [allOrders, reportDate]);
+  const paidOrders = useMemo(() => ordersForDate.filter(isPaid), [ordersForDate]);
+  const freeOrders = useMemo(() => ordersForDate.filter(isFree), [ordersForDate]);
+  const paymentTotals = useMemo(() => {
+    const totals = new Map<string, number>();
+    paidOrders.forEach((order) => {
+      const method = String(order.moyen_paiement || 'ESPECES').trim().toUpperCase();
+      totals.set(method, (totals.get(method) || 0) + Number(order.total || 0));
     });
-
-    const unpaidOrders = ordersForDate.filter((order) => String(order.statut).toLowerCase() !== 'encaissée');
+    return totals;
+  }, [paidOrders]);
+  const paymentRows = useMemo(() => {
+    const rows: PaymentTotal[] = [
+      ['Espèces', paymentTotals.get('ESPECES') || 0],
+      ['Carte / TPE', (paymentTotals.get('CARTE') || 0) + (paymentTotals.get('TPE') || 0)],
+      ['Virement', paymentTotals.get('VIREMENT') || 0],
+      ['Crédit', paymentTotals.get('CREDIT') || 0],
+      ['Chèque', paymentTotals.get('CHEQUE') || 0],
+      ['Mvola', paymentTotals.get('MVOLA') || 0],
+      ['Orange Money', paymentTotals.get('ORANGE_MONEY') || 0],
+      ['Gratuit', paymentTotals.get('GRATUIT') || 0],
+    ];
+    paymentTotals.forEach((amount, method) => { if (!paymentModes.includes(method)) rows.push([paymentLabel(method), amount]); });
+    return rows;
+  }, [paymentTotals]);
+  const totalCollected = [...paymentTotals.values()].reduce((sum, amount) => sum + amount, 0);
+  const metrics = useMemo(() => {
+    const amount = (method: string) => paymentTotals.get(method) || 0;
+    const unpaid = ordersForDate.filter((order) => !isPaid(order) && String(order.statut).toUpperCase() !== 'ANNULEE');
+    const occupiedTables = new Set(paidOrders.map((order) => Number(order.table)).filter((table) => table > 0));
+    const totalItems = paidOrders.reduce((sum, order) => sum + order.items.reduce((itemSum, item) => itemSum + Number(item.quantite || 0), 0), 0);
     return {
-      c1: amountByPayment('ESPECES'),
-      mvola: amountByPayment('MVOLA'),
-      tpe: amountByPayment('TPE'),
-      gratuit: freeOrders.reduce((sum, order) => sum + order.total, 0),
-      gratuitDetails,
-      tableOccupee: new Set(ventesForDate.map((order) => order.table).filter((table) => Number(table) > 0)).size,
-      np: unpaidOrders.reduce((sum, order) => sum + order.total, 0),
-      credit: amountByPayment('CREDIT'),
-      bouteilles: ordersForDate.length === 0 ? 0 : stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + item.quantite, 0),
+      c1: amount('ESPECES'), mvola: amount('MVOLA'), tpe: amount('TPE') + amount('CARTE'), cheque: amount('CHEQUE'),
+      gratuit: freeOrders.reduce((sum, order) => sum + Number(order.total || 0), 0),
+      gratuitDetails: freeOrders.map((order) => ({ name: `${order.client?.trim() || 'Client anonyme'}${/POKER/i.test(order.observation || '') ? ' (Poker)' : ''}`, total: Number(order.total || 0) })),
+      tableOccupee: occupiedTables.size,
+      np: unpaid.reduce((sum, order) => sum + Number(order.total || 0), 0), credit: amount('CREDIT'),
+      bouteilles: stock.filter((item) => /bouteille/i.test(item.unite || '')).reduce((sum, item) => sum + Number(item.quantite || 0), 0),
+      commandesPayees: paidOrders.length, articlesVendus: totalItems,
     };
-  }, [commandesDuJour, stock]);
+  }, [freeOrders, ordersForDate, paidOrders, paymentTotals, stock]);
 
   const saveReport = async () => {
-    setIsSaving(true);
-    setSaveMessage(null);
+    setIsSaving(true); setSaveMessage(null);
     try {
       await barService.saveBarDailyReport({ reportDate, personnel, manual, metrics });
-      setSavedReportText(buildReportText());
-      setCopied(false);
       setSaveMessage('Rapport enregistré dans la base de données.');
-    } catch (error) {
-      console.error('Erreur enregistrement rapport bar:', error);
+    } catch (cause) {
+      console.error('Erreur enregistrement rapport bar:', cause);
       setSaveMessage('Impossible d’enregistrer le rapport.');
-    } finally {
-      setIsSaving(false);
-    }
+    } finally { setIsSaving(false); }
   };
 
-  const buildReportText = () => [
-    'RAPPORT JOURNALIER - LE POINT D\'EXCLAMATION BAR',
-    `Date : ${new Date(`${reportDate}T00:00:00`).toLocaleDateString('fr-FR')}`,
-    '',
-    'PERSONNEL PRESENT',
-    `Gerante : ${personnel.gerante || '-'}`,
-    `Hotesse : ${personnel.hotesse || '-'}`,
-    `Cuisine : ${personnel.cuisine || '-'}`,
-    `Accueil : ${personnel.accueil || '-'}`,
-    `Securite : ${personnel.securite || '-'}`,
-    '',
-    'INDICATEURS DE LA JOURNEE',
-    `C1 : ${formatCurrency(metrics.c1)}`,
-    `Mvola : ${formatCurrency(metrics.mvola)}`,
-    `TPE : ${formatCurrency(metrics.tpe)}`,
-    `Gratuit : ${manual.gratuit || formatCurrency(metrics.gratuit)}`,
-    '',
-    'DETAIL DES COMMANDES GRATUITES',
-    ...((metrics.gratuitDetails && metrics.gratuitDetails.length)
-      ? metrics.gratuitDetails.map((order, index) => `${index + 1} - ${order.name}  : ${formatCurrency(order.total)}`)
-      : ['Aucune commande gratuite']),
-    `Tables occupees : ${metrics.tableOccupee}`,
-    `NP : ${formatCurrency(metrics.np)}`,
-    `Credit : ${formatCurrency(metrics.credit)}`,
-    `Bouteilles : ${manual.bouteille || metrics.bouteilles}`,
-    `Depense : ${manual.depense || '0'}`,
-    `Pourboire : ${manual.pourboire || '0'}`,
-  ].join('\n');
-
-  const copyReport = async () => {
-    if (!savedReportText) return;
-    await navigator.clipboard.writeText(savedReportText);
-    setCopied(true);
+  const exportExcel = () => {
+    const rows: unknown[][] = [
+      ['ROYAL PALACE'], ['RAPPORT JOURNALIER BAR', reportDate], [],
+      ['Commande', 'Heure', 'Table', 'Client', 'Observation', 'Articles', 'Statut', 'Mode de paiement', 'Montant (MGA)'],
+      ...ordersForDate.map((order) => [
+        order.id, order.created_at ? new Date(order.created_at).toLocaleTimeString('fr-FR') : '', order.table || '', order.client || '', order.observation || '',
+          order.items.map((item) => `${item.nom} x${item.quantite}`).join(', '), isPaid(order) ? 'Encaissée' : order.statut, paymentLabel(String(order.moyen_paiement || 'ESPECES').toUpperCase()), Number(order.total || 0),
+      ]),
+      [], ['Mode de paiement', 'Montant (MGA)'], ...paymentRows,
+      ['Total encaissé', totalCollected],
+      ['Commandes payées', metrics.commandesPayees], ['Articles vendus', metrics.articlesVendus], ['Commandes gratuites', freeOrders.length],
+    ];
+    const blob = new Blob([`\uFEFF${rows.map((row) => row.map(csvCell).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob); const link = document.createElement('a');
+    link.href = url; link.download = `bar-rapport-${reportDate}.csv`; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
   };
 
-  const printReport = () => printThermalText('Rapport Bar', buildReportText());
-  const updatePersonnel = (key: keyof typeof personnel, value: string) => setPersonnel((current) => ({ ...current, [key]: value }));
-  const updateManual = (key: keyof typeof manual, value: string) => setManual((current) => ({ ...current, [key]: value }));
-  const statuses: Array<{ label: string; value: BarCommande['statut'] }> = [
-    { label: 'En attente', value: 'En attente' },
-    { label: 'En cours', value: 'En préparation' },
-    { label: 'Prête', value: 'Prête' },
-    { label: 'Servie', value: 'Servie' },
-    { label: 'Encaissée', value: 'Encaissée' },
-  ];
+  const downloadPdf = async () => {
+    setLoading(true); setError(null);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const margin = 10;
+      const widths = [17, 17, 16, 34, 39, 37, 25, 29, 28];
+      const headers = ['N°', 'Heure', 'Table', 'Client', 'Observation', 'Articles', 'Statut', 'Paiement', 'Montant'];
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const drawHeader = (continued = false) => {
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.text('ROYAL PALACE', pageWidth / 2, 13, { align: 'center' });
+        pdf.setFontSize(11); pdf.text(`RAPPORT JOURNALIER BAR — ${reportDate}${continued ? ' (suite)' : ''}`, pageWidth / 2, 21, { align: 'center' });
+        let x = margin; const y = 27; pdf.setFontSize(7);
+        headers.forEach((header, index) => { pdf.setDrawColor(100); pdf.rect(x, y, widths[index], 8); pdf.text(header, x + widths[index] / 2, y + 5.2, { align: 'center' }); x += widths[index]; });
+        return y + 8;
+      };
+      let y = drawHeader(); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7);
+      ordersForDate.forEach((order) => {
+        if (y > 178) { pdf.addPage(); y = drawHeader(true); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); }
+        const values = [
+          `#${order.id}`, order.created_at ? new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '',
+          order.table || '—', order.client || 'Client anonyme', order.observation || '—', order.items.map((item) => `${item.nom} x${item.quantite}`).join(', ') || '—',
+          isPaid(order) ? 'Encaissée' : order.statut, paymentLabel(String(order.moyen_paiement || 'ESPECES').toUpperCase()), `${Number(order.total || 0).toLocaleString('fr-FR')} MGA`,
+        ];
+        let x = margin;
+        values.forEach((value, index) => { pdf.setDrawColor(210); pdf.rect(x, y, widths[index], 8); const line = pdf.splitTextToSize(String(value), widths[index] - 2)[0] || ''; pdf.text(line, x + 1, y + 5.2); x += widths[index]; });
+        y += 8;
+      });
+      y += 6;
+      if (y > 180) { pdf.addPage(); y = 18; }
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text('Recettes encaissées par mode de paiement', margin, y); y += 7;
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9);
+      paymentRows.forEach(([label, amount]) => { if (y > 195) { pdf.addPage(); y = 18; } pdf.text(`${label} : ${Number(amount).toLocaleString('fr-FR')} MGA`, margin, y); y += 6; });
+      pdf.setFont('helvetica', 'bold'); pdf.text(`Total encaissé : ${totalCollected.toLocaleString('fr-FR')} MGA`, margin, y + 2);
+      pdf.setProperties({ title: 'Rapport journalier du bar', creator: 'Royal Palace' });
+      pdf.save(`bar-rapport-${reportDate}.pdf`);
+    } catch (cause) {
+      console.error('Erreur export PDF rapport bar:', cause);
+      setError('Impossible de créer le PDF. Réessayez.');
+    } finally { setLoading(false); }
+  };
 
   return (
-    <section className="space-y-4">
-      <div className="print:hidden">
-        <p className="text-[11px] uppercase tracking-[0.2em] text-accent font-semibold">Bar & Lounge</p>
-        <h2 className="text-2xl font-bold text-primary">Rapports</h2>
-      </div>
-      <div className="space-y-5 rounded-xl border border-base bg-surface p-5">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div><h3 className="text-lg font-semibold text-primary">Rapport journalier — Le point d’exclamation bar</h3><p className="text-xs text-muted">Personnel, caisse et activités de la journée.</p></div>
-          <input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
+    <section className="min-w-0 space-y-5 rounded-2xl border border-base bg-surface p-3 shadow-sm sm:p-5 lg:p-6">
+      <div className="flex min-w-0 flex-col gap-4 rounded-2xl bg-gradient-to-br from-surface-2/80 to-transparent p-4 sm:p-5 lg:flex-row lg:items-end lg:justify-between">
+        <div><p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">Bar & Lounge</p><h2 className="text-xl font-bold text-primary">Rapport journalier des opérations</h2><p className="text-xs text-muted">Commandes et recettes encaissées pour la journée sélectionnée.</p></div>
+        <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-[minmax(140px,1fr)_auto_auto_auto] lg:w-auto lg:min-w-[600px]">
+          <label className="min-w-0 text-xs text-secondary"><span className="mb-1 block font-semibold">Journée</span><input type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="min-h-11 w-full rounded-xl border border-base bg-surface-2 px-3 py-2 text-sm text-primary" /></label>
+          <button type="button" onClick={exportExcel} disabled={loading || Boolean(error)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 self-end rounded-xl border border-base bg-surface-2 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-surface disabled:opacity-50 sm:w-auto sm:px-4 sm:text-sm"><Download size={16} /> Exporter Excel</button>
+          <button type="button" onClick={() => void downloadPdf()} disabled={loading || Boolean(error)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 self-end rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-black shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-4 sm:text-sm"><FileText size={16} /> Télécharger PDF</button>
+          <button type="button" onClick={() => setReloadKey((value) => value + 1)} aria-label="Actualiser le rapport" className="inline-flex min-h-11 w-full items-center justify-center gap-2 self-end rounded-xl border border-base bg-surface-2 px-3 py-2 text-sm text-primary sm:w-auto"><RefreshCw size={15} /> <span className="sm:hidden lg:inline">Actualiser</span></button>
         </div>
-        <div><h4 className="mb-3 font-semibold text-primary">Personnel présent</h4><div className="grid gap-3 md:grid-cols-2">
-          {([['gerante', 'Gérante'], ['hotesse', 'Hôtesses'], ['cuisine', 'Cuisine'], ['accueil', 'Accueil'], ['securite', 'Sécurité']] as const).map(([key, label]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={personnel[key]} onChange={(event) => updatePersonnel(key, event.target.value)} placeholder="Noms séparés par des virgules" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
-        </div></div>
-        <div><h4 className="mb-3 font-semibold text-primary">Indicateurs de la journée</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {([['C1', metrics.c1], ['Mvola', metrics.mvola], ['TPE', metrics.tpe], ['Gratuit', metrics.gratuit], ['Tables occupées', metrics.tableOccupee], ['NP', metrics.np], ['Crédit', metrics.credit], ['Bouteilles', metrics.bouteilles]] as const).map(([label, value]) => <div key={label} className="rounded-lg border border-base bg-surface-2 p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold text-accent">{typeof value === 'number' && label !== 'Tables occupées' && label !== 'Bouteilles' ? formatCurrency(value) : value}</p></div>)}
-          {([['Dépense', 'depense'], ['Bouteille ajoutée', 'bouteille'], ['Pourboire', 'pourboire'], ['Gratuit détaillé', 'gratuit']] as const).map(([label, key]) => <label key={key} className="text-xs text-secondary"><span className="mb-1 block font-semibold">{label}</span><input value={manual[key]} onChange={(event) => updateManual(key, event.target.value)} placeholder="Montant ou détail" className="w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></label>)}
-        </div></div>
-        <div className="rounded-lg border border-base bg-surface-2 p-4">
-          <h4 className="mb-3 font-semibold text-primary">Détail des commandes gratuites</h4>
-          {metrics.gratuitDetails && metrics.gratuitDetails.length > 0 ? <div className="space-y-2">{metrics.gratuitDetails.map((order, index) => <div key={`${order.name}-${index}`} className="flex items-center justify-between gap-3 border-b border-base/60 pb-2 text-sm"><span className="text-secondary">{order.name}</span><strong className="text-accent">{formatCurrency(order.total)}</strong></div>)}</div> : <p className="text-sm text-muted">Aucune commande gratuite.</p>}
-        </div>
-        {saveMessage && <p className={`text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}
-        <div className="flex justify-end gap-2 print:hidden"><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} className="action secondary"><Save size={15} /> {isSaving ? 'Enregistrement...' : 'Enregistrer le rapport'}</button><button type="button" onClick={printReport} className="action"><Printer size={15} /> Imprimer</button></div>
-        {savedReportText && <div className="space-y-2 print:hidden"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold text-primary">Rapport texte copiable</h4><button type="button" className="action secondary" onClick={() => void copyReport()}><Clipboard size={15} /> {copied ? 'Copié' : 'Copier'}</button></div><textarea readOnly value={savedReportText} aria-label="Rapport Bar généré" className="min-h-[420px] w-full resize-y rounded-xl border border-base bg-surface-2 p-4 text-sm leading-6 text-primary outline-none" /></div>}
-        <div className="hidden print:block text-sm text-black"><h3 className="text-xl font-bold">Le point d’exclamation bar — {new Date(reportDate).toLocaleDateString('fr-FR')}</h3><p className="mt-3"><strong>Gérante :</strong> {personnel.gerante || '—'}</p><p><strong>Hôtesse :</strong> {personnel.hotesse || '—'}</p><p><strong>Cuisine :</strong> {personnel.cuisine || '—'}</p><p><strong>Accueil :</strong> {personnel.accueil || '—'}</p><p><strong>Sécurité :</strong> {personnel.securite || '—'}</p><hr className="my-3" /><p>C1 : {formatCurrency(metrics.c1)}</p><p>Mvola : {formatCurrency(metrics.mvola)}</p><p>TPE : {formatCurrency(metrics.tpe)}</p><p>Gratuit : {manual.gratuit || formatCurrency(metrics.gratuit)}</p><p><strong>Détail gratuit :</strong></p>{(metrics.gratuitDetails || []).map((order, index) => <p key={`${order.name}-print-${index}`}>{order.name} : {formatCurrency(order.total)}</p>)}<p>Table occupée : {metrics.tableOccupee}</p><p>NP : {formatCurrency(metrics.np)}</p><p>Crédit : {formatCurrency(metrics.credit)}</p><p>Dépense : {manual.depense || '0'}</p><p>Bouteille : {manual.bouteille || metrics.bouteilles}</p><p>Pourboire : {manual.pourboire || '0'}</p></div>
       </div>
+      {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</p>}
+      {loading && <p className="text-sm text-muted">Préparation du rapport…</p>}
+      <div className="overflow-x-auto rounded-xl border border-base">
+        <table className="w-full min-w-[980px] border-collapse text-center text-sm">
+          <thead className="bg-surface-2 text-xs font-semibold uppercase text-secondary"><tr><th className="border border-base px-3 py-3">Commande</th><th className="border border-base px-3 py-3">Heure</th><th className="border border-base px-3 py-3">Table</th><th className="border border-base px-3 py-3">Client</th><th className="border border-base px-3 py-3">Observation</th><th className="border border-base px-3 py-3">Articles</th><th className="border border-base px-3 py-3">Statut</th><th className="border border-base px-3 py-3">Paiement</th><th className="border border-base px-3 py-3">Montant</th></tr></thead>
+          <tbody>{ordersForDate.map((order) => <tr key={order.id} className="text-primary"><td className="border border-base px-3 py-3 font-semibold">#{order.id}</td><td className="border border-base px-3 py-3">{order.created_at ? new Date(order.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—'}</td><td className="border border-base px-3 py-3">{order.table || '—'}</td><td className="border border-base px-3 py-3">{order.client || 'Client anonyme'}</td><td className="border border-base px-3 py-3">{order.observation || '—'}</td><td className="border border-base px-3 py-3 text-left">{order.items.map((item) => `${item.nom} ×${item.quantite}`).join(', ') || '—'}</td><td className="border border-base px-3 py-3">{isPaid(order) ? 'Encaissée' : order.statut}</td><td className="border border-base px-3 py-3">{paymentLabel(String(order.moyen_paiement || 'ESPECES').toUpperCase())}</td><td className="border border-base px-3 py-3 font-semibold">{formatCurrency(order.total || 0)}</td></tr>)}
+            {!ordersForDate.length && <tr><td colSpan={9} className="border border-base px-3 py-8 text-muted">Aucune commande enregistrée pour cette journée.</td></tr>}</tbody>
+        </table>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-xl border border-base p-4"><h3 className="mb-3 font-semibold text-primary">Activité du jour</h3><div className="grid grid-cols-2 gap-3"><div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Commandes encaissées</p><p className="mt-1 text-lg font-semibold text-accent">{metrics.commandesPayees}</p></div><div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Articles vendus</p><p className="mt-1 text-lg font-semibold text-accent">{metrics.articlesVendus}</p></div><div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Tables servies</p><p className="mt-1 text-lg font-semibold text-accent">{metrics.tableOccupee}</p></div><div className="rounded-lg bg-surface-2 p-3"><p className="text-xs text-muted">Commandes non payées</p><p className="mt-1 text-lg font-semibold text-accent">{formatCurrency(metrics.np)}</p></div></div>
+        </div>
+        <div className="rounded-xl border border-base p-4"><h3 className="mb-3 font-semibold text-primary">Recettes encaissées par mode de paiement</h3>{paymentRows.map(([label, amount]) => <div key={label} className="flex justify-between border-b border-base py-2 text-sm text-primary"><span>{label}</span><span>{formatCurrency(amount)}</span></div>)}<div className="flex justify-between border-t-2 border-base pt-3 font-bold text-primary"><span>Total encaissé</span><span>{formatCurrency(totalCollected)}</span></div><div className="mt-3 space-y-1 text-xs text-muted"><p>Crédit : {formatCurrency(metrics.credit)} · Dépenses : {manual.depense || '0'}</p><p>Bouteilles en stock : {metrics.bouteilles} · Pourboires : {manual.pourboire || '0'}</p></div></div>
+      </div>
+      <div className="flex flex-col gap-3 border-t border-base pt-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-semibold text-primary">Enregistrer les informations du rapport</p><p className="text-xs text-muted">Les commandes et recettes proviennent des données du jour.</p>{saveMessage && <p className={`mt-1 text-sm ${saveMessage.startsWith('Rapport') ? 'text-emerald-400' : 'text-red-400'}`}>{saveMessage}</p>}</div><button type="button" onClick={() => void saveReport()} disabled={isSaving || isLoadingReport} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-60"><Save size={17} /> {isSaving ? 'Enregistrement…' : 'Enregistrer le rapport'}</button></div>
     </section>
   );
 };

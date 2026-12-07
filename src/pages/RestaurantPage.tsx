@@ -15,6 +15,7 @@ import { CaisseTab } from '../components/Restaurant/Tabs/CaisseTab';
 import { HistoryTab } from '../components/Restaurant/Tabs/HistoryTab';
 import { InventaireTab } from '../components/Restaurant/Tabs/InventaireTab';
 import { RestaurantReports } from '../components/Restaurant/RestaurantReports';
+import { ConferenceRoomTab } from '../components/Restaurant/ConferenceRoomTab';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
 import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
@@ -568,7 +569,7 @@ export const RestaurantPage: React.FC = () => {
       <RestaurantHeader stats={stats} />
 
       {/* Barre de recherche et filtres - Masquée uniquement sur l'onglet menu */}
-      {activeTab !== 'menu' && (
+      {activeTab !== 'menu' && activeTab !== 'conference' && (
         <div className="flex flex-col sm:flex-row gap-3 w-full">
           <div className="relative flex-1">
             <input
@@ -640,6 +641,7 @@ export const RestaurantPage: React.FC = () => {
             onUpdateStock={handleUpdateMenuStock}
           />
         )}
+        {activeTab === 'conference' && <ConferenceRoomTab />}
         {activeTab === 'stock' && <StockTab />}
         {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
           <CaisseTab
