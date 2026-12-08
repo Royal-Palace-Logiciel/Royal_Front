@@ -94,6 +94,17 @@ export interface SpaVenteInput {
   chambre?: string;
 }
 
+export interface SpaMasseur { id: number; name: string; active: boolean }
+export interface SpaMassageReservation {
+  id: number; serviceCode: string; serviceName: string; duration: number; price: number;
+  room: 'SINGLE' | 'DUO'; masseurId: number; masseurName: string;
+  clientName: string; clientPhone: string; startsAt: string; endsAt: string;
+}
+export interface SpaMassageReservationInput {
+  serviceCode: string; room: 'SINGLE' | 'DUO'; masseurId: number; durationMinutes: number; startsAt: string;
+  clientName: string; clientPhone?: string;
+}
+
 export const SPA_PAYMENT_LABELS: Record<SpaPaymentMethod, string> = {
   ESPECES: 'Espèces',
   TPE: 'Carte (TPE)',
@@ -130,6 +141,11 @@ const spaService = {
   cancelAbonnement: async (id: number) => { await api.post(`/api/spa/abonnements/${id}/annuler`); },
 
   getRoomCharges: async () => unwrap<Array<{ hotelReservationId: number; total: number }>>(await api.get('/api/spa/room-charges')),
+  getMasseurs: async (includeInactive = false) => unwrap<SpaMasseur[]>(await api.get('/api/spa/masseurs', { params: includeInactive ? { all: 1 } : {} })),
+  createMasseur: async (name: string) => unwrap<SpaMasseur>(await api.post('/api/spa/masseurs', { name })),
+  setMasseurActive: async (id: number, active: boolean) => unwrap<SpaMasseur>(await api.patch(`/api/spa/masseurs/${id}`, { active })),
+  getMassageReservations: async (date: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { date } })),
+  createMassageReservation: async (data: SpaMassageReservationInput) => unwrap<SpaMassageReservation>(await api.post('/api/spa/reservations-massage', data)),
 };
 
 export default spaService;

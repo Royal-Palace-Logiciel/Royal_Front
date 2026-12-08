@@ -1,0 +1,190 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock3, UserRound, UsersRound, Waves } from 'lucide-react';
+import { formatCurrency } from '../../utils/data';
+import spaService, { SpaMassageReservation, SpaMasseur } from '../../services/spa.service';
+import { Modal } from '../UI';
+
+interface Props { notify: (message: string, type?: 'success' | 'error') => void }
+
+const SERVICES = [
+  { code: 'CALIFORNIEN', name: 'Massage Californien', group: 'Soin du corps', duration: 60, price: 65000, description: 'Soin relaxant et élimination des tensions musculaires.' },
+  { code: 'INDIEN', name: 'Massage Indien', group: 'Soin du corps', duration: 60, price: 65000, description: 'Soin enveloppant aux huiles chaudes.' },
+  { code: 'HAWAIEN', name: 'Massage Hawaïen', group: 'Soin du corps', duration: 60, price: 65000, description: 'Apaisement du système nerveux à l’aide des avant-bras.' },
+  { code: 'VISAGE', name: 'Visage', group: 'Massage partiel', duration: 30, price: 45000, description: 'Soin ciblé du visage.' },
+  { code: 'DOS', name: 'Dos', group: 'Massage partiel', duration: 30, price: 45000, description: 'Massage ciblé du dos.' },
+  { code: 'JAMBES', name: 'Jambes', group: 'Massage partiel', duration: 30, price: 45000, description: 'Massage ciblé des jambes.' },
+  { code: 'REFLEXOLOGIE', name: 'Réflexologie plantaire', group: 'Massage partiel', duration: 30, price: 45000, description: 'Soin de réflexologie des pieds.' },
+  { code: 'HAMMAM', name: 'Hammam', group: 'Spa', duration: 30, price: 40000, description: 'Séance de hammam.' },
+];
+const ROOMS = [
+  { id: 'SINGLE' as const, label: 'Salle Single', detail: '1 personne', icon: UserRound },
+  { id: 'DUO' as const, label: 'Salle Duo', detail: '2 personnes', icon: UsersRound },
+];
+const pad = (n: number) => String(n).padStart(2, '0');
+const localDate = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const errorMessage = (error: any) => error?.response?.data?.error?.message || error?.message || 'Une erreur est survenue.';
+
+export const SpaReservations: React.FC<Props> = ({ notify }) => {
+  const [serviceCode, setServiceCode] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState(localDate(new Date()));
+  const [masseurs, setMasseurs] = useState<SpaMasseur[]>([]);
+  const [masseurId, setMasseurId] = useState('');
+  const [reservations, setReservations] = useState<SpaMassageReservation[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<{ room: 'SINGLE' | 'DUO'; time: string } | null>(null);
+  const [extraSlots, setExtraSlots] = useState<string[]>([]);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const service = SERVICES.find((item) => item.code === serviceCode);
+  const selectedMasseur = masseurs.find((item) => String(item.id) === masseurId);
+  const selectedTimes = selectedSlot ? [selectedSlot.time, ...extraSlots].sort() : [];
+  const requiredSlots = service ? service.duration / 30 : 1;
+  const selectionComplete = selectedTimes.length >= requiredSlots && selectedTimes.every((time, index) => {
+    if (index === 0) return true;
+    const previous = selectedTimes[index - 1].split(':').map(Number);
+    const current = time.split(':').map(Number);
+    return current[0] * 60 + current[1] === previous[0] * 60 + previous[1] + 30;
+  });
+
+  const loadDay = async (date = selectedDate) => {
+    setLoading(true);
+    try {
+      const [staff, bookings] = await Promise.all([spaService.getMasseurs(), spaService.getMassageReservations(date)]);
+      setMasseurs(staff);
+      setReservations(bookings);
+    } catch (error) { notify(errorMessage(error), 'error'); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { void loadDay(); }, [selectedDate]);
+
+  // Afficher aussi 21:00 comme repère de fermeture ; les créneaux réservables
+  // restent ceux qui se terminent au plus tard à 21:00.
+  const slots = useMemo(() => Array.from({ length: 31 }, (_, index) => `${pad(6 + Math.floor(index / 2))}:${index % 2 ? '30' : '00'}`), []);
+  const moveDate = (delta: number) => {
+    const next = new Date(`${selectedDate}T12:00:00`);
+    next.setDate(next.getDate() + delta);
+    setSelectedDate(localDate(next));
+    setSelectedSlot(null); setExtraSlots([]); setBookingOpen(false);
+  };
+  const overlaps = (start: string, end: string, room: string) => reservations.find((booking) => {
+    const bookingStart = booking.startsAt.replace('T', ' ').slice(0, 19);
+    const bookingEnd = booking.endsAt.replace('T', ' ').slice(0, 19);
+    return start < bookingEnd && end > bookingStart && booking.room === room;
+  });
+  const slotRange = (time: string, durationMinutes = service?.duration || 30) => {
+    const [hour, minute] = time.split(':').map(Number);
+    const endMinutes = hour * 60 + minute + durationMinutes;
+    const endDate = new Date(`${selectedDate}T12:00:00`);
+    if (endMinutes >= 1440) endDate.setDate(endDate.getDate() + 1);
+    const endTime = endMinutes % 1440;
+    return { start: `${selectedDate} ${time}:00`, end: `${localDate(endDate)} ${pad(Math.floor(endTime / 60))}:${pad(endTime % 60)}:00` };
+  };
+  const isPast = (time: string) => new Date(`${selectedDate}T${time}:00`).getTime() < Date.now();
+
+  const submitReservation = async () => {
+    if (!service || !selectedSlot || !selectionComplete || !selectedMasseur || !clientName.trim()) return;
+    setSaving(true);
+    try {
+      const created = await spaService.createMassageReservation({
+        serviceCode: service.code, room: selectedSlot.room, masseurId: selectedMasseur.id, durationMinutes: selectedTimes.length * 30,
+        startsAt: `${selectedDate} ${selectedTimes[0]}:00`, clientName: clientName.trim(), clientPhone: clientPhone.trim() || undefined,
+      });
+      setReservations((current) => [...current, { ...created, masseurName: selectedMasseur.name }]);
+      setSelectedSlot(null); setExtraSlots([]); setBookingOpen(false); setClientName(''); setClientPhone(''); setMasseurId('');
+      notify('Réservation de massage enregistrée.');
+    } catch (error) { notify(errorMessage(error), 'error'); await loadDay(); }
+    finally { setSaving(false); }
+  };
+
+  const handleSlotClick = (event: React.MouseEvent<HTMLButtonElement>, room: 'SINGLE' | 'DUO', time: string) => {
+    if (event.ctrlKey || event.metaKey) {
+      if (selectedSlot && selectedSlot.room !== room) {
+        notify('Choisissez tous les créneaux dans la même salle.', 'error');
+        return;
+      }
+      if (!selectedSlot) setSelectedSlot({ room, time });
+      else if (extraSlots.includes(time)) setExtraSlots((current) => current.filter((slot) => slot !== time));
+      else if (time !== selectedSlot.time && !extraSlots.includes(time)) {
+        const nextSlots = [...selectedTimes, time].sort();
+        const contiguous = nextSlots.every((slot, index) => {
+          if (index === 0) return true;
+          const previous = nextSlots[index - 1].split(':').map(Number); const current = slot.split(':').map(Number);
+          return current[0] * 60 + current[1] === previous[0] * 60 + previous[1] + 30;
+        });
+        if (!contiguous) {
+          notify('Les créneaux doivent se suivre sans interruption.', 'error');
+          return;
+        }
+        setExtraSlots(nextSlots.filter((slot) => slot !== selectedSlot.time));
+      }
+      return;
+    }
+    if (selectedSlot?.room === room && selectedTimes.includes(time)) {
+      setBookingOpen(true);
+      return;
+    }
+    setSelectedSlot({ room, time });
+    setExtraSlots([]);
+    setBookingOpen(requiredSlots === 1);
+  };
+
+  return (
+    <div className="space-y-5">
+      {!service ? <>
+        <section className="overflow-hidden rounded-3xl border border-base bg-gradient-to-r p-6 text-white sm:p-8" style={{ background: 'linear-gradient(112deg, #153a34 0%, #246256 56%, #7f6548 100%)' }}>
+          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.24em] text-white">Royal Palace · Bien-être</p><h3 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">Soins & massages</h3><p className="mt-2 max-w-xl text-sm text-white">Choisissez une prestation pour consulter les disponibilités des salles Single et Duo.</p></div><Waves className="hidden text-white sm:block" size={38} /></div>
+          <div className="mt-5 flex flex-wrap gap-3 text-xs">{['Réservation 06 h–21 h', 'Créneaux de 30 minutes', '2 salles de massage'].map((label) => <span key={label} className="rounded-full border px-3 py-1.5 font-medium text-white" style={{ borderColor: 'rgba(255,255,255,.3)', backgroundColor: 'rgba(12,35,31,.38)' }}>{label}</span>)}</div>
+        </section>
+        {['Soin du corps', 'Massage partiel', 'Spa'].map((group) => (
+          <section key={group} className="space-y-3"><div className="flex items-center gap-3"><h3 className="text-sm font-semibold uppercase tracking-wider text-primary">{group}</h3><div className="h-px flex-1 bg-base" /></div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{SERVICES.filter((item) => item.group === group).map((item) => (
+              <button key={item.code} type="button" onClick={() => setServiceCode(item.code)} className="group rounded-2xl border border-base bg-surface p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-700/50 hover:shadow-md">
+                <div className="flex items-start justify-between gap-3"><div><span className="text-base font-semibold text-primary group-hover:text-emerald-800">{item.name}</span><p className="mt-1 text-xs leading-5 text-muted">{item.description}</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">{item.duration} min</span></div>
+                <div className="mt-4 flex items-center justify-between border-t border-base pt-3"><span className="text-xs text-muted">Tarif</span><span className="text-lg font-bold text-primary">{formatCurrency(item.price)}</span></div>
+              </button>
+            ))}</div>
+          </section>
+        ))}
+      </> : <>
+        <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" onClick={() => { setServiceCode(null); setSelectedSlot(null); setExtraSlots([]); setBookingOpen(false); }} className="flex items-center gap-2 text-sm font-medium text-muted hover:text-primary"><ArrowLeft size={16} /> Toutes les prestations</button><div className="rounded-xl border border-base bg-surface px-4 py-2"><span className="font-semibold text-primary">{service.name}</span><span className="ml-3 text-sm text-muted">{service.duration} min · {formatCurrency(service.price)}</span></div></div>
+        <section className="rounded-2xl border border-base bg-surface p-4 sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><h3 className="text-lg font-semibold text-primary">Choisir une date et une heure</h3><p className="mt-1 text-xs text-muted">Créneaux de 30 minutes, de 06:00 à 21:00.</p></div>
+            <label className="text-xs font-medium text-muted sm:w-56">Date<input type="date" value={selectedDate} onChange={(e) => { setSelectedDate(e.target.value); setSelectedSlot(null); setExtraSlots([]); setBookingOpen(false); }} className="mt-1 block w-full rounded-xl border border-base bg-surface px-3 py-2 text-sm text-primary" /></label>
+          </div>
+          <div className="mt-4 flex items-center justify-between rounded-xl bg-surface-2 p-2"><button type="button" onClick={() => moveDate(-1)} className="rounded-lg p-2 text-muted hover:bg-surface hover:text-primary"><ChevronLeft size={18} /></button><div className="flex items-center gap-2 text-sm font-semibold text-primary"><CalendarDays size={16} />{new Date(`${selectedDate}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div><button type="button" onClick={() => moveDate(1)} className="rounded-lg p-2 text-muted hover:bg-surface hover:text-primary"><ChevronRight size={18} /></button></div>
+        </section>
+        {!masseurs.length && <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Aucun masseur actif n’est enregistré. Un administrateur peut les ajouter dans l’onglet « Masseurs ».</p>}
+        <p className="text-xs text-muted">Cliquez une fois pour choisir le début, puis maintenez <kbd className="rounded border border-base px-1.5 py-0.5">Ctrl</kbd> (ou <kbd className="rounded border border-base px-1.5 py-0.5">⌘</kbd> sur Mac) et cliquez autant de créneaux consécutifs de 30 min que nécessaire. Cliquez à nouveau sur une heure sélectionnée pour ouvrir le formulaire.</p>
+        <div className="grid gap-4 xl:grid-cols-2">{ROOMS.map((room) => {
+          const RoomIcon = room.icon;
+          return <section key={room.id} className="overflow-hidden rounded-2xl border border-base bg-surface">
+            <header className="flex items-center justify-between border-b border-base bg-surface-2 px-4 py-3"><div className="flex items-center gap-3"><span className="rounded-xl bg-emerald-100 p-2 text-emerald-900"><RoomIcon size={18} /></span><div><h3 className="font-semibold text-primary">{room.label}</h3><p className="text-xs text-muted">{room.detail}</p></div></div><span className="text-xs text-muted">06:00–21:00</span></header>
+            <div className="p-2 sm:p-3"><div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-5">{slots.map((time) => {
+              const isClosingTime = time === '21:00';
+              const range = slotRange(time, 30); const booking = overlaps(range.start, range.end, room.id);
+              const outsideHours = range.end > `${selectedDate} 21:00:00`;
+              const blocked = isClosingTime || Boolean(booking) || isPast(time) || outsideHours || loading;
+              const isSelected = selectedSlot?.room === room.id && selectedTimes.includes(time);
+              return <button key={time} type="button" disabled={blocked} onClick={(event) => handleSlotClick(event, room.id, time)} className={`min-h-10 rounded-lg border px-2 py-1.5 text-left transition ${isClosingTime ? 'cursor-not-allowed border-amber-200 bg-amber-50 text-amber-800' : booking ? 'cursor-not-allowed border-rose-200 bg-rose-50 text-rose-800' : isPast(time) ? 'cursor-not-allowed border-slate-300 bg-slate-200 text-slate-500' : outsideHours ? 'cursor-not-allowed border-base bg-surface-2 text-muted/50' : isSelected ? 'border-emerald-700 bg-emerald-800 text-white' : 'border-base bg-surface hover:border-emerald-600 hover:bg-emerald-50'}`}>
+                <span className="flex items-center justify-between gap-1"><span className="text-sm font-semibold">{time}</span><Clock3 size={12} /></span><span className="mt-0.5 block truncate text-[9px] leading-3">{isClosingTime ? 'Fermeture' : booking ? `${booking.serviceName} · ${booking.masseurName || 'Réservé'}` : outsideHours ? 'Fin après 21:00' : isPast(time) ? 'Passé' : isSelected ? 'Sélectionné' : 'Disponible'}</span>
+              </button>;
+            })}</div></div>
+          </section>;
+        })}</div>
+        {selectedSlot && !bookingOpen && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-700/30 bg-emerald-50 p-3"><span className="text-sm text-primary">{selectedTimes.length} créneau(x) · {selectedTimes.length * 30} min · {selectedSlot.room === 'SINGLE' ? 'Salle Single' : 'Salle Duo'} · {selectedTimes.join(' · ')}</span><div className="flex gap-2"><button type="button" onClick={() => { setSelectedSlot(null); setExtraSlots([]); }} className="rounded-lg border border-base px-3 py-2 text-sm text-muted">Effacer</button>{selectionComplete && <button type="button" onClick={() => setBookingOpen(true)} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Continuer la réservation</button>}</div></div>}
+        <Modal isOpen={bookingOpen} onClose={() => setBookingOpen(false)} title="Nouvelle réservation massage" size="md">
+          <div className="space-y-4"><div className="rounded-xl bg-slate-800 p-3 text-sm text-white"><p className="font-semibold">{service.name}</p><p className="mt-1 text-xs text-slate-300">{selectedSlot?.room === 'SINGLE' ? 'Salle Single' : 'Salle Duo'} · Masseur : {selectedMasseur?.name || 'Non choisi'}</p><p className="mt-1 text-xs text-slate-300">{selectedTimes[0]} – {selectedTimes[selectedTimes.length - 1]} · durée {selectedTimes.length * 30} min</p><p className="mt-2 font-semibold">Tarif : {formatCurrency(service.price * (selectedTimes.length * 30) / service.duration)}</p></div>
+            <label className="block space-y-1 text-sm text-slate-300">Masseur *<select autoFocus value={masseurId} onChange={(e) => setMasseurId(e.target.value)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white"><option value="">Choisir un masseur</option>{masseurs.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+            <label className="block space-y-1 text-sm text-slate-300">Nom du client *<span className="block text-xs text-slate-400">Pour un client de l’hôtel, saisissez le nom de l’occupant.</span><input value={clientName} onChange={(e) => setClientName(e.target.value)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white placeholder:text-slate-500" placeholder="Nom et prénom" /></label>
+            <label className="block space-y-1 text-sm text-slate-300">Téléphone<input value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white placeholder:text-slate-500" placeholder="034 00 000 00" /></label>
+            <div className="flex justify-end gap-2"><button type="button" onClick={() => setBookingOpen(false)} className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200">Annuler</button><button type="button" onClick={() => void submitReservation()} disabled={saving || !clientName.trim() || !selectedMasseur || !selectionComplete} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer la réservation'}</button></div>
+          </div>
+        </Modal>
+      </>}
+    </div>
+  );
+};
