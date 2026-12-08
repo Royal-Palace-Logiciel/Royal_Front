@@ -73,7 +73,7 @@ const tabs: Tab[] = [
   { id: 'equipements', label: 'Équipements', icon: Sparkles, mobileLabel: 'Équip.' },
   { id: 'maintenance', label: 'Maintenance', icon: Hammer, mobileLabel: 'Mainten.' },
   { id: 'housekeeping', label: 'Ménage', icon: Brush, mobileLabel: 'Ménage' },
-  { id: 'stock', label: 'Mini-bar', icon: Package, mobileLabel: 'Mini-bar' },
+  { id: 'stock', label: 'Frigo réception', icon: Package, mobileLabel: 'Frigo réception' },
   { id: 'rapports', label: 'Rapports', icon: ClipboardList, mobileLabel: 'Rapport' },
   { id: 'caisse', label: 'Finances', icon: BarChart3, mobileLabel: 'Finance' },
   

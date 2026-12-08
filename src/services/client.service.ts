@@ -4,7 +4,7 @@ import api from '../lib/api';
 export interface Client {
   id: number;
   code_client: string | null;
-  type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR';
+  type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR' | 'ONG' | 'PNUD' | 'OMS' | 'OIT';
   nom: string;
   prenom: string | null;
   telephone: string | null;
@@ -21,7 +21,7 @@ export interface Client {
 
 export interface ClientFormData {
   code_client?: string;
-  type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR';
+  type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR' | 'ONG' | 'PNUD' | 'OMS' | 'OIT';
   nom: string;
   prenom?: string;
   telephone?: string;

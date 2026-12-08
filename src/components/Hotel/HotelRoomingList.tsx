@@ -119,7 +119,7 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
 
   const isPublicClient = (reservation: Reservation) => {
     const type = String(reservation.client?.type_client || reservation.client_type_client || '').toUpperCase();
-    return type === 'INDIVIDUEL' || (reservation.tarif_category === 'PUBLIC' && !['SOCIETE', 'TOUR_OPERATEUR'].includes(type));
+    return type === 'INDIVIDUEL' || (reservation.tarif_category === 'PUBLIC' && !['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(type));
   };
   const occupantNames = (reservation: Reservation) => {
     const names = occupantsForRoom(reservation)
@@ -127,7 +127,7 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
       .filter(Boolean);
     if (names.length) return names.join(', ');
     if (isPublicClient(reservation)) return clientName(reservation);
-    if (reservation.client?.type_client === 'SOCIETE' || reservation.client_type_client === 'SOCIETE') return 'Occupant non renseigné';
+    if (['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(reservation.client?.type_client || reservation.client_type_client || '').toUpperCase())) return 'Occupant non renseigné';
     return [reservation.client_prenom, reservation.client_nom].filter(Boolean).join(' ') || `Client #${reservation.client_id}`;
   };
   const clientName = (reservation: Reservation) =>
@@ -205,7 +205,7 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
                   </tr>
                 );
               }) : (
-                <tr><td colSpan={11} className="border border-base px-4 py-8 text-center text-sm text-muted">Aucune réservation pour cette section à cette date.</td></tr>
+                <tr><td colSpan={12} className="border border-base px-4 py-8 text-center text-sm text-muted">Aucune réservation pour cette section à cette date.</td></tr>
               )}
             </tbody>
           </table>
@@ -215,8 +215,52 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
   };
 
   return (
-    <div className="space-y-5">
-      <style>{`@page { size: A4 landscape; margin: 8mm; } @media print { body * { visibility: hidden !important; } .rooming-print-area, .rooming-print-area * { visibility: visible !important; } .rooming-print-area { break-inside: avoid; width: 100% !important; margin: 0 0 8mm !important; border: 1px solid #333 !important; } .rooming-print-area table { min-width: 0 !important; width: 100% !important; font-size: 8pt !important; } .rooming-print-area th, .rooming-print-area td { padding: 4px !important; color: #111 !important; } }`}</style>
+    <div className="rooming-print-root space-y-5">
+      <style>{`@page { size: A4 portrait; margin: 10mm; }
+        @media print {
+          html, body { position: static !important; margin: 0 !important; padding: 0 !important; }
+          body * { visibility: hidden !important; }
+          body * { position: static !important; }
+          .rooming-print-root {
+            position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important;
+            width: 100% !important; margin: 0 !important; padding: 0 !important;
+          }
+          .rooming-print-root > header { display: none !important; }
+          .rooming-print-area, .rooming-print-area * { visibility: visible !important; }
+          .rooming-print-area {
+            display: block !important; overflow: visible !important; width: 100% !important;
+            margin: 0 0 7mm !important; border: 1px solid #9ca3af !important;
+            border-radius: 0 !important; background: #fff !important; color: #111 !important;
+          }
+          .rooming-print-area > div:first-child {
+            padding: 5mm !important; border-bottom: 1px solid #9ca3af !important;
+            background: #f3f4f6 !important; break-after: avoid;
+          }
+          .rooming-print-area h3 { margin: 0 !important; color: #111 !important; font-size: 13pt !important; }
+          .rooming-print-area p { margin-top: 1mm !important; color: #4b5563 !important; font-size: 8pt !important; }
+          .rooming-print-area > div:first-child > div:last-child { color: #111 !important; font-size: 9pt !important; }
+          .rooming-print-area > div.overflow-x-auto { overflow: visible !important; }
+          .rooming-print-area table { table-layout: fixed !important; min-width: 0 !important; width: 100% !important; font-size: 7.5pt !important; }
+          .rooming-print-area thead { display: table-header-group !important; }
+          .rooming-print-area tr { break-inside: avoid !important; }
+          .rooming-print-area th, .rooming-print-area td {
+            padding: 2.2mm 1.2mm !important; color: #111 !important; border: 1px solid #9ca3af !important;
+            vertical-align: middle !important; overflow-wrap: anywhere !important;
+          }
+          .rooming-print-area th { background: #e5e7eb !important; font-size: 7pt !important; }
+          .rooming-print-area th:nth-child(4), .rooming-print-area td:nth-child(4),
+          .rooming-print-area th:nth-child(5), .rooming-print-area td:nth-child(5),
+          .rooming-print-area th:nth-child(8), .rooming-print-area td:nth-child(8) { display: none !important; }
+          .rooming-print-area th:nth-child(1), .rooming-print-area td:nth-child(1) { width: 22% !important; text-align: left !important; }
+          .rooming-print-area th:nth-child(2), .rooming-print-area td:nth-child(2) { width: 7% !important; }
+          .rooming-print-area th:nth-child(3), .rooming-print-area td:nth-child(3) { width: 7% !important; }
+          .rooming-print-area th:nth-child(6), .rooming-print-area td:nth-child(6) { width: 6% !important; }
+          .rooming-print-area th:nth-child(7), .rooming-print-area td:nth-child(7) { width: 15% !important; }
+          .rooming-print-area th:nth-child(9), .rooming-print-area td:nth-child(9) { width: 14% !important; }
+          .rooming-print-area th:nth-child(10), .rooming-print-area td:nth-child(10) { width: 12% !important; }
+          .rooming-print-area th:nth-child(11), .rooming-print-area td:nth-child(11),
+          .rooming-print-area th:nth-child(12), .rooming-print-area td:nth-child(12) { width: 8.5% !important; }
+        }`}</style>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">Hôtel</p>

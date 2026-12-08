@@ -28,6 +28,7 @@ import { useRooms } from '../../hooks/useRooms';
 import { toast } from 'react-hot-toast';
 import AuthService from '../../services/authService';
 import { reservationService } from '../../services/reservation.service';
+import { consumptionService } from '../../services/consumption.service';
 import api from '../../lib/api';
 import spaService from '../../services/spa.service';
 import { escapeHtml } from '../../utils/thermalPrint';
@@ -130,7 +131,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [barSpendByReservation, setBarSpendByReservation] = useState<Record<number, number>>({});
   const [invoiceBeingEdited, setInvoiceBeingEdited] = useState<{ reservation: Reservation; invoice: any } | null>(null);
   const [invoiceEditPaymentModes, setInvoiceEditPaymentModes] = useState<Array<{ name: string; amount: number }>>([]);
-  const [invoiceDraftItems, setInvoiceDraftItems] = useState<Array<{ description: string; quantite: number; prix_unitaire: number }>>([]);
+  const [invoiceDraftItems, setInvoiceDraftItems] = useState<Array<{ description: string; quantite: number; prix_unitaire: number; is_minibar?: boolean }>>([]);
+  const [invoiceMinibarConsumptions, setInvoiceMinibarConsumptions] = useState<Array<{ id: number; description: string }>>([]);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
   const [printChoice, setPrintChoice] = useState<{ type: 'single'; reservation: Reservation } | { type: 'group'; reservations: Reservation[] } | null>(null);
@@ -232,15 +234,21 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         ? `<br><span class="client-fiscal">${clientFiscalDetails.map(([label, value]) => `<span>${label} : ${escapeHtml(value)}</span>`).join('<br>')}</span>`
         : '';
       const clientAddress = reservationClient?.adresse || '';
-      const isCompanyClient = ['SOCIETE', 'TOUR_OPERATEUR'].includes(String(reservationClient?.type_client || (detailedReservation as any).client_type_client || '').toUpperCase());
+      const isCompanyClient = ['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(reservationClient?.type_client || (detailedReservation as any).client_type_client || '').toUpperCase());
       const occupantNames = (detailedReservation.occupants || reservation.occupants || [])
         .map((occupant) => [occupant.prenom, occupant.nom].filter(Boolean).join(' ').trim())
         .filter(Boolean);
       const occupantLine = isCompanyClient && occupantNames.length
         ? `<br><span class="label">Occupant${occupantNames.length > 1 ? 's' : ''}</span><strong>${occupantNames.map(escapeHtml).join('<br>')}</strong>`
         : '';
+      const roomTypeName = detailedReservation.room?.room_type?.nom || reservation.room?.room_type?.nom
+        || rooms.find((room) => room.id === reservation.room_id)?.room_type?.nom || 'Standard';
       const roomNumber = detailedReservation.room?.numero || reservation.room?.numero || (detailedReservation as any).room_numero || (reservation as any).room_numero
         || rooms.find((room) => room.id === reservation.room_id)?.numero || String(reservation.room_id || '');
+      const mealPlan = detailedReservation.formule_repas || (detailedReservation.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION');
+      const continentalBreakfast = mealPlan !== 'SANS_PENSION' && (detailedReservation.pdj_inclus || Number(detailedReservation.pdj_tarif || 0) > 0)
+        ? `<tr class="included-item"><td>Petit-déjeuner continental${detailedReservation.pdj_article_nom ? ` — ${escapeHtml(detailedReservation.pdj_article_nom)}` : ''} (inclus)</td><td class="qty">1</td><td class="unit">Inclus</td><td>Inclus</td></tr>`
+        : '';
       const nights = Math.max(0, Math.ceil((new Date(reservation.date_depart).getTime() - new Date(reservation.date_arrivee).getTime()) / 86400000));
       const paymentModes: Record<string, string> = {
         ESPECES: 'Espèces', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money',
@@ -278,8 +286,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           @page{size:A4;margin:12mm}*{box-sizing:border-box}body{min-height:273mm;margin:0;display:flex;flex-direction:column;color:#202833;font:12px/1.45 Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
           .top-rule{height:4px;background:#b58a36;margin:0 0 18px}.letterhead{display:grid;grid-template-columns:40% 60%;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #b9c0c8}
           .logo{width:100%;max-width:245px;height:auto;object-fit:contain}.address{font-size:10.5px;line-height:1.55}.address strong{font-size:11px;color:#243447}
-          .title-row{display:flex;justify-content:space-between;align-items:flex-end;margin:20px 0 12px}.title{font-size:20px;letter-spacing:.08em;color:#243447;margin:0}.invoice-no{text-align:right;font-size:12px}
-          .meta{display:grid;grid-template-columns:1.2fr 1fr 1fr;border:1px solid #aab2bc;background:#f2f4f6;margin:12px 0 20px}.meta-cell{padding:10px 12px;border-right:1px solid #c6ccd3;min-height:58px}.meta-cell:last-child{border-right:0}.label{display:block;color:#687483;font-size:9px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}.meta strong{font-size:12px}
+          .title-row{display:grid;grid-template-columns:1fr 1.25fr .8fr;align-items:center;gap:12px;margin:20px 0 12px}.title{font-size:20px;letter-spacing:.08em;color:#243447;margin:0}.invoice-no{text-align:right;font-size:12px}.title-client{font-size:11px;line-height:1.4}.title-client strong{display:block;color:#202833;font-size:12px}.title-client .client-fiscal{display:block}
+          .meta{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid #aab2bc;background:#f2f4f6;margin:12px 0 20px}.meta-cell{padding:10px 12px;border-right:1px solid #c6ccd3;min-height:58px}.meta-cell:last-child{border-right:0}.label{display:block;color:#687483;font-size:9px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}.meta strong{font-size:12px}
           .client-fiscal{display:inline-block;margin-top:3px;color:#536170;font-size:10px;line-height:1.5}
           .stay{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 18px}.stay span{color:#536170}.stay strong{color:#202833}
           table{width:100%;border-collapse:collapse}thead{display:table-header-group}th{padding:9px 8px;text-align:left;background:#243447;color:white;text-transform:uppercase;letter-spacing:.06em;font-size:9px}th:last-child,td:last-child{text-align:right}td{padding:10px 8px;border-bottom:1px solid #d9dee4}tbody tr:nth-child(even){background:#f7f8fa}.qty,.unit{text-align:center!important}.unit{white-space:nowrap}
@@ -290,10 +298,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           @media screen{body{max-width:210mm;min-height:273mm;margin:18px auto;padding:12mm;box-shadow:0 4px 24px #17212b22}}
         </style></head><body><div class="top-rule"></div>
         <header class="letterhead"><img class="logo" src="/logo_n.png" alt="Royal Palace Antsirabe"><div class="address"><strong>Lot 512 C 61 Tsarasaotra, Antsirabe 110</strong><br>CIF 0046292 / DGI-M du 09/05/2025<br>NIF 4000133786<br>STAT 55101 12 2011 0 00244<br>Tél. 034 49 040 40 / 020 44 490 40<br>Mail : royalpalace.resa@moov.mg</div></header>
-        <div class="title-row"><h1 class="title">${invoice.invoice_type === 'FINALE' ? 'FACTURE' : 'FACTURE PROFORMA'}</h1><div class="invoice-no"><strong>N° ${escapeHtml(invoice.numero || '')}</strong><br>${escapeHtml(issuedDate)}</div></div>
-        <section class="meta"><div class="meta-cell"><span class="label">Client</span><strong>${escapeHtml(clientDisplayName)}</strong>${clientFiscalLine}${occupantLine}${clientAddress ? `<br>${escapeHtml(clientAddress)}` : ''}</div><div class="meta-cell"><span class="label">Chambre</span><strong>${escapeHtml(roomNumber)}</strong></div><div class="meta-cell"><span class="label">Date de facture</span><strong>${escapeHtml(issuedDate)}</strong></div></section>
+        <div class="title-row"><h1 class="title">${invoice.invoice_type === 'FINALE' ? 'FACTURE' : 'FACTURE PROFORMA'}</h1><div class="title-client"><span class="label">Client</span><strong>${escapeHtml(clientDisplayName)}</strong>${clientFiscalLine}${occupantLine}${clientAddress ? `<br>${escapeHtml(clientAddress)}` : ''}</div><div class="invoice-no"><strong>N° ${escapeHtml(invoice.numero || '')}</strong><br>${escapeHtml(issuedDate)}</div></div>
+        <section class="meta"><div class="meta-cell"><span class="label">Type de chambre</span><strong>${escapeHtml(roomTypeName)}</strong></div><div class="meta-cell"><span class="label">Numéro de chambre</span><strong>${escapeHtml(roomNumber)}</strong></div><div class="meta-cell"><span class="label">Date de facture</span><strong>${escapeHtml(issuedDate)}</strong></div></section>
         <div class="stay"><span>Date arrivée : <strong>${escapeHtml(formatDate(reservation.date_arrivee))}</strong></span><span>Date départ : <strong>${escapeHtml(formatDate(reservation.date_depart))}</strong></span><span>Nuits : <strong>${nights}</strong></span></div>
-        <table><thead><tr><th>Désignation</th><th class="qty">Qté</th><th class="unit">Prix unitaire</th><th>Total</th></tr></thead><tbody>${(invoice.items || []).map((item: any) => `<tr><td>${escapeHtml(item.description || '')}</td><td class="qty">${Number(item.quantite || 1)}</td><td class="unit">${Number(item.prix_unitaire || 0).toLocaleString('fr-FR')} Ar</td><td>${Number(item.montant || 0).toLocaleString('fr-FR')} Ar</td></tr>`).join('')}</tbody></table>
+        <table><thead><tr><th>Désignation</th><th class="qty">Qté</th><th class="unit">Prix unitaire</th><th>Total</th></tr></thead><tbody>${(invoice.items || []).map((item: any) => `<tr><td>${escapeHtml(item.description || '')}</td><td class="qty">${Number(item.quantite || 1)}</td><td class="unit">${Number(item.prix_unitaire || 0).toLocaleString('fr-FR')} Ar</td><td>${Number(item.montant || 0).toLocaleString('fr-FR')} Ar</td></tr>`).join('')}${continentalBreakfast}</tbody></table>
         <div class="total-wrap">${vatSummary}</div>
         <div class="sign">${escapeHtml(issuedDate)}<br>La Direction</div>
         <footer class="footer"><div class="footer-summary">Arrêté la présente facture à la somme de : <strong>${amountInFrenchWords(totalAmount)} Ariary</strong><br>Échéance : 1 mois après réception de la facture<br>Mode de paiement : ${escapeHtml(paymentMode)}</div><div class="footer-legal"><strong>Service et taxes compris · ROYAL PALACE · ANTSIRABE</strong><br>CIF 0046292 / DGI-M du 09/05/2025 · NIF 4000133786 · STAT 55101 12 2011 0 00244</div></footer>
@@ -310,9 +318,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const handleEditInvoice = async (reservation: Reservation) => {
     setInvoiceLoading(true);
     try {
-      const [invoices, payments] = await Promise.all([
+      const [invoices, payments, minibarResponse] = await Promise.all([
         reservationService.getHotelInvoices(reservation.id),
         reservationService.getReservationPayments(reservation.id).catch(() => []),
+        consumptionService.getByRoom(reservation.room_id).catch(() => ({ data: [] })),
       ]);
       const invoice = Array.isArray(invoices)
         ? invoices.find((item: any) => item.invoice_type === 'PROFORMA')
@@ -321,11 +330,34 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         toast.error('Cette facture n’est plus modifiable.');
         return;
       }
-      setInvoiceDraftItems((invoice.items || []).map((item: any) => ({
+      const draftItems = (invoice.items || []).map((item: any) => ({
         description: item.description || '',
         quantite: Number(item.quantite || 1),
         prix_unitaire: Number(item.prix_unitaire || 0),
-      })));
+        is_minibar: /mini[\s-]?bar/i.test(String(item.description || '')),
+      }));
+      const minibarRows = Array.isArray(minibarResponse) ? minibarResponse : minibarResponse?.data || [];
+      const stayStart = String(reservation.date_arrivee || '').slice(0, 10);
+      const stayEnd = String(reservation.date_depart || '').slice(0, 10);
+      const billableMinibar = minibarRows.filter((item: any) => {
+        const consumedDate = String(item.consumed_at || item.created_at || '').slice(0, 10);
+        return Number(item.client_id) === Number(reservation.client_id)
+          && !item.facturee
+          && consumedDate >= stayStart
+          && consumedDate <= stayEnd;
+      });
+      const roomNumber = reservation.room?.numero || rooms.find((room) => room.id === reservation.room_id)?.numero || `#${reservation.room_id}`;
+      const minibarInvoiceItems = billableMinibar.map((item: any) => ({
+        description: `Mini-bar chambre ${roomNumber} · article #${item.product_id}`,
+        quantite: Number(item.quantite || 1),
+        prix_unitaire: Number(item.prix_unitaire || 0),
+        is_minibar: true,
+      }));
+      setInvoiceDraftItems([...draftItems, ...minibarInvoiceItems]);
+      setInvoiceMinibarConsumptions(billableMinibar.map((item: any) => ({
+        id: Number(item.id),
+        description: `Mini-bar chambre ${roomNumber} · article #${item.product_id}`,
+      })).filter((item: { id: number }) => Number.isFinite(item.id)));
       const paymentLabels: Record<string, string> = {
         ESPECES: 'Espèces', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money',
         CARTE: 'Carte bancaire', VIREMENT: 'Virement', CREDIT: 'Crédit', GRATUIT: 'Gratuit',
@@ -367,8 +399,26 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     }
     setInvoiceSaving(true);
     try {
-      await reservationService.updateHotelInvoice(invoiceBeingEdited.reservation.id, invoiceBeingEdited.invoice.id, invoiceDraftItems);
+      const roomNumber = invoiceBeingEdited.reservation.room?.numero || rooms.find((room) => room.id === invoiceBeingEdited.reservation.room_id)?.numero || `#${invoiceBeingEdited.reservation.room_id}`;
+      const itemsToSave = invoiceDraftItems.map((item) => ({
+        description: item.is_minibar && !/mini[\s-]?bar/i.test(item.description)
+          ? `Mini-bar chambre ${roomNumber} · ${item.description.trim()}`
+          : item.description.trim(),
+        quantite: item.quantite,
+        prix_unitaire: item.prix_unitaire,
+      }));
+      await reservationService.updateHotelInvoice(invoiceBeingEdited.reservation.id, invoiceBeingEdited.invoice.id, itemsToSave);
+      const remainingDescriptions = new Map<string, number>();
+      invoiceDraftItems.forEach((item) => remainingDescriptions.set(item.description, (remainingDescriptions.get(item.description) || 0) + 1));
+      const consumptionIdsToBill = invoiceMinibarConsumptions.filter(({ description }) => {
+        const count = remainingDescriptions.get(description) || 0;
+        if (count <= 0) return false;
+        remainingDescriptions.set(description, count - 1);
+        return true;
+      }).map(({ id }) => id);
+      await Promise.allSettled(consumptionIdsToBill.map((id) => consumptionService.markAsBilled(id)));
       setInvoiceBeingEdited(null);
+      setInvoiceMinibarConsumptions([]);
       await loadReservations();
       toast.success('Facture mise à jour.');
     } catch (error: any) {
@@ -1258,7 +1308,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </label>
                     </div>
                     <div className="mt-3 grid gap-2 border-t border-gray-300 pt-3 text-xs text-black md:grid-cols-2">
-                      <p><strong>Occupants :</strong> {occupantNames.length ? occupantNames.join(', ') : (item.reservation.client_type_client === 'SOCIETE' || item.reservation.client?.type_client === 'SOCIETE' ? 'Non renseigné pour cette chambre' : [item.reservation.client?.prenom, item.reservation.client?.nom].filter(Boolean).join(' ') || 'Non renseigné')}</p>
+                      <p><strong>Occupants :</strong> {occupantNames.length ? occupantNames.join(', ') : (['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(item.reservation.client_type_client || item.reservation.client?.type_client || '').toUpperCase()) ? 'Non renseigné pour cette chambre' : [item.reservation.client?.prenom, item.reservation.client?.nom].filter(Boolean).join(' ') || 'Non renseigné')}</p>
                       <p><strong>Formule :</strong> {mealPlanLabels[mealPlan] || mealPlan}</p>
                       <p><strong>Petit-déjeuner :</strong> {Number(item.reservation.pdj_tarif || 0) > 0 ? `Inclus · ${item.reservation.pdj_article_nom || 'Article non précisé'} · ${formatCurrency(item.reservation.pdj_tarif || 0)}` : (item.reservation.pdj_inclus ? 'Inclus' : 'Non inclus')}</p>
                       <p><strong>Lit bébé :</strong> {item.reservation.lit_bebe ? 'Oui' : 'Non'} · <strong>Tarif chambre :</strong> {formatCurrency(item.reservation.montant_total || 0)}</p>
@@ -1298,10 +1348,12 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   </div>
                 ) : <p className="mt-1 text-sm text-gray-600">À préciser</p>}
               </section>
+              {invoiceMinibarConsumptions.length > 0 && <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{invoiceMinibarConsumptions.length} consommation(s) Mini-bar de cette chambre proposée(s) sur la facture.</p>}
               {invoiceDraftItems.map((item, index) => (
                 <div key={index} className="grid grid-cols-1 gap-2 rounded-lg border border-gray-300 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_90px_130px_110px_36px] sm:items-end">
                   <label className="text-xs text-gray-700">Description
                     <input value={item.description} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
+                    <span className="mt-2 flex items-center gap-1.5"><input type="checkbox" checked={Boolean(item.is_minibar)} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, is_minibar: event.target.checked } : row))} /> Mini-bar chambre</span>
                   </label>
                   <label className="text-xs text-gray-700">Quantité
                     <input type="number" min="0.01" step="0.01" value={item.quantite} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, quantite: Number(event.target.value) } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
@@ -1313,7 +1365,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   <button type="button" onClick={() => setInvoiceDraftItems((rows) => rows.filter((_, i) => i !== index))} className="rounded p-2 text-red-400 hover:bg-red-500/10" title="Supprimer la ligne"><Trash2 size={16} /></button>
                 </div>
               ))}
-              <button type="button" onClick={() => setInvoiceDraftItems((rows) => [...rows, { description: '', quantite: 1, prix_unitaire: 0 }])} className="flex items-center gap-2 rounded-lg border border-dashed border-gray-500 bg-white px-3 py-2 text-sm font-medium text-black hover:border-gray-700 hover:bg-gray-100"><Plus size={16} className="text-gray-800" /> Ajouter une ligne</button>
+              <button type="button" onClick={() => setInvoiceDraftItems((rows) => [...rows, { description: '', quantite: 1, prix_unitaire: 0, is_minibar: false }])} className="flex items-center gap-2 rounded-lg border border-dashed border-gray-500 bg-white px-3 py-2 text-sm font-medium text-black hover:border-gray-700 hover:bg-gray-100"><Plus size={16} className="text-gray-800" /> Ajouter une ligne</button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 p-5">
               <strong className="text-black">Total : {formatCurrency(invoiceDraftItems.reduce((sum, item) => sum + item.quantite * item.prix_unitaire, 0))}</strong>

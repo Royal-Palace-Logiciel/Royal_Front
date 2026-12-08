@@ -1,6 +1,6 @@
 // src/pages/SpaPage.tsx — module SPA (piscine) : caisse, abonnements, tarifs, historique.
 import React, { useEffect, useState } from 'react';
-import { CreditCard, History, Tag, Ticket, Waves } from 'lucide-react';
+import { CalendarDays, CreditCard, History, Tag, Ticket, UserRoundCog, Waves } from 'lucide-react';
 import AuthService from '../services/authService';
 import spaService, { SpaTarif } from '../services/spa.service';
 import { isAdmin, isManager } from '../utils/permissions';
@@ -9,15 +9,17 @@ import { SpaCaisse } from '../components/Spa/SpaCaisse';
 import { SpaAbonnements } from '../components/Spa/SpaAbonnements';
 import { SpaTarifs } from '../components/Spa/SpaTarifs';
 import { SpaHistorique } from '../components/Spa/SpaHistorique';
+import { SpaReservations } from '../components/Spa/SpaReservations';
+import { SpaMasseurs } from '../components/Spa/SpaMasseurs';
 
-type SpaTab = 'caisse' | 'abonnements' | 'tarifs' | 'historique';
+type SpaTab = 'reservations' | 'caisse' | 'abonnements' | 'masseurs' | 'tarifs' | 'historique';
 
 export const SpaPage: React.FC = () => {
   const { showToast } = useToast();
   const currentUser = AuthService.getCurrentUser();
   const admin = isAdmin(currentUser);
   const canSeeHistory = admin || isManager(currentUser);
-  const [tab, setTab] = useState<SpaTab>('caisse');
+  const [tab, setTab] = useState<SpaTab>('reservations');
   const [tarifs, setTarifs] = useState<SpaTarif[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -27,15 +29,17 @@ export const SpaPage: React.FC = () => {
     try {
       setTarifs(await spaService.getTarifs(admin));
     } catch {
-      notify('Impossible de charger les tarifs piscine.', 'error');
+      notify('Impossible de charger les tarifs.', 'error');
     }
   };
 
   useEffect(() => { void loadTarifs(); }, []);
 
   const tabs: Array<{ id: SpaTab; label: string; icon: React.ReactNode; visible: boolean }> = [
+    { id: 'reservations', label: 'Réservations massage', icon: <CalendarDays size={16} />, visible: true },
     { id: 'caisse', label: 'Caisse', icon: <CreditCard size={16} />, visible: true },
     { id: 'abonnements', label: 'Abonnements', icon: <Ticket size={16} />, visible: true },
+    { id: 'masseurs', label: 'Masseurs', icon: <UserRoundCog size={16} />, visible: admin },
     { id: 'tarifs', label: 'Tarifs', icon: <Tag size={16} />, visible: admin },
     { id: 'historique', label: 'Historique', icon: <History size={16} />, visible: canSeeHistory },
   ];
@@ -44,8 +48,8 @@ export const SpaPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-primary text-xl font-bold sm:text-2xl md:text-3xl" style={{ fontFamily: 'Playfair Display, serif' }}>SPA — Piscine</h2>
-          <p className="mt-1 text-xs text-muted sm:text-sm">Entrées, locations, abonnements et caisse de la piscine</p>
+          <h2 className="text-primary text-xl font-bold sm:text-2xl md:text-3xl" style={{ fontFamily: 'Playfair Display, serif' }}>SPA & Bien-être</h2>
+          <p className="mt-1 text-xs text-muted sm:text-sm">Prestations, réservations de massage, caisse et abonnements</p>
         </div>
         <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-accent">
           <Waves size={24} className="text-black" />
@@ -65,10 +69,12 @@ export const SpaPage: React.FC = () => {
         ))}
       </div>
 
+      {tab === 'reservations' && <SpaReservations notify={notify} />}
       {tab === 'caisse' && (
         <SpaCaisse tarifs={tarifs.filter((tarif) => tarif.actif)} onChanged={() => setRefreshKey((key) => key + 1)} notify={notify} />
       )}
       {tab === 'abonnements' && <SpaAbonnements refreshKey={refreshKey} canCancel={admin} notify={notify} />}
+      {tab === 'masseurs' && admin && <SpaMasseurs notify={notify} />}
       {tab === 'tarifs' && admin && <SpaTarifs tarifs={tarifs} onChanged={() => void loadTarifs()} notify={notify} />}
       {tab === 'historique' && canSeeHistory && <SpaHistorique refreshKey={refreshKey} notify={notify} />}
     </div>
