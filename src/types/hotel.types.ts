@@ -83,6 +83,7 @@ export interface Reservation {
   reservation_group_id?: string | null;
   client_id: number;
   room_id: number;
+  pax?: number | null;
   date_arrivee: string;
   date_depart: string;
   pdj_inclus?: boolean;

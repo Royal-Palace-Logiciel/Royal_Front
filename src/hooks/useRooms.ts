@@ -77,10 +77,10 @@ export const useRooms = () => {
   }, [roomTypes]);
 
   // Mettre à jour le statut
-  const updateRoomStatus = useCallback(async (roomId: number, newStatus: string) => {
+  const updateRoomStatus = useCallback(async (roomId: number, newStatus: string, reason?: string) => {
     try {
       setError(null);
-      const updatedRoom = await roomService.updateRoomStatus(roomId, newStatus);
+      const updatedRoom = await roomService.updateRoomStatus(roomId, newStatus, reason);
       
       const roomWithType = {
         ...updatedRoom,

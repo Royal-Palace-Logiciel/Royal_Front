@@ -11,9 +11,11 @@ export interface ReservationPaymentInput {
 }
 
 export interface ReservationFormData {
+  reason?: string;
   reservation_group_id?: string;
   client_id: number;
   room_id: number;
+  pax?: number;
   date_arrivee: string;
   date_depart: string;
   pdj_inclus?: boolean;

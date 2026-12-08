@@ -231,9 +231,19 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
 
   // Gestion du changement de statut
   const handleStatusChange = async (roomId: number, newStatus: string) => {
+    const room = rooms.find((item) => item.id === roomId);
+    const needsReason = ['MAINTENANCE', 'HORS_SERVICE'].includes(newStatus)
+      || Boolean(room && ['MAINTENANCE', 'HORS_SERVICE'].includes(getPrimaryRoomStatus(room)));
+    let reason = '';
+    if (needsReason) {
+      const answer = window.prompt('Saisissez le motif de maintenance ou de blocage de cette chambre :');
+      if (answer === null) return;
+      reason = answer.trim();
+      if (!reason) { window.alert('Le motif est obligatoire.'); return; }
+    }
     try {
       setProcessingId(roomId);
-      await updateRoomStatus(roomId, newStatus);
+      await updateRoomStatus(roomId, newStatus, reason);
     } catch (error) {
       console.error('❌ Erreur changement statut:', error);
     } finally {
@@ -280,8 +290,17 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
   // Gestion du statut via modal
   const handleModalStatusChange = async (newStatus: string) => {
     if (!selectedRoom) return;
+    const needsReason = ['MAINTENANCE', 'HORS_SERVICE'].includes(newStatus)
+      || ['MAINTENANCE', 'HORS_SERVICE'].includes(getPrimaryRoomStatus(selectedRoom));
+    let reason = '';
+    if (needsReason) {
+      const answer = window.prompt('Saisissez le motif de maintenance ou de blocage de cette chambre :');
+      if (answer === null) return;
+      reason = answer.trim();
+      if (!reason) { window.alert('Le motif est obligatoire.'); return; }
+    }
     try {
-      await updateRoomStatus(selectedRoom.id, newStatus);
+      await updateRoomStatus(selectedRoom.id, newStatus, reason);
       setIsStatusModalOpen(false);
       setSelectedRoom(null);
     } catch (error) {

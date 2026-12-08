@@ -680,6 +680,19 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
       return;
     }
 
+    let scheduleReason = '';
+    const scheduleChanged = Boolean(initialData && (
+      Number(formData.room_id) !== Number(initialData.room_id)
+      || String(formData.date_arrivee).slice(0, 10) !== String(initialData.date_arrivee).slice(0, 10)
+      || String(formData.date_depart).slice(0, 10) !== String(initialData.date_depart).slice(0, 10)
+    ));
+    if (scheduleChanged) {
+      const answer = window.prompt('Motif du déplacement ou du changement de dates de cette réservation :');
+      if (answer === null) return;
+      scheduleReason = answer.trim();
+      if (!scheduleReason) { toast.error('Le motif du déplacement est obligatoire.'); return; }
+    }
+
     setIsSubmitting(true);
     setApiError(null);
 
@@ -734,6 +747,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
           ...occupant,
           room_id: Number(occupant.room_id),
         })),
+        ...(scheduleChanged ? { reason: scheduleReason } : {}),
       };
 
       if (initialData) {
