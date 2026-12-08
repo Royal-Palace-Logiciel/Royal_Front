@@ -201,6 +201,19 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   const montantPaye = Number(initialData?.montant_paye || 0);
   const grandTotal = (formData.montant_total || 0) + extrasTotal;
   const breakfastIncluded = Boolean(formData.formule_repas && formData.formule_repas !== 'SANS_PENSION');
+  const allMealPlanOptions = [
+    ['SANS_PENSION', 'Petit-déjeuner non inclus'],
+    ['PETIT_DEJEUNER', 'Petit-déjeuner inclus'],
+    ['BED_AND_BREAKFAST', 'Bed & Breakfast (B&B)'],
+    ['BED_EN_LIT', 'Bed en lit'],
+    ['DEMI_PENSION', 'Demi-pension'],
+    ['PENSION_COMPLETE', 'Pension complète'],
+  ] as const;
+  const selectedMealPlan = formData.formule_repas || (formData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION');
+  const mealPlanOptions = tarifCategory === 'SOCIETE'
+    ? allMealPlanOptions.filter(([formule]) => formule === 'SANS_PENSION' || formule === 'PETIT_DEJEUNER'
+      || formule === selectedMealPlan)
+    : allMealPlanOptions;
   const batchRoomTotals = isBatchCreation ? batchSelections.map((selection) => {
     const room = rooms.find((item) => item.id === Number(selection.room_id));
     const arrival = String(selection.date_arrivee || '').slice(0, 10);
@@ -1395,18 +1408,11 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 Petit-déjeuner
               </label>
               <div className="grid gap-2 sm:grid-cols-2">
-                {([
-                  ['SANS_PENSION', 'Petit-déjeuner non inclus'],
-                  ['PETIT_DEJEUNER', 'Petit-déjeuner inclus'],
-                  ['BED_AND_BREAKFAST', 'Bed & Breakfast (B&B)'],
-                  ['BED_EN_LIT', 'Bed en lit'],
-                  ['DEMI_PENSION', 'Demi-pension'],
-                  ['PENSION_COMPLETE', 'Pension complète'],
-                ] as const).map(([formule, label]) => (
+                {mealPlanOptions.map(([formule, label]) => (
                   <label key={formule} className="flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary">
                     <input
                       type="checkbox"
-                      checked={(formData.formule_repas || (formData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')) === formule}
+                      checked={selectedMealPlan === formule}
                       onChange={(event) => {
                         if (!event.target.checked) return;
                         setFormData((previous) => {
@@ -1420,12 +1426,28 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 ))}
               </div>
               {breakfastIncluded && tarifCategory === 'SOCIETE' && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block text-sm text-primary">Article petit-déjeuner
-                    <input type="text" value={formData.pdj_article_nom || ''} onChange={(event) => setFormData((previous) => ({ ...previous, pdj_article_nom: event.target.value }))} className="input-field mt-1 w-full rounded-lg px-3 py-2.5 text-sm" placeholder="Petit-déjeuner continental" disabled={isSubmitting} />
-                  </label>
-                  <label className="block text-sm text-primary">Tarif continental (Ar / chambre / nuit)
-                    <input type="number" min="0" value={formData.pdj_tarif ?? 22000} onChange={(event) => setFormData((previous) => ({ ...previous, pdj_tarif: Math.max(0, Number(event.target.value) || 0) }))} className="input-field mt-1 w-full rounded-lg px-3 py-2.5 text-sm" disabled={isSubmitting} />
+                <div className="space-y-2 rounded-xl border border-base p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Choix du menu petit-déjeuner</p>
+                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-accent/50 bg-accent/5 p-3 text-primary transition hover:bg-accent/10">
+                    <input
+                      type="checkbox"
+                      name="pdj-article-societe"
+                      checked={formData.pdj_article_nom === 'Petit-déjeuner continental'}
+                      onChange={(event) => setFormData((previous) => ({
+                        ...previous,
+                        pdj_article_nom: event.target.checked ? 'Petit-déjeuner continental' : '',
+                        pdj_tarif: event.target.checked ? 22000 : 0,
+                      }))}
+                      disabled={isSubmitting}
+                      className="mt-1 accent-amber-500"
+                    />
+                    <span className="flex-1">
+                      <span className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                        <span>CONTINENTAL</span>
+                        <span>22 000 Ar</span>
+                      </span>
+                      <span className="mt-1 block text-sm text-secondary">Petit-déjeuner classique, viennoiserie, jus naturel, yaourt</span>
+                    </span>
                   </label>
                 </div>
               )}

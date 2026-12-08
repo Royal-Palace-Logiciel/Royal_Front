@@ -28,6 +28,7 @@ import { useRooms } from '../../hooks/useRooms';
 import { toast } from 'react-hot-toast';
 import AuthService from '../../services/authService';
 import { reservationService } from '../../services/reservation.service';
+import { consumptionService } from '../../services/consumption.service';
 import api from '../../lib/api';
 import spaService from '../../services/spa.service';
 import { escapeHtml } from '../../utils/thermalPrint';
@@ -130,7 +131,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [barSpendByReservation, setBarSpendByReservation] = useState<Record<number, number>>({});
   const [invoiceBeingEdited, setInvoiceBeingEdited] = useState<{ reservation: Reservation; invoice: any } | null>(null);
   const [invoiceEditPaymentModes, setInvoiceEditPaymentModes] = useState<Array<{ name: string; amount: number }>>([]);
-  const [invoiceDraftItems, setInvoiceDraftItems] = useState<Array<{ description: string; quantite: number; prix_unitaire: number }>>([]);
+  const [invoiceDraftItems, setInvoiceDraftItems] = useState<Array<{ description: string; quantite: number; prix_unitaire: number; is_minibar?: boolean }>>([]);
+  const [invoiceMinibarConsumptions, setInvoiceMinibarConsumptions] = useState<Array<{ id: number; description: string }>>([]);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
   const [printChoice, setPrintChoice] = useState<{ type: 'single'; reservation: Reservation } | { type: 'group'; reservations: Reservation[] } | null>(null);
@@ -310,9 +312,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const handleEditInvoice = async (reservation: Reservation) => {
     setInvoiceLoading(true);
     try {
-      const [invoices, payments] = await Promise.all([
+      const [invoices, payments, minibarResponse] = await Promise.all([
         reservationService.getHotelInvoices(reservation.id),
         reservationService.getReservationPayments(reservation.id).catch(() => []),
+        consumptionService.getByRoom(reservation.room_id).catch(() => ({ data: [] })),
       ]);
       const invoice = Array.isArray(invoices)
         ? invoices.find((item: any) => item.invoice_type === 'PROFORMA')
@@ -321,11 +324,34 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         toast.error('Cette facture n’est plus modifiable.');
         return;
       }
-      setInvoiceDraftItems((invoice.items || []).map((item: any) => ({
+      const draftItems = (invoice.items || []).map((item: any) => ({
         description: item.description || '',
         quantite: Number(item.quantite || 1),
         prix_unitaire: Number(item.prix_unitaire || 0),
-      })));
+        is_minibar: /mini[\s-]?bar/i.test(String(item.description || '')),
+      }));
+      const minibarRows = Array.isArray(minibarResponse) ? minibarResponse : minibarResponse?.data || [];
+      const stayStart = String(reservation.date_arrivee || '').slice(0, 10);
+      const stayEnd = String(reservation.date_depart || '').slice(0, 10);
+      const billableMinibar = minibarRows.filter((item: any) => {
+        const consumedDate = String(item.consumed_at || item.created_at || '').slice(0, 10);
+        return Number(item.client_id) === Number(reservation.client_id)
+          && !item.facturee
+          && consumedDate >= stayStart
+          && consumedDate <= stayEnd;
+      });
+      const roomNumber = reservation.room?.numero || rooms.find((room) => room.id === reservation.room_id)?.numero || `#${reservation.room_id}`;
+      const minibarInvoiceItems = billableMinibar.map((item: any) => ({
+        description: `Mini-bar chambre ${roomNumber} · article #${item.product_id}`,
+        quantite: Number(item.quantite || 1),
+        prix_unitaire: Number(item.prix_unitaire || 0),
+        is_minibar: true,
+      }));
+      setInvoiceDraftItems([...draftItems, ...minibarInvoiceItems]);
+      setInvoiceMinibarConsumptions(billableMinibar.map((item: any) => ({
+        id: Number(item.id),
+        description: `Mini-bar chambre ${roomNumber} · article #${item.product_id}`,
+      })).filter((item: { id: number }) => Number.isFinite(item.id)));
       const paymentLabels: Record<string, string> = {
         ESPECES: 'Espèces', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money',
         CARTE: 'Carte bancaire', VIREMENT: 'Virement', CREDIT: 'Crédit', GRATUIT: 'Gratuit',
@@ -367,8 +393,26 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     }
     setInvoiceSaving(true);
     try {
-      await reservationService.updateHotelInvoice(invoiceBeingEdited.reservation.id, invoiceBeingEdited.invoice.id, invoiceDraftItems);
+      const roomNumber = invoiceBeingEdited.reservation.room?.numero || rooms.find((room) => room.id === invoiceBeingEdited.reservation.room_id)?.numero || `#${invoiceBeingEdited.reservation.room_id}`;
+      const itemsToSave = invoiceDraftItems.map((item) => ({
+        description: item.is_minibar && !/mini[\s-]?bar/i.test(item.description)
+          ? `Mini-bar chambre ${roomNumber} · ${item.description.trim()}`
+          : item.description.trim(),
+        quantite: item.quantite,
+        prix_unitaire: item.prix_unitaire,
+      }));
+      await reservationService.updateHotelInvoice(invoiceBeingEdited.reservation.id, invoiceBeingEdited.invoice.id, itemsToSave);
+      const remainingDescriptions = new Map<string, number>();
+      invoiceDraftItems.forEach((item) => remainingDescriptions.set(item.description, (remainingDescriptions.get(item.description) || 0) + 1));
+      const consumptionIdsToBill = invoiceMinibarConsumptions.filter(({ description }) => {
+        const count = remainingDescriptions.get(description) || 0;
+        if (count <= 0) return false;
+        remainingDescriptions.set(description, count - 1);
+        return true;
+      }).map(({ id }) => id);
+      await Promise.allSettled(consumptionIdsToBill.map((id) => consumptionService.markAsBilled(id)));
       setInvoiceBeingEdited(null);
+      setInvoiceMinibarConsumptions([]);
       await loadReservations();
       toast.success('Facture mise à jour.');
     } catch (error: any) {
@@ -1298,10 +1342,12 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   </div>
                 ) : <p className="mt-1 text-sm text-gray-600">À préciser</p>}
               </section>
+              {invoiceMinibarConsumptions.length > 0 && <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{invoiceMinibarConsumptions.length} consommation(s) Mini-bar de cette chambre proposée(s) sur la facture.</p>}
               {invoiceDraftItems.map((item, index) => (
                 <div key={index} className="grid grid-cols-1 gap-2 rounded-lg border border-gray-300 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_90px_130px_110px_36px] sm:items-end">
                   <label className="text-xs text-gray-700">Description
                     <input value={item.description} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
+                    <span className="mt-2 flex items-center gap-1.5"><input type="checkbox" checked={Boolean(item.is_minibar)} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, is_minibar: event.target.checked } : row))} /> Mini-bar chambre</span>
                   </label>
                   <label className="text-xs text-gray-700">Quantité
                     <input type="number" min="0.01" step="0.01" value={item.quantite} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, quantite: Number(event.target.value) } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
@@ -1313,7 +1359,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   <button type="button" onClick={() => setInvoiceDraftItems((rows) => rows.filter((_, i) => i !== index))} className="rounded p-2 text-red-400 hover:bg-red-500/10" title="Supprimer la ligne"><Trash2 size={16} /></button>
                 </div>
               ))}
-              <button type="button" onClick={() => setInvoiceDraftItems((rows) => [...rows, { description: '', quantite: 1, prix_unitaire: 0 }])} className="flex items-center gap-2 rounded-lg border border-dashed border-gray-500 bg-white px-3 py-2 text-sm font-medium text-black hover:border-gray-700 hover:bg-gray-100"><Plus size={16} className="text-gray-800" /> Ajouter une ligne</button>
+              <button type="button" onClick={() => setInvoiceDraftItems((rows) => [...rows, { description: '', quantite: 1, prix_unitaire: 0, is_minibar: false }])} className="flex items-center gap-2 rounded-lg border border-dashed border-gray-500 bg-white px-3 py-2 text-sm font-medium text-black hover:border-gray-700 hover:bg-gray-100"><Plus size={16} className="text-gray-800" /> Ajouter une ligne</button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 p-5">
               <strong className="text-black">Total : {formatCurrency(invoiceDraftItems.reduce((sum, item) => sum + item.quantite * item.prix_unitaire, 0))}</strong>
