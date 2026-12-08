@@ -38,12 +38,16 @@ export const ClientCoreFormFields: React.FC<ClientCoreFormFieldsProps> = ({
         <option value="INDIVIDUEL">Individuel</option>
         <option value="SOCIETE">Société</option>
         <option value="TOUR_OPERATEUR">Tour opérateur (T.O.)</option>
+        <option value="ONG">ONG</option>
+        <option value="PNUD">PNUD</option>
+        <option value="OMS">OMS</option>
+        <option value="OIT">OIT</option>
       </select>
     </div>
     {formData.type_client !== 'INDIVIDUEL' && (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-surface-2 border border-base">
         <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-primary mb-1">Nom de société *</label>
+          <label className="block text-sm font-medium text-primary mb-1">Nom de société / organisation *</label>
           <input type="text" name="nom_societe" value={formData.nom_societe || ''} onChange={onChange} className="w-full px-4 py-2.5 bg-surface border border-base rounded-xl text-primary" disabled={isSubmitting} />
           {formErrors.nom_societe && <p className="text-danger text-xs mt-1">{formErrors.nom_societe}</p>}
         </div>

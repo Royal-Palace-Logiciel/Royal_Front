@@ -30,7 +30,7 @@ export interface Room {
 export interface Client {
   id: number;
   code_client: string | null;
-  type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR';
+  type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR' | 'ONG' | 'PNUD' | 'OMS' | 'OIT';
   nom: string;
   prenom: string | null;
   telephone: string | null;
@@ -123,7 +123,7 @@ export interface Reservation {
   room?: Room;
   client_nom?: string;
   client_prenom?: string;
-  client_type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR';
+  client_type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR' | 'ONG' | 'PNUD' | 'OMS' | 'OIT';
   room_numero?: string;
   created_by?: number | null;
   modified_by?: number | null;

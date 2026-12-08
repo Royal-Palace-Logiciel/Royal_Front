@@ -232,7 +232,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
         ? `<br><span class="client-fiscal">${clientFiscalDetails.map(([label, value]) => `<span>${label} : ${escapeHtml(value)}</span>`).join('<br>')}</span>`
         : '';
       const clientAddress = reservationClient?.adresse || '';
-      const isCompanyClient = ['SOCIETE', 'TOUR_OPERATEUR'].includes(String(reservationClient?.type_client || (detailedReservation as any).client_type_client || '').toUpperCase());
+      const isCompanyClient = ['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(reservationClient?.type_client || (detailedReservation as any).client_type_client || '').toUpperCase());
       const occupantNames = (detailedReservation.occupants || reservation.occupants || [])
         .map((occupant) => [occupant.prenom, occupant.nom].filter(Boolean).join(' ').trim())
         .filter(Boolean);
@@ -1258,7 +1258,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </label>
                     </div>
                     <div className="mt-3 grid gap-2 border-t border-gray-300 pt-3 text-xs text-black md:grid-cols-2">
-                      <p><strong>Occupants :</strong> {occupantNames.length ? occupantNames.join(', ') : (item.reservation.client_type_client === 'SOCIETE' || item.reservation.client?.type_client === 'SOCIETE' ? 'Non renseigné pour cette chambre' : [item.reservation.client?.prenom, item.reservation.client?.nom].filter(Boolean).join(' ') || 'Non renseigné')}</p>
+                      <p><strong>Occupants :</strong> {occupantNames.length ? occupantNames.join(', ') : (['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(item.reservation.client_type_client || item.reservation.client?.type_client || '').toUpperCase()) ? 'Non renseigné pour cette chambre' : [item.reservation.client?.prenom, item.reservation.client?.nom].filter(Boolean).join(' ') || 'Non renseigné')}</p>
                       <p><strong>Formule :</strong> {mealPlanLabels[mealPlan] || mealPlan}</p>
                       <p><strong>Petit-déjeuner :</strong> {Number(item.reservation.pdj_tarif || 0) > 0 ? `Inclus · ${item.reservation.pdj_article_nom || 'Article non précisé'} · ${formatCurrency(item.reservation.pdj_tarif || 0)}` : (item.reservation.pdj_inclus ? 'Inclus' : 'Non inclus')}</p>
                       <p><strong>Lit bébé :</strong> {item.reservation.lit_bebe ? 'Oui' : 'Non'} · <strong>Tarif chambre :</strong> {formatCurrency(item.reservation.montant_total || 0)}</p>

@@ -366,7 +366,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
       
       const client = clients.find(c => c.id === initialData.client_id);
       setSelectedClient(client || null);
-      setTarifCategory(client?.type_client === 'SOCIETE' ? 'SOCIETE' : client?.type_client === 'TOUR_OPERATEUR' ? 'TOUR_OPERATEUR' : 'PUBLIC');
+      setTarifCategory(client?.type_client === 'TOUR_OPERATEUR' ? 'TOUR_OPERATEUR' : client?.type_client && client.type_client !== 'INDIVIDUEL' ? 'SOCIETE' : 'PUBLIC');
     } else if (isOpen && !initialData) {
       setFormData({
         client_id: undefined,
@@ -435,7 +435,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   const handleClientChange = (clientId: number) => {
     const client = clients.find(c => c.id === clientId);
     setSelectedClient(client || null);
-    setTarifCategory(client?.type_client === 'SOCIETE' ? 'SOCIETE' : client?.type_client === 'TOUR_OPERATEUR' ? 'TOUR_OPERATEUR' : 'PUBLIC');
+    setTarifCategory(client?.type_client === 'TOUR_OPERATEUR' ? 'TOUR_OPERATEUR' : client?.type_client && client.type_client !== 'INDIVIDUEL' ? 'SOCIETE' : 'PUBLIC');
     setFormData({ ...formData, client_id: clientId });
   };
 

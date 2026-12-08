@@ -196,7 +196,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
           const guests = reservation.occupants?.map((guest) => [guest.prenom, guest.nom].filter(Boolean).join(' ')).filter(Boolean) || [];
           const assignedGuests = reservation.occupants?.filter((guest) => Number(guest.room_id) === Number(reservation.room_id)) || [];
           const roomPax = assignedGuests.length ? assignedGuests.length : guests.length;
-          const isCompany = reservation.client?.type_client === 'SOCIETE' || reservation.client_type_client === 'SOCIETE';
+          const isCompany = ['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(reservation.client?.type_client || reservation.client_type_client || '').toUpperCase());
           const pax = roomPax || (isCompany ? 0 : 1);
           const clientRecord = reservation.client || pdfClients.find((row) => row.id === reservation.client_id);
           const clientName = [clientRecord?.prenom, clientRecord?.nom].filter(Boolean).join(' ') || `Client #${reservation.client_id}`;
@@ -369,7 +369,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
         modes.forEach(({ mode, amount }) => totals.set(mode, (totals.get(mode) || 0) + amount));
         const invoice = Array.isArray(invoices) ? invoices.find((item: any) => item.invoice_type === 'FINALE') || invoices[0] : invoices;
         const room = roomById.get(reservation.room_id)?.numero || reservation.room?.numero || `#${reservation.room_id}`;
-        const occupantDisplay = occupantNames.join(', ') || (client?.type_client === 'SOCIETE' ? 'Occupant non renseigné' : clientName);
+        const occupantDisplay = occupantNames.join(', ') || (['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(client?.type_client || '').toUpperCase()) ? 'Occupant non renseigné' : clientName);
         const remaining = Number(reservation.montant_restant ?? Math.max(0, Number(reservation.montant_total || 0) - Number(reservation.montant_paye ?? reservation.montant_encaisse ?? 0)));
         const modesLabel = [...new Set((modes.length ? modes : reservation.moyen_paiement ? [{ mode: reservation.moyen_paiement, amount: 0 }] : [])
           .map(({ mode }) => labels[mode] || mode.replaceAll('_', ' ')))].join(' + ') || '—';
@@ -379,7 +379,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
         return [
           `${displayDate(reservation.date_arrivee || '')} au ${displayDate(stay?.checkout_at || reservation.date_depart || reportDate)}`,
           occupantDisplay, invoice?.numero || `#${reservation.id}`, room,
-          occupantNames.length || (client?.type_client === 'SOCIETE' ? 0 : 1),
+          occupantNames.length || (['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(client?.type_client || '').toUpperCase()) ? 0 : 1),
           Number(invoice?.montant_total ?? reservation.montant_total ?? 0),
           paymentLabel,
         ];
@@ -465,7 +465,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
               const occupants = reservation.occupants || [];
               const assigned = occupants.filter((occupant) => Number(occupant.room_id) === Number(reservation.room_id));
               const roomOccupants = assigned.length ? assigned : occupants;
-              const isCompany = reservation.client?.type_client === 'SOCIETE' || reservation.client_type_client === 'SOCIETE';
+              const isCompany = ['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(reservation.client?.type_client || reservation.client_type_client || '').toUpperCase());
               const names = roomOccupants.map((occupant) => [occupant.prenom, occupant.nom].filter(Boolean).join(' ')).filter(Boolean);
               const paymentNames: Record<string, string> = { ESPECES: 'ESPÈCES', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money', CARTE: 'Carte bancaire', VIREMENT: 'Virement', CHEQUE: 'Chèque', CREDIT: 'Crédit', GRATUIT: 'Gratuit' };
               const reservationModes = dailyPaymentModes.get(reservation.id) || [];
