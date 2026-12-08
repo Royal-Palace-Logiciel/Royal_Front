@@ -136,8 +136,8 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
   const adultCount = (reservation: Reservation) => {
     const savedPax = Number(reservation.pax);
     if (Number.isInteger(savedPax) && savedPax > 0) return savedPax;
-    const count = occupantsForRoom(reservation).length;
-    return count || 1;
+    const count = occupantsForRoom(reservation).length || (isPublicClient(reservation) ? 1 : 0);
+    return Math.max(1, count + Number(Boolean(reservation.lit_supplementaire)));
   };
   const paxCount = (reservation: Reservation) => paxOverrides[reservation.id] ?? adultCount(reservation);
   const changePax = async (reservation: Reservation, delta: number) => {
@@ -180,7 +180,8 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
               {rows.length ? rows.map((reservation) => {
                 const room = roomById.get(reservation.room_id);
                 const reservationOccupants = occupantsForRoom(reservation);
-                const structureOccupantsCount = reservationOccupants.length || (isPublicClient(reservation) ? 1 : 0);
+                const structureOccupantsCount = (reservationOccupants.length || (isPublicClient(reservation) ? 1 : 0))
+                  + Number(Boolean(reservation.lit_supplementaire));
                 return (
                   <tr key={reservation.id} className="text-primary hover:bg-surface-2/70">
                     <td className="border border-base px-3 py-2 font-semibold">{occupantNames(reservation)}</td>

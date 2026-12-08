@@ -23,6 +23,7 @@ export interface ReservationFormData {
   pdj_article_nom?: string;
   pdj_tarif?: number;
   lit_bebe?: boolean;
+  lit_supplementaire?: boolean;
   moyen_paiement?: HotelPaymentMethod;
   origine_reservation?: ReservationOrigin;
   montant_total: number;
