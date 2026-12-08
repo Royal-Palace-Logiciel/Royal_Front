@@ -137,6 +137,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     pdj_article_nom: 'Petit-déjeuner continental',
     pdj_tarif: 22000,
     lit_bebe: false,
+    lit_supplementaire: false,
     montant_total: 0,
     statut: 'CONFIRMEE',
     type_reservation: 'BOOKING',
@@ -347,6 +348,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         pdj_article_nom: initialData.pdj_article_nom || 'Petit-déjeuner continental',
         pdj_tarif: Number(initialData.pdj_tarif ?? 22000),
         lit_bebe: Boolean(initialData.lit_bebe),
+        lit_supplementaire: Boolean(initialData.lit_supplementaire),
         // montant_total du formulaire = partie hébergement ; les extras sont ajoutés à l'envoi
         montant_total: Math.max(0, Number(initialData.montant_total || 0) - initialExtrasTotal),
         statut: initialData.statut || 'CONFIRMEE',
@@ -376,6 +378,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         pdj_article_nom: 'Petit-déjeuner continental',
         pdj_tarif: 22000,
         lit_bebe: false,
+        lit_supplementaire: false,
         montant_total: 0,
         statut: 'CONFIRMEE',
         type_reservation: 'BOOKING',
@@ -680,6 +683,19 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
       return;
     }
 
+    let scheduleReason = '';
+    const scheduleChanged = Boolean(initialData && (
+      Number(formData.room_id) !== Number(initialData.room_id)
+      || String(formData.date_arrivee).slice(0, 10) !== String(initialData.date_arrivee).slice(0, 10)
+      || String(formData.date_depart).slice(0, 10) !== String(initialData.date_depart).slice(0, 10)
+    ));
+    if (scheduleChanged) {
+      const answer = window.prompt('Motif du déplacement ou du changement de dates de cette réservation :');
+      if (answer === null) return;
+      scheduleReason = answer.trim();
+      if (!scheduleReason) { toast.error('Le motif du déplacement est obligatoire.'); return; }
+    }
+
     setIsSubmitting(true);
     setApiError(null);
 
@@ -715,6 +731,10 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         pdj_article_nom: breakfastIncluded ? String(formData.pdj_article_nom || 'Petit-déjeuner continental').trim() : '',
         pdj_tarif: breakfastIncluded ? Number(formData.pdj_tarif || 0) : 0,
         lit_bebe: Boolean(formData.lit_bebe),
+        lit_supplementaire: Boolean(formData.lit_supplementaire),
+        pax: initialData?.pax == null ? undefined : Math.max(1, Number(initialData.pax)
+          + Number(Boolean(formData.lit_supplementaire))
+          - Number(Boolean(initialData.lit_supplementaire))),
         montant_total: (formData.montant_total || 0) + extrasTotal,
         services_extras: extraServices.map(item => ({
           ...item,
@@ -734,6 +754,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
           ...occupant,
           room_id: Number(occupant.room_id),
         })),
+        ...(scheduleChanged ? { reason: scheduleReason } : {}),
       };
 
       if (initialData) {
@@ -1378,6 +1399,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   ['SANS_PENSION', 'Petit-déjeuner non inclus'],
                   ['PETIT_DEJEUNER', 'Petit-déjeuner inclus'],
                   ['BED_AND_BREAKFAST', 'Bed & Breakfast (B&B)'],
+                  ['BED_EN_LIT', 'Bed en lit'],
                   ['DEMI_PENSION', 'Demi-pension'],
                   ['PENSION_COMPLETE', 'Pension complète'],
                 ] as const).map(([formule, label]) => (
@@ -1397,7 +1419,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   </label>
                 ))}
               </div>
-              {breakfastIncluded && (
+              {breakfastIncluded && tarifCategory === 'SOCIETE' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block text-sm text-primary">Article petit-déjeuner
                     <input type="text" value={formData.pdj_article_nom || ''} onChange={(event) => setFormData((previous) => ({ ...previous, pdj_article_nom: event.target.value }))} className="input-field mt-1 w-full rounded-lg px-3 py-2.5 text-sm" placeholder="Petit-déjeuner continental" disabled={isSubmitting} />
@@ -1415,6 +1437,15 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   disabled={isSubmitting}
                 />
                 Lit bébé
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.lit_supplementaire)}
+                  onChange={(event) => setFormData((previous) => ({ ...previous, lit_supplementaire: event.target.checked }))}
+                  disabled={isSubmitting}
+                />
+                Lit supplémentaire (+1 personne)
               </label>
             </div>
 

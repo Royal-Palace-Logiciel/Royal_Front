@@ -49,6 +49,7 @@ const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> 
   SANS_PENSION: 'Petit-déjeuner non inclus',
   PETIT_DEJEUNER: 'Petit-déjeuner',
   BED_AND_BREAKFAST: 'Bed & Breakfast',
+  BED_EN_LIT: 'Bed en lit',
   DEMI_PENSION: 'Demi-pension',
   PENSION_COMPLETE: 'Pension complète',
 };
@@ -705,6 +706,18 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       toast.error('Vérifiez les chambres et les dates de chaque ligne.');
       return;
     }
+    const scheduleChanged = groupEditDraft.some(({ reservation, room_id, date_arrivee, date_depart }) =>
+      Number(room_id) !== Number(reservation.room_id)
+      || date_arrivee !== String(reservation.date_arrivee).slice(0, 10)
+      || date_depart !== String(reservation.date_depart).slice(0, 10)
+    );
+    let reason = '';
+    if (scheduleChanged) {
+      const answer = window.prompt('Motif du déplacement ou du changement de dates des réservations du groupe :');
+      if (answer === null) return;
+      reason = answer.trim();
+      if (!reason) { toast.error('Le motif du déplacement est obligatoire.'); return; }
+    }
     setIsSavingGroup(true);
     try {
       for (const item of groupEditDraft) {
@@ -712,6 +725,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           room_id: item.room_id,
           date_arrivee: item.date_arrivee,
           date_depart: item.date_depart,
+          ...(scheduleChanged ? { reason } : {}),
         });
       }
       await Promise.all([loadReservations(), loadRooms()]);

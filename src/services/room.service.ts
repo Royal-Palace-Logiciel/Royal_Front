@@ -9,6 +9,29 @@ interface ApiResponse<T> {
   count?: number;
 }
 
+export interface HotelPlanningHistoryRecord {
+  id: number;
+  action: string;
+  reservation_id: number | null;
+  room_id: number | null;
+  old_room_id: number | null;
+  room_numero: string | null;
+  old_room_numero: string | null;
+  old_date_arrivee: string | null;
+  old_date_depart: string | null;
+  new_date_arrivee: string | null;
+  new_date_depart: string | null;
+  old_status: string | null;
+  new_status: string | null;
+  reason: string;
+  changed_by_nom: string | null;
+  changed_by_prenom: string | null;
+  changed_by: number | null;
+  client_nom: string | null;
+  client_prenom: string | null;
+  changed_at: string;
+}
+
 // Service pour les types de chambres
 export const roomTypeService = {
   getRoomTypes: async (): Promise<RoomType[]> => {
@@ -108,16 +131,22 @@ export const roomService = {
     }
   },
 
-  updateRoomStatus: async (roomId: number, status: string): Promise<Room> => {
+  updateRoomStatus: async (roomId: number, status: string, reason?: string): Promise<Room> => {
     try {
       const response = await api.put<ApiResponse<Room>>(`/api/hebergement/rooms/${roomId}/status`, {
-        statut: status
+        statut: status,
+        reason,
       });
       return response.data.data;
     } catch (error) {
       console.error(`❌ Erreur updateRoomStatus ${roomId}:`, error);
       throw error;
     }
+  },
+
+  getPlanningHistory: async (): Promise<HotelPlanningHistoryRecord[]> => {
+    const response = await api.get<ApiResponse<HotelPlanningHistoryRecord[]>>('/api/hebergement/planning/history?limit=200');
+    return Array.isArray(response.data.data) ? response.data.data : [];
   },
 
   deleteRoom: async (roomId: number): Promise<void> => {

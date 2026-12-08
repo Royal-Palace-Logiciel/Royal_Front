@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Clock3,
   DoorOpen,
+  History,
   MoreHorizontal,
   RefreshCw,
   Wrench,
@@ -15,8 +16,9 @@ import { toast } from 'react-hot-toast';
 import { useRooms } from '../../hooks/useRooms';
 import { useReservations } from '../../hooks/useReservations';
 import { reservationService } from '../../services/reservation.service';
-import { roomService } from '../../services/room.service';
+import { roomService, type HotelPlanningHistoryRecord } from '../../services/room.service';
 import { Reservation, Room } from '../../types/hotel.types';
+import { ReasonModal } from './Modal/ReasonModal';
 
 type ViewMode = 'grid' | 'month';
 
@@ -69,12 +71,16 @@ const statusClass: Record<Reservation['statut'], string> = {
 };
 
 const roomCategoryStyles = [
-  { label: 'Bleu', row: 'bg-blue-500/10', cell: 'bg-blue-500/5', border: 'border-blue-500/40', dot: 'bg-blue-500' },
-  { label: 'Vert', row: 'bg-emerald-500/10', cell: 'bg-emerald-500/5', border: 'border-emerald-500/40', dot: 'bg-emerald-500' },
-  { label: 'Violet', row: 'bg-violet-500/10', cell: 'bg-violet-500/5', border: 'border-violet-500/40', dot: 'bg-violet-500' },
-  { label: 'Orange', row: 'bg-orange-500/10', cell: 'bg-orange-500/5', border: 'border-orange-500/40', dot: 'bg-orange-500' },
-  { label: 'Rose', row: 'bg-rose-500/10', cell: 'bg-rose-500/5', border: 'border-rose-500/40', dot: 'bg-rose-500' },
-  { label: 'Cyan', row: 'bg-cyan-500/10', cell: 'bg-cyan-500/5', border: 'border-cyan-500/40', dot: 'bg-cyan-500' },
+  { label: 'Bleu', row: 'bg-blue-500/25', cell: 'bg-blue-500/15', border: 'border-blue-600', dot: 'bg-blue-600' },
+  { label: 'Vert', row: 'bg-emerald-500/25', cell: 'bg-emerald-500/15', border: 'border-emerald-600', dot: 'bg-emerald-600' },
+  { label: 'Violet', row: 'bg-violet-500/25', cell: 'bg-violet-500/15', border: 'border-violet-600', dot: 'bg-violet-600' },
+  { label: 'Orange', row: 'bg-orange-500/25', cell: 'bg-orange-500/15', border: 'border-orange-600', dot: 'bg-orange-600' },
+  { label: 'Rose', row: 'bg-rose-500/25', cell: 'bg-rose-500/15', border: 'border-rose-600', dot: 'bg-rose-600' },
+  { label: 'Cyan', row: 'bg-cyan-500/25', cell: 'bg-cyan-500/15', border: 'border-cyan-600', dot: 'bg-cyan-600' },
+  { label: 'Jaune', row: 'bg-yellow-500/25', cell: 'bg-yellow-500/15', border: 'border-yellow-600', dot: 'bg-yellow-600' },
+  { label: 'Indigo', row: 'bg-indigo-500/25', cell: 'bg-indigo-500/15', border: 'border-indigo-600', dot: 'bg-indigo-600' },
+  { label: 'Teal', row: 'bg-teal-500/25', cell: 'bg-teal-500/15', border: 'border-teal-600', dot: 'bg-teal-600' },
+  { label: 'Fuchsia', row: 'bg-fuchsia-500/25', cell: 'bg-fuchsia-500/15', border: 'border-fuchsia-600', dot: 'bg-fuchsia-600' },
 ];
 
 const clientName = (reservation: Reservation) => [reservation.client?.prenom, reservation.client?.nom]
@@ -95,6 +101,10 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [draggedReservation, setDraggedReservation] = useState<Reservation | null>(null);
   const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [planningHistory, setPlanningHistory] = useState<HotelPlanningHistoryRecord[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [reasonRequest, setReasonRequest] = useState<{ title: string; submit: (reason: string) => Promise<void> } | null>(null);
+  const [reasonSubmitting, setReasonSubmitting] = useState(false);
 
   const days = useMemo(() => Array.from({ length: viewMode === 'grid' ? 14 : 35 }, (_, index) =>
     addDays(viewMode === 'grid' ? anchorDate : `${anchorDate.slice(0, 7)}-01`, index)
@@ -103,19 +113,18 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const filteredRooms = rooms.filter((room) =>
     (!search || room.numero.toLowerCase().includes(search.toLowerCase()))
     && (roomStatusFilter === 'TOUS' || room.statut === roomStatusFilter)
-  );
+  ).sort((left, right) => left.numero.localeCompare(right.numero, undefined, { numeric: true, sensitivity: 'base' }));
   const filteredReservations = reservations.filter((reservation) =>
     statusFilter === 'TOUS' || reservation.statut === statusFilter
   );
+  const availableRoomCounts = days.map((day) => rooms.filter((room) =>
+    !['MAINTENANCE', 'HORS_SERVICE'].includes(String(room.statut).toUpperCase())
+    && !reservationForCell(reservations, room.id, day)
+  ).length);
   const categoryStyles = useMemo(() => {
-    const styles = new Map<number, typeof roomCategoryStyles[number]>();
-    const categories = Array.from(new Set(filteredRooms.map((room) => room.room_type?.nom || 'Type non défini')));
-    categories.forEach((category, index) => {
-      styles.set(index, roomCategoryStyles[index % roomCategoryStyles.length]);
-    });
     return new Map(filteredRooms.map((room) => [
       room.id,
-      styles.get(categories.indexOf(room.room_type?.nom || 'Type non défini')) || roomCategoryStyles[0],
+      roomCategoryStyles[Number(room.numero.trim().match(/^\d/)?.[0] || 0)],
     ]));
   }, [filteredRooms]);
   const selectedRooms = filteredRooms.filter((room) =>
@@ -139,6 +148,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
 
   useEffect(() => {
     void Promise.all([loadRooms(), loadReservations()]);
+    void roomService.getPlanningHistory().then(setPlanningHistory).catch(() => {});
   }, [loadRooms, loadReservations, refreshTrigger]);
 
   useEffect(() => {
@@ -167,7 +177,18 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
     setContext({ x: Math.min(event.clientX, window.innerWidth - 250), y: Math.min(event.clientY, window.innerHeight - 310), room, day, reservation: reservationForCell(filteredReservations, room.id, day) });
   };
 
-  const runAction = async (action: 'block' | 'maintenance' | 'release' | 'checkin' | 'checkout') => {
+  const confirmReason = async (reason: string) => {
+    if (!reasonRequest) return;
+    setReasonSubmitting(true);
+    try {
+      await reasonRequest.submit(reason.trim());
+      setReasonRequest(null);
+    } finally {
+      setReasonSubmitting(false);
+    }
+  };
+
+  const executeAction = async (action: 'block' | 'maintenance' | 'release' | 'checkin' | 'checkout', reason = '') => {
     if (!context) return;
     setBusy(true);
     try {
@@ -176,14 +197,15 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
       } else if (action === 'checkout' && context.reservation) {
         const stays = await reservationService.getStays({ reservation_id: context.reservation.id });
         const stay = stays.find((item) => !item.checkout_at) || stays[0];
-        if (!stay) throw new Error('Aucun séjour actif pour cette réservation.');
+        if (!stay) throw new Error('Aucun s?jour actif pour cette r?servation.');
         await reservationService.checkOut(stay.id);
       } else {
-        await roomService.updateRoomStatus(context.room.id, action === 'block' ? 'HORS_SERVICE' : action === 'maintenance' ? 'MAINTENANCE' : 'LIBRE');
+        await roomService.updateRoomStatus(context.room.id, action === 'block' ? 'HORS_SERVICE' : action === 'maintenance' ? 'MAINTENANCE' : 'LIBRE', reason);
       }
-      toast.success('Action effectuée');
+      toast.success('Action effectu?e');
       setContext(null);
       await Promise.all([loadRooms(), loadReservations()]);
+      setPlanningHistory(await roomService.getPlanningHistory());
       onDataChange?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Action impossible');
@@ -192,19 +214,60 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
     }
   };
 
-  const runBulkRoomAction = async (action: 'block' | 'maintenance' | 'release') => {
+  const runAction = async (action: 'block' | 'maintenance' | 'release' | 'checkin' | 'checkout') => {
+    if (!context) return;
+    if (['block', 'maintenance', 'release'].includes(action)) {
+      const title = action === 'maintenance' ? 'Motif de mise en maintenance' : action === 'block' ? 'Motif du blocage' : 'Motif de la lib?ration';
+      setReasonRequest({ title, submit: (reason) => executeAction(action, reason) });
+      return;
+    }
+    await executeAction(action);
+  };
+
+  const executeBulkRoomAction = async (action: 'block' | 'maintenance' | 'release', reason: string) => {
     if (!selectedRooms.length) return;
     setBusy(true);
     try {
       const status = action === 'block' ? 'HORS_SERVICE' : action === 'maintenance' ? 'MAINTENANCE' : 'LIBRE';
-      await Promise.all(selectedRooms.map((room) => roomService.updateRoomStatus(room.id, status)));
-      toast.success(`${selectedRooms.length} chambre(s) mise(s) à jour`);
+      await Promise.all(selectedRooms.map((room) => roomService.updateRoomStatus(room.id, status, reason)));
+      toast.success(`${selectedRooms.length} chambre(s) mise(s) ? jour`);
       setSelectedCells(new Set());
       await loadRooms();
+      setPlanningHistory(await roomService.getPlanningHistory());
       onDataChange?.();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Action groupée impossible');
+      toast.error(error instanceof Error ? error.message : 'Action group?e impossible');
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const runBulkRoomAction = async (action: 'block' | 'maintenance' | 'release') => {
+    if (!selectedRooms.length) return;
+    const actionLabel = action === 'maintenance' ? 'mise en maintenance' : action === 'block' ? 'blocage' : 'lib?ration';
+    setReasonRequest({
+      title: `Motif de ${actionLabel} (${selectedRooms.length} chambres)`,
+      submit: (reason) => executeBulkRoomAction(action, reason),
+    });
+  };
+
+  const executeMoveReservation = async (reservation: Reservation, room: Room, targetDay: string, newDeparture: string, reason: string) => {
+    setBusy(true);
+    try {
+      await reservationService.updateReservation(reservation.id, {
+        room_id: room.id,
+        date_arrivee: targetDay,
+        date_depart: newDeparture,
+        reason,
+      });
+      toast.success(`R?servation #${reservation.id} d?plac?e vers la chambre ${room.numero}`);
+      await Promise.all([loadRooms(), loadReservations()]);
+      setPlanningHistory(await roomService.getPlanningHistory());
+      onDataChange?.();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de d?placer cette r?servation');
+    } finally {
+      setDraggedReservation(null);
       setBusy(false);
     }
   };
@@ -215,22 +278,10 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
     const nights = Math.max(1, Math.round((parseDate(oldDeparture).getTime() - parseDate(oldArrival).getTime()) / DAY_MS));
     const newDeparture = addDays(targetDay, nights);
     if (reservation.room_id === room.id && oldArrival === targetDay) return;
-    setBusy(true);
-    try {
-      await reservationService.updateReservation(reservation.id, {
-        room_id: room.id,
-        date_arrivee: targetDay,
-        date_depart: newDeparture,
-      });
-      toast.success(`Réservation #${reservation.id} déplacée vers la chambre ${room.numero}`);
-      await Promise.all([loadRooms(), loadReservations()]);
-      onDataChange?.();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || error?.message || 'Impossible de déplacer cette réservation');
-    } finally {
-      setDraggedReservation(null);
-      setBusy(false);
-    }
+    setReasonRequest({
+      title: 'Motif du déplacement de la réservation',
+      submit: (reason) => executeMoveReservation(reservation, room, targetDay, newDeparture, reason),
+    });
   };
 
   const renderCell = (room: Room, day: string) => {
@@ -266,13 +317,13 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           event.preventDefault();
           if (draggedReservation && !reservation && !isRoomUnavailable && !busy) void moveReservation(draggedReservation, room, day);
         }}
-        className={`relative min-h-16 min-w-28 border-r border-b border-base p-1.5 text-left transition-colors hover:bg-accent/10 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
+        className={`relative min-h-7 min-w-28 border-r border-b border-base p-0.5 text-left transition-colors hover:bg-accent/10 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
         title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
-          <span className={`block h-full rounded-lg border px-2 py-1 text-[11px] font-semibold ${categoryStyle.border} ${statusClass[reservation.statut]}`}>
+          <span className={`block rounded-md border-l-4 border-y border-r px-1 py-0.5 text-[10px] font-semibold leading-3 ${categoryStyle.border} ${statusClass[reservation.statut]}`}>
             <span className="block truncate">{clientName(reservation)}</span>
-            <span className="mt-1 block text-[10px] font-normal">{statusLabel[reservation.statut]}</span>
+            <span className="block truncate text-[9px] font-normal leading-3">{statusLabel[reservation.statut]}</span>
           </span>
         ) : isRoomUnavailable ? (
           <span className="text-[10px] font-medium text-red-600">{room.statut === 'MAINTENANCE' ? 'Maintenance' : 'Hors service'}</span>
@@ -291,6 +342,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           <p className="text-xs text-muted">Glissez une réservation vers une chambre et une date libres pour déplacer le séjour. La durée est conservée.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setHistoryOpen((open) => !open)} className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ${historyOpen ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}><History size={14} /> Historique</button>
           <button type="button" onClick={() => { setIsMultiSelectMode((active) => !active); setSelectedCells(new Set()); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isMultiSelectMode ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>{isMultiSelectMode ? 'Terminer la sélection' : 'Sélection multiple'}</button>
           <button type="button" onClick={() => setViewMode('grid')} className={`rounded-lg px-3 py-2 text-xs font-medium ${viewMode === 'grid' ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>14 jours</button>
           <button type="button" onClick={() => setViewMode('month')} className={`rounded-lg px-3 py-2 text-xs font-medium ${viewMode === 'month' ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>Mois</button>
@@ -329,28 +381,67 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         )}
       </div>
       {(roomsLoading || reservationsLoading) ? <div className="flex items-center justify-center py-12 text-muted"><Clock3 className="mr-2 animate-pulse" size={18} /> Chargement du planning...</div> : (
-        <div className="max-h-[70vh] overflow-auto rounded-xl border border-base">
+        <div className="overflow-x-auto overflow-y-hidden rounded-xl border border-base">
           <div className="min-w-max">
+            <div className="h-[calc(92vh-42px)] overflow-y-auto">
             <div className="grid" style={{ gridTemplateColumns: `180px repeat(${days.length}, minmax(112px, 1fr))` }}>
-              <div className="sticky left-0 top-0 z-30 border-r border-b border-base bg-surface-2 p-3 text-xs font-bold text-primary">Chambre</div>
-              {days.map((day) => <div key={day} className="sticky top-0 z-20 border-b border-base bg-surface-2 p-3 text-center text-xs font-semibold capitalize text-primary">{formatDay(day)}</div>)}
+              <div className="sticky left-0 top-0 z-30 border-r border-b border-base bg-surface-2 p-2 text-xs font-bold text-primary">Chambre</div>
+              {days.map((day) => <div key={day} className="sticky top-0 z-20 border-b border-base bg-surface-2 p-2 text-center text-xs font-semibold capitalize text-primary">{formatDay(day)}</div>)}
               {filteredRooms.map((room) => (
                 <React.Fragment key={room.id}>
-                  <div className={`sticky left-0 z-10 flex min-h-16 items-center gap-2 border-r border-b border-base p-3 ${categoryStyles.get(room.id)?.row || roomCategoryStyles[0].row}`}>
-                    <DoorOpen size={16} className="text-accent" />
-                    <div>
-                      <p className="text-sm font-bold text-primary">{room.numero}</p>
-                      <p className="text-[10px] text-muted">{room.room_type?.nom || 'Type non défini'}</p>
-                    </div>
+                  <div title={room.room_type?.nom || 'Type non défini'} className={`sticky left-0 z-10 flex min-h-7 items-center gap-1.5 border-r border-b border-base px-2 py-0.5 ${categoryStyles.get(room.id)?.row || roomCategoryStyles[0].row}`}>
+                    <DoorOpen size={13} className="shrink-0 text-accent" />
+                    <p className="truncate text-xs font-bold text-primary">{room.numero}</p>
                   </div>
                   {days.map((day) => renderCell(room, day))}
                 </React.Fragment>
+              ))}
+            </div>
+            </div>
+            <div className="grid" style={{ gridTemplateColumns: `180px repeat(${days.length}, minmax(112px, 1fr))` }}>
+              <div className="sticky left-0 z-10 border-r border-t-2 border-base bg-emerald-500/20 px-2 py-2 text-xs font-bold text-primary">Disponibles</div>
+              {days.map((day, index) => (
+                <div key={`available-${day}`} className="border-t-2 border-base bg-emerald-500/15 p-2 text-center text-sm font-bold text-emerald-700" title={`${availableRoomCounts[index]} chambre(s) disponible(s)`}>
+                  {availableRoomCounts[index]}
+                </div>
               ))}
             </div>
           </div>
         </div>
       )}
       {!roomsLoading && !filteredRooms.length && <div className="py-8 text-center text-sm text-muted">Aucune chambre ne correspond aux filtres.</div>}
+      {historyOpen && (
+        <div className="overflow-hidden rounded-xl border border-base">
+          <div className="border-b border-base bg-surface-2 px-4 py-3">
+            <h4 className="flex items-center gap-2 text-sm font-bold text-primary"><History size={16} /> Historique du planning</h4>
+            <p className="mt-1 text-xs text-muted">Déplacements, changements de dates, maintenances et blocages avec leur motif et leur responsable.</p>
+          </div>
+          <div className="max-h-80 overflow-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="sticky top-0 bg-surface-2 text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Détail</th><th className="px-3 py-2">Motif</th><th className="px-3 py-2">Responsable</th></tr></thead>
+              <tbody>
+                {planningHistory.map((entry) => {
+                  const responsible = [entry.changed_by_prenom, entry.changed_by_nom].filter(Boolean).join(' ') || 'Utilisateur';
+                  const action = entry.action === 'RESERVATION_MOVE' ? 'Déplacement / dates'
+                    : entry.action === 'ROOM_BLOCK' ? 'Blocage'
+                      : entry.action === 'ROOM_MAINTENANCE' ? 'Maintenance' : 'Statut chambre';
+                  const detail = entry.action === 'RESERVATION_MOVE'
+                    ? `${[entry.client_prenom, entry.client_nom].filter(Boolean).join(' ') || `Réservation #${entry.reservation_id}`} · ${entry.old_room_numero || `#${entry.old_room_id}`} → ${entry.room_numero || `#${entry.room_id}`} · ${entry.old_date_arrivee ? formatDay(entry.old_date_arrivee.slice(0, 10)) : '—'} au ${entry.old_date_depart ? formatDay(entry.old_date_depart.slice(0, 10)) : '—'} → ${entry.new_date_arrivee ? formatDay(entry.new_date_arrivee.slice(0, 10)) : '—'} au ${entry.new_date_depart ? formatDay(entry.new_date_depart.slice(0, 10)) : '—'}`
+                    : `Chambre ${entry.room_numero || `#${entry.room_id}`} · ${entry.old_status || '—'} → ${entry.new_status || '—'}`;
+                  return <tr key={entry.id} className="border-t border-base align-top text-primary">
+                    <td className="whitespace-nowrap px-3 py-2">{new Date(entry.changed_at).toLocaleString('fr-FR')}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-semibold">{action}</td>
+                    <td className="px-3 py-2">{detail}</td>
+                    <td className="max-w-64 whitespace-normal px-3 py-2">{entry.reason}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{responsible}</td>
+                  </tr>;
+                })}
+                {!planningHistory.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted">Aucune action enregistrée pour le moment.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       {context && (
         <div className="fixed z-[80] w-60 rounded-xl border border-base bg-surface p-1.5 shadow-2xl" style={{ left: context.x, top: context.y }} onClick={(event) => event.stopPropagation()}>
           <div className="flex items-center justify-between border-b border-base px-3 py-2">
@@ -365,6 +456,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'MAINTENANCE' ? 'release' : 'maintenance')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><Wrench size={15} /> {context.room.statut === 'MAINTENANCE' ? 'Terminer maintenance' : 'Mettre en maintenance'}</button>
         </div>
       )}
+      {reasonRequest && <ReasonModal title={reasonRequest.title} isSubmitting={reasonSubmitting} onCancel={() => setReasonRequest(null)} onConfirm={(reason) => void confirmReason(reason)} />}
     </section>
   );
 };

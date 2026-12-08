@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Printer, RefreshCw } from 'lucide-react';
+import { Minus, Plus, Printer, RefreshCw } from 'lucide-react';
 import type { Reservation, Room } from '../../types/hotel.types';
+import { reservationService } from '../../services/reservation.service';
 
 interface Props {
   reservations: Reservation[];
@@ -22,6 +23,7 @@ const mealPlanLabel = (reservation: Reservation) => {
   const labels: Record<string, string> = {
     PETIT_DEJEUNER: 'PDJ inclus',
     BED_AND_BREAKFAST: 'Bed & Breakfast',
+    BED_EN_LIT: 'Bed en lit',
     DEMI_PENSION: 'Demi-pension',
     PENSION_COMPLETE: 'Pension complète',
     SANS_PENSION: 'Petit-déjeuner non inclus',
@@ -29,14 +31,21 @@ const mealPlanLabel = (reservation: Reservation) => {
   return labels[reservation.formule_repas || (reservation.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')] || '—';
 };
 
-const roomTypeCode = (room?: Room) => {
+
+const roomTypeCode = (room: Room | undefined, reservation: Reservation, occupantsCount: number) => {
   const type = String(room?.room_type?.nom || '').trim();
-  if (!type) return '—';
+  const clientType = String(reservation.client?.type_client || reservation.client_type_client || '').toUpperCase();
+  if (clientType === 'TOUR_OPERATEUR' && occupantsCount === 2) return 'TWIN';
+  if (occupantsCount === 1) return 'SGL';
+  if (occupantsCount === 2) return 'DBL';
+  if (occupantsCount === 3) return 'TPL';
+  if (!type) return room?.capacite === 1 ? 'SGL' : room?.capacite === 2 ? 'DBL' : room?.capacite === 3 ? 'TPL' : '—';
   const normalized = type.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (/appartement|apartment/.test(normalized)) return 'APT';
+  if (/twin/.test(normalized)) return 'TWIN';
   if (/single|simple|individuel/.test(normalized)) return 'SGL';
+  if (/triple|trip|trpl/.test(normalized)) return 'TPL';
   if (/double|deluxe|delux/.test(normalized)) return 'DBL';
-  return type.replace(/[^a-z0-9 ]/gi, '').split(/\s+/).map((part) => part[0]).join('').slice(0, 4).toUpperCase() || type.slice(0, 3).toUpperCase();
+  return room?.capacite === 1 ? 'SGL' : room?.capacite === 2 ? 'DBL' : room?.capacite === 3 ? 'TPL' : '—';
 };
 
 const sourceLabel = (reservation: Reservation) => {
@@ -62,6 +71,8 @@ const sortByRoom = (left: Reservation, right: Reservation, roomById: Map<number,
 
 export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refreshTrigger }) => {
   const [reportDate, setReportDate] = useState(localDate);
+  const [paxOverrides, setPaxOverrides] = useState<Record<number, number>>({});
+  const [savingPax, setSavingPax] = useState<number | null>(null);
   useEffect(() => {
     const timer = window.setInterval(() => setReportDate(localDate()), 60_000);
     return () => window.clearInterval(timer);
@@ -106,11 +117,16 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
     return assignedToRoom.length ? assignedToRoom : occupants;
   };
 
+  const isPublicClient = (reservation: Reservation) => {
+    const type = String(reservation.client?.type_client || reservation.client_type_client || '').toUpperCase();
+    return type === 'INDIVIDUEL' || (reservation.tarif_category === 'PUBLIC' && !['SOCIETE', 'TOUR_OPERATEUR'].includes(type));
+  };
   const occupantNames = (reservation: Reservation) => {
     const names = occupantsForRoom(reservation)
       .map((occupant) => [occupant.prenom, occupant.nom].filter(Boolean).join(' ').trim())
       .filter(Boolean);
     if (names.length) return names.join(', ');
+    if (isPublicClient(reservation)) return clientName(reservation);
     if (reservation.client?.type_client === 'SOCIETE' || reservation.client_type_client === 'SOCIETE') return 'Occupant non renseigné';
     return [reservation.client_prenom, reservation.client_nom].filter(Boolean).join(' ') || `Client #${reservation.client_id}`;
   };
@@ -118,13 +134,28 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
     [reservation.client?.prenom || reservation.client_prenom, reservation.client?.nom || reservation.client_nom]
       .filter(Boolean).join(' ') || `Client #${reservation.client_id}`;
   const adultCount = (reservation: Reservation) => {
-    const count = occupantsForRoom(reservation).length;
-    if (count) return count;
-    return reservation.client?.type_client === 'SOCIETE' || reservation.client_type_client === 'SOCIETE' ? 0 : 1;
+    const savedPax = Number(reservation.pax);
+    if (Number.isInteger(savedPax) && savedPax > 0) return savedPax;
+    const count = occupantsForRoom(reservation).length || (isPublicClient(reservation) ? 1 : 0);
+    return Math.max(1, count + Number(Boolean(reservation.lit_supplementaire)));
+  };
+  const paxCount = (reservation: Reservation) => paxOverrides[reservation.id] ?? adultCount(reservation);
+  const changePax = async (reservation: Reservation, delta: number) => {
+    const nextPax = paxCount(reservation) + delta;
+    if (nextPax < 1 || nextPax > 20 || savingPax !== null) return;
+    setSavingPax(reservation.id);
+    try {
+      await reservationService.updateReservation(reservation.id, { pax: nextPax });
+      setPaxOverrides((current) => ({ ...current, [reservation.id]: nextPax }));
+    } catch {
+      window.alert('Impossible d’enregistrer le nombre de PAX. Vérifiez la connexion et réessayez.');
+    } finally {
+      setSavingPax(null);
+    }
   };
 
   const renderSection = (title: string, rows: Reservation[]) => {
-    const adultTotal = rows.reduce((sum, reservation) => sum + adultCount(reservation), 0);
+    const adultTotal = rows.reduce((sum, reservation) => sum + paxCount(reservation), 0);
     return (
       <section className="rooming-print-area overflow-hidden rounded-2xl border border-base bg-surface">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-base bg-surface-2 px-4 py-3">
@@ -148,13 +179,23 @@ export const HotelRoomingList: React.FC<Props> = ({ reservations, rooms, refresh
             <tbody>
               {rows.length ? rows.map((reservation) => {
                 const room = roomById.get(reservation.room_id);
+                const reservationOccupants = occupantsForRoom(reservation);
+                const structureOccupantsCount = (reservationOccupants.length || (isPublicClient(reservation) ? 1 : 0))
+                  + Number(Boolean(reservation.lit_supplementaire));
                 return (
                   <tr key={reservation.id} className="text-primary hover:bg-surface-2/70">
                     <td className="border border-base px-3 py-2 font-semibold">{occupantNames(reservation)}</td>
-                    <td className="border border-base px-2 py-2 text-center">{roomTypeCode(room)}</td>
+                    <td className="border border-base px-2 py-2 text-center">{roomTypeCode(room, reservation, structureOccupantsCount)}</td>
                     <td className="border border-base px-2 py-2 text-center font-semibold">{room?.numero || reservation.room_numero || `#${reservation.room_id}`}</td>
                     <td className="border border-base px-2 py-2 text-center">1</td>
-                    <td className="border border-base px-2 py-2 text-center">{adultCount(reservation)}</td>
+                    <td className="border border-base px-2 py-2 text-center print:hidden">
+                      <div className="inline-flex items-center gap-1">
+                        <button type="button" aria-label="Retirer un PAX" title="Retirer un PAX" disabled={paxCount(reservation) <= 1 || savingPax !== null} onClick={() => void changePax(reservation, -1)} className="rounded border border-base p-1 text-secondary hover:bg-surface-2 disabled:opacity-40"><Minus size={12} /></button>
+                        <span className="min-w-5 font-semibold">{paxCount(reservation)}</span>
+                        <button type="button" aria-label="Ajouter un PAX" title="Ajouter un PAX" disabled={paxCount(reservation) >= 20 || savingPax !== null} onClick={() => void changePax(reservation, 1)} className="rounded border border-base p-1 text-secondary hover:bg-surface-2 disabled:opacity-40"><Plus size={12} /></button>
+                      </div>
+                    </td>
+                    <td className="hidden border border-base px-2 py-2 text-center print:table-cell">{paxCount(reservation)}</td>
                     <td className="border border-base px-2 py-2 text-center">{clientName(reservation)}</td>
                     <td className="border border-base px-2 py-2 text-center">{sourceLabel(reservation)}</td>
                     <td className="border border-base px-2 py-2 text-center">{mealPlanLabel(reservation)}</td>

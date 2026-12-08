@@ -83,13 +83,15 @@ export interface Reservation {
   reservation_group_id?: string | null;
   client_id: number;
   room_id: number;
+  pax?: number | null;
   date_arrivee: string;
   date_depart: string;
   pdj_inclus?: boolean;
-  formule_repas?: 'SANS_PENSION' | 'PETIT_DEJEUNER' | 'BED_AND_BREAKFAST' | 'DEMI_PENSION' | 'PENSION_COMPLETE';
+  formule_repas?: 'SANS_PENSION' | 'PETIT_DEJEUNER' | 'BED_AND_BREAKFAST' | 'BED_EN_LIT' | 'DEMI_PENSION' | 'PENSION_COMPLETE';
   pdj_article_nom?: string;
   pdj_tarif?: number;
   lit_bebe?: boolean;
+  lit_supplementaire?: boolean;
   moyen_paiement?: 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT' | 'CREDIT' | 'GRATUIT';
   montant_total: number | null;
   montant_brut?: number | null;
