@@ -73,6 +73,12 @@ const paymentMethodLabels: Record<string, string> = {
   ESPECES: 'Espèces', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money',
   CARTE: 'Carte bancaire', VIREMENT: 'Virement', CREDIT: 'Crédit', GRATUIT: 'Gratuit',
 };
+const cleanNamePart = (value: unknown) => {
+  const part = String(value ?? '').trim();
+  return ['null', 'undefined'].includes(part.toLowerCase()) ? '' : part;
+};
+const clientDisplayName = (client?: Pick<Client, 'prenom' | 'nom'> | null) =>
+  [cleanNamePart(client?.prenom), cleanNamePart(client?.nom)].filter(Boolean).join(' ');
 const dateKey = (value: string | Date) => {
   if (value instanceof Date) {
     const year = value.getFullYear();
@@ -278,7 +284,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     const laundry = formData.laundry_included ? Number(formData.laundry_price || 0) : 0;
     return {
       reservationId: initialData?.id,
-      clientName: selectedClient ? `${selectedClient.prenom || ''} ${selectedClient.nom || ''}`.trim() : '',
+      clientName: clientDisplayName(selectedClient),
       roomNumber: selectedRoom ? String(selectedRoom.numero) : '',
       dateArrivee: formData.date_arrivee,
       dateDepart: formData.date_depart,
@@ -690,6 +696,12 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (breakfastIncluded && tarifCategory === 'SOCIETE'
+      && !['Petit-déjeuner classique', 'Viennoiserie', 'Jus naturel', 'Yaourt'].includes(String(formData.pdj_article_nom || ''))) {
+      toast.error('Choisissez un seul élément du petit-déjeuner pour le client Société.');
+      return;
+    }
     
     if (!validateForm()) {
       toast.error('Veuillez corriger les erreurs du formulaire');
@@ -920,11 +932,11 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
             <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-accent-4 to-accent-5 border border-accent/20">
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-accent to-accent-600 flex items-center justify-center text-white font-bold text-base shadow-soft-sm">
-                  {selectedClient.prenom?.[0]}{selectedClient.nom?.[0] || 'C'}
+                  {cleanNamePart(selectedClient.prenom)[0]}{cleanNamePart(selectedClient.nom)[0] || 'C'}
                 </div>
                 <div className="flex-1">
                   <p className="text-primary font-semibold text-sm">
-                    {selectedClient.prenom} {selectedClient.nom}
+                    {clientDisplayName(selectedClient) || 'Client sans nom'}
                   </p>
                   <div className="flex flex-wrap gap-2 text-xs text-muted">
                     {selectedClient.telephone && (
@@ -1042,12 +1054,12 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                             type="button"
                             onClick={() => {
                               handleClientChange(client.id);
-                              setClientSearchTerm(`${client.prenom} ${client.nom}`);
+                              setClientSearchTerm(clientDisplayName(client));
                               setShowAllClients(false);
                             }}
                             className="block w-full px-3 py-2 text-left text-sm text-primary transition-colors hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
                           >
-                            {client.prenom} {client.nom} {client.telephone ? `- ${client.telephone}` : ''}
+                            {clientDisplayName(client) || 'Client sans nom'} {client.telephone ? `- ${client.telephone}` : ''}
                           </button>
                         ))}
                       {filteredClients.length === 0 && (
@@ -1427,28 +1439,25 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               </div>
               {breakfastIncluded && tarifCategory === 'SOCIETE' && (
                 <div className="space-y-2 rounded-xl border border-base p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Choix du menu petit-déjeuner</p>
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-accent/50 bg-accent/5 p-3 text-primary transition hover:bg-accent/10">
-                    <input
-                      type="checkbox"
-                      name="pdj-article-societe"
-                      checked={formData.pdj_article_nom === 'Petit-déjeuner continental'}
-                      onChange={(event) => setFormData((previous) => ({
-                        ...previous,
-                        pdj_article_nom: event.target.checked ? 'Petit-déjeuner continental' : '',
-                        pdj_tarif: event.target.checked ? 22000 : 0,
-                      }))}
-                      disabled={isSubmitting}
-                      className="mt-1 accent-amber-500"
-                    />
-                    <span className="flex-1">
-                      <span className="flex flex-wrap items-center justify-between gap-2 font-bold">
-                        <span>CONTINENTAL</span>
-                        <span>22 000 Ar</span>
-                      </span>
-                      <span className="mt-1 block text-sm text-secondary">Petit-déjeuner classique, viennoiserie, jus naturel, yaourt</span>
-                    </span>
-                  </label>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Choisissez un seul élément du petit-déjeuner · 22 000 Ar</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {['Petit-déjeuner classique', 'Viennoiserie', 'Jus naturel', 'Yaourt'].map((article) => (
+                      <label key={article} className="flex cursor-pointer items-center gap-2 rounded-lg border border-base px-3 py-2.5 text-sm text-primary transition hover:border-accent/60 hover:bg-accent/5">
+                        <input
+                          type="checkbox"
+                          checked={formData.pdj_article_nom === article}
+                          onChange={(event) => setFormData((previous) => ({
+                            ...previous,
+                            pdj_article_nom: event.target.checked ? article : '',
+                            pdj_tarif: event.target.checked ? 22000 : 0,
+                          }))}
+                          disabled={isSubmitting}
+                          className="accent-amber-500"
+                        />
+                        <span>{article}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
               )}
               <label className="flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary">
