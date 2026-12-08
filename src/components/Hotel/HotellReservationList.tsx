@@ -49,6 +49,7 @@ const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> 
   SANS_PENSION: 'Petit-déjeuner non inclus',
   PETIT_DEJEUNER: 'Petit-déjeuner',
   BED_AND_BREAKFAST: 'Bed & Breakfast',
+  BED_EN_LIT: 'Bed en lit',
   DEMI_PENSION: 'Demi-pension',
   PENSION_COMPLETE: 'Pension complète',
 };

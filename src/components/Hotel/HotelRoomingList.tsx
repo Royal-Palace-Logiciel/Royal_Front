@@ -22,6 +22,7 @@ const mealPlanLabel = (reservation: Reservation) => {
   const labels: Record<string, string> = {
     PETIT_DEJEUNER: 'PDJ inclus',
     BED_AND_BREAKFAST: 'Bed & Breakfast',
+    BED_EN_LIT: 'Bed en lit',
     DEMI_PENSION: 'Demi-pension',
     PENSION_COMPLETE: 'Pension complète',
     SANS_PENSION: 'Petit-déjeuner non inclus',

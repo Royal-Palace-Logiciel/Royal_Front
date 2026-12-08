@@ -1378,6 +1378,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   ['SANS_PENSION', 'Petit-déjeuner non inclus'],
                   ['PETIT_DEJEUNER', 'Petit-déjeuner inclus'],
                   ['BED_AND_BREAKFAST', 'Bed & Breakfast (B&B)'],
+                  ['BED_EN_LIT', 'Bed en lit'],
                   ['DEMI_PENSION', 'Demi-pension'],
                   ['PENSION_COMPLETE', 'Pension complète'],
                 ] as const).map(([formule, label]) => (
@@ -1397,7 +1398,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   </label>
                 ))}
               </div>
-              {breakfastIncluded && (
+              {breakfastIncluded && tarifCategory === 'SOCIETE' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block text-sm text-primary">Article petit-déjeuner
                     <input type="text" value={formData.pdj_article_nom || ''} onChange={(event) => setFormData((previous) => ({ ...previous, pdj_article_nom: event.target.value }))} className="input-field mt-1 w-full rounded-lg px-3 py-2.5 text-sm" placeholder="Petit-déjeuner continental" disabled={isSubmitting} />
