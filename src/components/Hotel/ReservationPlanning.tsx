@@ -61,27 +61,20 @@ const statusLabel: Record<Reservation['statut'], string> = {
 };
 
 const statusClass: Record<Reservation['statut'], string> = {
-  EN_ATTENTE: 'bg-amber-500/20 text-amber-700 border-amber-500/30',
-  CONFIRMEE: 'bg-blue-500/20 text-blue-700 border-blue-500/30',
-  CHECKED_IN: 'bg-emerald-500/20 text-emerald-700 border-emerald-500/30',
-  EN_COURS: 'bg-emerald-500/20 text-emerald-700 border-emerald-500/30',
+  EN_ATTENTE: 'bg-white text-amber-800 border-amber-600',
+  CONFIRMEE: 'bg-amber-100 text-amber-900 border-amber-300',
+  CHECKED_IN: 'bg-blue-100 text-blue-900 border-blue-300',
+  EN_COURS: 'bg-blue-100 text-blue-900 border-blue-300',
   ANNULEE: 'bg-red-500/20 text-red-700 border-red-500/30',
   TERMINEE: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
   NO_SHOW: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
 };
 
-const roomCategoryStyles = [
-  { label: 'Bleu', row: 'bg-blue-500/25', cell: 'bg-blue-500/15', border: 'border-blue-600', dot: 'bg-blue-600' },
-  { label: 'Vert', row: 'bg-emerald-500/25', cell: 'bg-emerald-500/15', border: 'border-emerald-600', dot: 'bg-emerald-600' },
-  { label: 'Violet', row: 'bg-violet-500/25', cell: 'bg-violet-500/15', border: 'border-violet-600', dot: 'bg-violet-600' },
-  { label: 'Orange', row: 'bg-orange-500/25', cell: 'bg-orange-500/15', border: 'border-orange-600', dot: 'bg-orange-600' },
-  { label: 'Rose', row: 'bg-rose-500/25', cell: 'bg-rose-500/15', border: 'border-rose-600', dot: 'bg-rose-600' },
-  { label: 'Cyan', row: 'bg-cyan-500/25', cell: 'bg-cyan-500/15', border: 'border-cyan-600', dot: 'bg-cyan-600' },
-  { label: 'Jaune', row: 'bg-yellow-500/25', cell: 'bg-yellow-500/15', border: 'border-yellow-600', dot: 'bg-yellow-600' },
-  { label: 'Indigo', row: 'bg-indigo-500/25', cell: 'bg-indigo-500/15', border: 'border-indigo-600', dot: 'bg-indigo-600' },
-  { label: 'Teal', row: 'bg-teal-500/25', cell: 'bg-teal-500/15', border: 'border-teal-600', dot: 'bg-teal-600' },
-  { label: 'Fuchsia', row: 'bg-fuchsia-500/25', cell: 'bg-fuchsia-500/15', border: 'border-fuchsia-600', dot: 'bg-fuchsia-600' },
-];
+const roomCategoryStyles = { row: 'bg-white', cell: 'bg-white', border: 'border-amber-300' };
+const roomStatusColor: Record<string, string> = {
+  LIBRE: '#2E8B57', RESERVEE: '#C9962B', OCCUPEE: '#1F4E99', NETTOYAGE: '#D9772B',
+  MAINTENANCE: '#6E4FA3', HORS_SERVICE: '#B3261E',
+};
 
 const clientName = (reservation: Reservation) => [reservation.client?.prenom, reservation.client?.nom]
   .filter(Boolean)
@@ -111,9 +104,15 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   ), [anchorDate, viewMode]);
 
   const filteredRooms = rooms.filter((room) =>
-    (!search || room.numero.toLowerCase().includes(search.toLowerCase()))
+    (!search || room.numero.toLowerCase().includes(search.toLowerCase())
+      || reservations.some((reservation) => reservation.room_id === room.id && clientName(reservation).toLowerCase().includes(search.toLowerCase())))
     && (roomStatusFilter === 'TOUS' || room.statut === roomStatusFilter)
   ).sort((left, right) => left.numero.localeCompare(right.numero, undefined, { numeric: true, sensitivity: 'base' }));
+  const roomGroups = Array.from(filteredRooms.reduce((groups, room) => {
+    const name = room.room_type?.nom || 'Autres chambres';
+    groups.set(name, [...(groups.get(name) || []), room]);
+    return groups;
+  }, new Map<string, Room[]>()).entries());
   const filteredReservations = reservations.filter((reservation) =>
     statusFilter === 'TOUS' || reservation.statut === statusFilter
   );
@@ -124,7 +123,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const categoryStyles = useMemo(() => {
     return new Map(filteredRooms.map((room) => [
       room.id,
-      roomCategoryStyles[Number(room.numero.trim().match(/^\d/)?.[0] || 0)],
+      roomCategoryStyles,
     ]));
   }, [filteredRooms]);
   const selectedRooms = filteredRooms.filter((room) =>
@@ -287,7 +286,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const renderCell = (room: Room, day: string) => {
     const reservation = reservationForCell(filteredReservations, room.id, day);
     const isRoomUnavailable = room.statut === 'HORS_SERVICE' || room.statut === 'MAINTENANCE';
-    const categoryStyle = categoryStyles.get(room.id) || roomCategoryStyles[0];
+    const categoryStyle = categoryStyles.get(room.id) || roomCategoryStyles;
     return (
       <button
         type="button"
@@ -317,11 +316,11 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           event.preventDefault();
           if (draggedReservation && !reservation && !isRoomUnavailable && !busy) void moveReservation(draggedReservation, room, day);
         }}
-        className={`relative min-h-7 min-w-28 border-r border-b border-base p-0.5 text-left transition-colors hover:bg-accent/10 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-500/5' : reservation ? categoryStyle.cell : 'bg-surface'}`}
+        className={`relative min-h-10 min-w-28 border-r border-b border-base p-1 text-left transition-colors hover:bg-amber-50 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-50' : reservation ? categoryStyle.cell : 'bg-white'}`}
         title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
-          <span className={`block rounded-md border-l-4 border-y border-r px-1 py-0.5 text-[10px] font-semibold leading-3 ${categoryStyle.border} ${statusClass[reservation.statut]}`}>
+          <span className={`block rounded-md border px-1.5 py-1 text-[10px] font-semibold leading-3 ${categoryStyle.border} ${statusClass[reservation.statut]}`}>
             <span className="block truncate">{clientName(reservation)}</span>
             <span className="block truncate text-[9px] font-normal leading-3">{statusLabel[reservation.statut]}</span>
           </span>
@@ -335,34 +334,37 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-base bg-surface p-3 md:p-5">
+    <section className="hotel-planning space-y-4 rounded-2xl border border-base bg-surface p-3 md:p-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h3 className="flex items-center gap-2 text-lg font-bold text-primary"><CalendarDays size={20} className="text-accent" /> Planning des réservations</h3>
-          <p className="text-xs text-muted">Glissez une réservation vers une chambre et une date libres pour déplacer le séjour. La durée est conservée.</p>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">Hôtel · {rooms.length} chambres</p>
+          <h3 className="flex items-center gap-2 text-2xl font-semibold text-primary" style={{ fontFamily: 'Playfair Display, Georgia, serif' }}><CalendarDays size={20} className="text-accent" /> Planning</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setHistoryOpen((open) => !open)} className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ${historyOpen ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}><History size={14} /> Historique</button>
-          <button type="button" onClick={() => { setIsMultiSelectMode((active) => !active); setSelectedCells(new Set()); }} className={`rounded-lg px-3 py-2 text-xs font-medium ${isMultiSelectMode ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>{isMultiSelectMode ? 'Terminer la sélection' : 'Sélection multiple'}</button>
-          <button type="button" onClick={() => setViewMode('grid')} className={`rounded-lg px-3 py-2 text-xs font-medium ${viewMode === 'grid' ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>14 jours</button>
-          <button type="button" onClick={() => setViewMode('month')} className={`rounded-lg px-3 py-2 text-xs font-medium ${viewMode === 'month' ? 'bg-accent text-black' : 'bg-surface-2 text-muted'}`}>Mois</button>
-          <button type="button" onClick={() => { void Promise.all([loadRooms(), loadReservations()]); }} className="rounded-lg bg-surface-2 p-2 text-muted hover:text-primary" title="Actualiser"><RefreshCw size={16} /></button>
+          <button type="button" onClick={() => setHistoryOpen((open) => !open)} className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium ${historyOpen ? 'border-amber-800 bg-amber-800 text-white' : 'border-base bg-white text-muted'}`}><History size={14} /> Historique</button>
+          <button type="button" onClick={() => { setIsMultiSelectMode((active) => !active); setSelectedCells(new Set()); }} className={`rounded-lg border px-3 py-2 text-xs font-medium ${isMultiSelectMode ? 'border-amber-800 bg-amber-800 text-white' : 'border-base bg-white text-muted'}`}>{isMultiSelectMode ? 'Terminer la sélection' : 'Sélection multiple'}</button>
+          <div className="flex gap-1 rounded-lg bg-stone-100 p-1">
+            <button type="button" onClick={() => setViewMode('grid')} className={`rounded-md px-3 py-2 text-xs font-semibold ${viewMode === 'grid' ? 'bg-white text-primary shadow-sm' : 'text-muted'}`}>14 jours</button>
+            <button type="button" onClick={() => setViewMode('month')} className={`rounded-md px-3 py-2 text-xs font-semibold ${viewMode === 'month' ? 'bg-white text-primary shadow-sm' : 'text-muted'}`}>Mois</button>
+          </div>
+          <button type="button" onClick={() => { void Promise.all([loadRooms(), loadReservations()]); }} className="rounded-lg border border-base bg-white p-2 text-muted hover:text-primary" title="Actualiser"><RefreshCw size={16} /></button>
         </div>
       </div>
-      <div className="grid gap-2 md:grid-cols-4">
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une chambre..." className="input-field rounded-lg px-3 py-2 text-sm" />
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input-field rounded-lg px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Chambre ou client" className="input-field min-w-52 rounded-lg border border-base bg-white px-3 py-2 text-sm" />
+        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input-field min-w-48 rounded-lg border border-base bg-white px-3 py-2 text-sm">
           <option value="TOUS">Toutes les réservations</option>
           {Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="input-field rounded-lg px-3 py-2 text-sm">
+        <select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="input-field min-w-44 rounded-lg border border-base bg-white px-3 py-2 text-sm">
           <option value="TOUS">Tous les états chambre</option>
           {['LIBRE', 'RESERVEE', 'OCCUPEE', 'NETTOYAGE', 'MAINTENANCE', 'HORS_SERVICE'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
         </select>
-        <div className="flex items-center justify-between rounded-lg bg-surface-2 px-2">
-          <button type="button" onClick={() => movePeriod(-1)} className="p-2 text-muted hover:text-primary"><ChevronLeft size={17} /></button>
-          <span className="text-xs font-semibold capitalize text-primary">{viewMode === 'grid' ? `${formatDay(days[0])} - ${formatDay(days[days.length - 1])}` : formatMonth(days[0])}</span>
-          <button type="button" onClick={() => movePeriod(1)} className="p-2 text-muted hover:text-primary"><ChevronRight size={17} /></button>
+        <div className="ml-auto flex items-center gap-1">
+          <button type="button" onClick={() => movePeriod(-1)} className="rounded-lg border border-base bg-white p-2 text-muted hover:text-primary" aria-label="Période précédente"><ChevronLeft size={17} /></button>
+          <span className="min-w-40 text-center text-xs font-semibold capitalize text-primary">{viewMode === 'grid' ? `${formatDay(days[0])} - ${formatDay(days[days.length - 1])}` : formatMonth(days[0])}</span>
+          <button type="button" onClick={() => movePeriod(1)} className="rounded-lg border border-base bg-white p-2 text-muted hover:text-primary" aria-label="Période suivante"><ChevronRight size={17} /></button>
+          <button type="button" onClick={() => setAnchorDate(dateKey(new Date()))} className="rounded-lg border border-base bg-white px-3 py-2 text-xs font-semibold text-primary">Aujourd'hui</button>
         </div>
         {selectedCells.size > 0 && (
           <div className="flex flex-col gap-2 rounded-xl border border-accent/30 bg-accent/5 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -380,28 +382,37 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           </div>
         )}
       </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
+        {[['#DCE6F7', 'En maison'], ['#F6EDD9', 'Confirmée'], ['#FFFFFF', 'En attente'], ['#FDF1EC', 'Anomalie']].map(([color, label]) => <span key={label} className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border" style={{ background: color, borderColor: label === 'En attente' ? '#C9962B' : '#DDD7C8' }} />{label}</span>)}
+      </div>
       {(roomsLoading || reservationsLoading) ? <div className="flex items-center justify-center py-12 text-muted"><Clock3 className="mr-2 animate-pulse" size={18} /> Chargement du planning...</div> : (
         <div className="overflow-x-auto overflow-y-hidden rounded-xl border border-base">
           <div className="min-w-max">
             <div className="h-[calc(92vh-42px)] overflow-y-auto">
             <div className="grid" style={{ gridTemplateColumns: `180px repeat(${days.length}, minmax(112px, 1fr))` }}>
               <div className="sticky left-0 top-0 z-30 border-r border-b border-base bg-surface-2 p-2 text-xs font-bold text-primary">Chambre</div>
-              {days.map((day) => <div key={day} className="sticky top-0 z-20 border-b border-base bg-surface-2 p-2 text-center text-xs font-semibold capitalize text-primary">{formatDay(day)}</div>)}
-              {filteredRooms.map((room) => (
-                <React.Fragment key={room.id}>
-                  <div title={room.room_type?.nom || 'Type non défini'} className={`sticky left-0 z-10 flex min-h-7 items-center gap-1.5 border-r border-b border-base px-2 py-0.5 ${categoryStyles.get(room.id)?.row || roomCategoryStyles[0].row}`}>
-                    <DoorOpen size={13} className="shrink-0 text-accent" />
-                    <p className="truncate text-xs font-bold text-primary">{room.numero}</p>
+              {days.map((day) => {
+                const isToday = day === dateKey(new Date());
+                const isWeekend = [0, 6].includes(parseDate(day).getDay());
+                return <div key={day} className="sticky top-0 z-20 border-b-2 p-2 text-center capitalize" style={{ background: isToday ? '#F6EDD9' : isWeekend ? '#F8F6F1' : '#FAF9F6', borderColor: isToday ? '#8C6A1F' : '#E7E3D9' }}><span className="block text-[10px] text-muted">{parseDate(day).toLocaleDateString('fr-FR', { weekday: 'short' })}</span><strong className="text-sm" style={{ color: isToday ? '#7A5A12' : '#1D1B16' }}>{parseDate(day).getDate()}</strong></div>;
+              })}
+              {roomGroups.map(([groupName, groupRooms]) => <React.Fragment key={groupName}>
+                <div className="bg-stone-50 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-muted" style={{ gridColumn: '1 / -1' }}>{groupName}</div>
+                {groupRooms.map((room) => <React.Fragment key={room.id}>
+                  <div title={room.room_type?.nom || 'Type non défini'} className="sticky left-0 z-10 flex min-h-10 items-center gap-2 border-r border-b border-base bg-white px-2 py-1">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: roomStatusColor[String(room.statut).toUpperCase()] || '#8A8A8A' }} />
+                    <span className="truncate text-xs font-bold text-primary">{room.numero}</span>
+                    <span className="ml-auto truncate text-[10px] text-muted">{room.room_type?.nom || ''}</span>
                   </div>
                   {days.map((day) => renderCell(room, day))}
-                </React.Fragment>
-              ))}
+                </React.Fragment>)}
+              </React.Fragment>)}
             </div>
             </div>
             <div className="grid" style={{ gridTemplateColumns: `180px repeat(${days.length}, minmax(112px, 1fr))` }}>
-              <div className="sticky left-0 z-10 border-r border-t-2 border-base bg-emerald-500/20 px-2 py-2 text-xs font-bold text-primary">Disponibles</div>
+              <div className="sticky left-0 z-10 border-r border-t-2 border-base bg-green-50 px-2 py-2 text-xs font-bold text-primary">Disponibles</div>
               {days.map((day, index) => (
-                <div key={`available-${day}`} className="border-t-2 border-base bg-emerald-500/15 p-2 text-center text-sm font-bold text-emerald-700" title={`${availableRoomCounts[index]} chambre(s) disponible(s)`}>
+                <div key={`available-${day}`} className="border-t-2 border-base bg-green-50 p-2 text-center text-sm font-bold text-green-800" title={`${availableRoomCounts[index]} chambre(s) disponible(s)`}>
                   {availableRoomCounts[index]}
                 </div>
               ))}
