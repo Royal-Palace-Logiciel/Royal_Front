@@ -75,6 +75,19 @@ const minibarConsumedOn = async (reservation: Reservation, date: string) => {
 const minibarInvoiceTotal = (invoice: any) => (invoice?.items || [])
   .filter((item: any) => /mini[\s-]?bar/i.test(String(item.description || '')))
   .reduce((sum: number, item: any) => sum + Number(item.montant ?? Number(item.quantite || 0) * Number(item.prix_unitaire || 0)), 0);
+
+const reservationPoolTotal = (reservation: Reservation) => {
+  let extras: any = reservation.services_extras;
+  if (typeof extras === 'string') {
+    try { extras = JSON.parse(extras); } catch { extras = []; }
+  }
+  return (Array.isArray(extras) ? extras : [])
+    .filter((item) => String(item.type || '').toUpperCase() === 'PISCINE_SPA')
+    .reduce((sum, item) => sum + Math.max(0, Number(item.prix) || 0), 0);
+};
+
+const reservationInvoiceTotal = (reservation: Reservation, invoiceAmount?: number | null) =>
+  Math.max(Number(invoiceAmount) || 0, Number(reservation.montant_total) || 0);
 export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, rooms, refreshTrigger }) => {
   const [reportDate, setReportDate] = useState(localDate);
   const [stays, setStays] = useState<Stay[]>([]);
@@ -231,8 +244,8 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
         const width = report.internal.pageSize.getWidth();
         const height = report.internal.pageSize.getHeight();
         const margin = 12;
-        const columns = [25, 37, 18, 14, 9, 20, 25, 34];
-        const headings = ['Arriv./Dép.', 'Nom du client', 'N° Fact.', 'Ch.', 'AD', 'Montant facture', 'Montant minibar', 'Paiement'];
+        const columns = [23, 34, 17, 12, 8, 19, 15, 21, 23];
+        const headings = ['Arriv./Dép.', 'Nom du client', 'N° Fact.', 'Ch.', 'AD', 'Montant facture', 'Piscine', 'Montant minibar', 'Paiement'];
         const dailyStayEvents = pdfStays.filter((stay) => String(stay.checkout_at || '').slice(0, 10) === reportDate);
         const reportReservations = new Map<number, Reservation>();
         dailyStayEvents.forEach((stay) => {
@@ -284,7 +297,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
           const invoices = await reservationService.getHotelInvoices(reservation.id).catch(() => []);
           const invoice = Array.isArray(invoices) ? invoices.find((item: any) => item.invoice_type === 'FINALE') || invoices[0] : invoices;
           const minibarTotal = Math.max(await minibarConsumedOn(reservation, reportDate), minibarInvoiceTotal(invoice));
-          return { stay, reservation, pax, client, dayModes, labelModes, minibarTotal, invoiceNumber: invoice?.numero || `#${reservation.id}`, amount: Number(invoice?.montant_total ?? reservation.montant_total ?? 0) };
+          return { stay, reservation, pax, client, dayModes, labelModes, minibarTotal, poolTotal: reservationPoolTotal(reservation), invoiceNumber: invoice?.numero || `#${reservation.id}`, amount: Number(invoice?.montant_total ?? reservation.montant_total ?? 0) };
         }));
         const drawHeading = (continued = false) => {
           report.setFont('times', 'bold'); report.setFontSize(13); report.setTextColor(20, 20, 20);
@@ -313,7 +326,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
             item.client,
             item.invoiceNumber,
             String(roomById.get(item.reservation.room_id)?.numero || item.reservation.room?.numero || `#${item.reservation.room_id}`), String(item.pax),
-            formatCurrency(item.amount), formatCurrency(item.minibarTotal), item.labelModes,
+            formatCurrency(item.amount), formatCurrency(item.poolTotal), formatCurrency(item.minibarTotal), item.labelModes,
           ].map((value, index) => report.splitTextToSize(value, columns[index] - 3) as string[]);
           const rowHeight = Math.max(10, ...cells.map((lines) => lines.length * 4 + 4));
           if (y + rowHeight > height - 42) { report.addPage(); drawHeading(true); y = drawColumns(47); }
@@ -339,7 +352,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
           y += rowHeight;
         });
         pdfPoolSales.forEach((sale) => {
-          const values = ['Piscine', sale.lignes.map((line) => `${line.quantite} x ${line.nom}`).join(', '), `PISC-${sale.id}`, sale.chambre || '—', '—', formatCurrency(sale.montant), '—', SPA_PAYMENT_LABELS[sale.moyenPaiement] || sale.moyenPaiement];
+          const values = ['Piscine', sale.lignes.map((line) => `${line.quantite} x ${line.nom}`).join(', '), `PISC-${sale.id}`, sale.chambre || '—', '—', formatCurrency(sale.montant), formatCurrency(sale.montant), '—', SPA_PAYMENT_LABELS[sale.moyenPaiement] || sale.moyenPaiement];
           const cells = values.map((value, index) => report.splitTextToSize(value, columns[index] - 3) as string[]);
           const rowHeight = Math.max(10, ...cells.map((lines) => lines.length * 4 + 4));
           if (y + rowHeight > height - 42) { report.addPage(); drawHeading(true); y = drawColumns(47); }
@@ -460,7 +473,8 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
           `${displayDate(reservation.date_arrivee || '')} au ${displayDate(stay?.checkout_at || reservation.date_depart || reportDate)}`,
           occupantDisplay, invoice?.numero || `#${reservation.id}`, room,
           occupantNames.length || (['SOCIETE', 'TOUR_OPERATEUR', 'ONG', 'PNUD', 'OMS', 'OIT'].includes(String(client?.type_client || '').toUpperCase()) ? 0 : 1),
-          Number(invoice?.montant_total ?? reservation.montant_total ?? 0),
+          reservationInvoiceTotal(reservation, invoice?.montant_total),
+          reservationPoolTotal(reservation),
           roomMinibarTotal,
           paymentLabel,
         ];
@@ -489,10 +503,10 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
       };
       const rows: unknown[][] = [
         ['ROYAL PALACE'], ['RÉSERVATIONS ET DÉPARTS DU', displayDate(reportDate)], [],
-        ['Arrivée / Départ', 'Nom du client / occupant', 'N° Facture', 'Chambre', 'AD', 'Montant facture (MGA)', 'Montant minibar (MGA)', 'Paiement'],
+        ['Arrivée / Départ', 'Nom du client / occupant', 'N° Facture', 'Chambre', 'AD', 'Montant facture (MGA)', 'Piscine (MGA)', 'Montant minibar (MGA)', 'Paiement'],
         ...detailRows.filter((row): row is Array<string | number> => row !== null),
-        ...sales.map((sale) => ['Frigo réception', String(sale.description || '').replace(/^Mini-bar\s*[:-]?\s*/i, ''), `FR-${sale.id}`, '', '', Number(sale.montant || 0), '', sale.moyen_paiement || '']),
-        ...poolSalesForDay.map((sale) => ['Piscine', sale.lignes.map((line) => `${line.quantite} x ${line.nom}`).join(', '), `PISC-${sale.id}`, sale.chambre || '', '', Number(sale.montant || 0), '', SPA_PAYMENT_LABELS[sale.moyenPaiement] || sale.moyenPaiement]),
+        ...sales.map((sale) => ['Frigo réception', String(sale.description || '').replace(/^Mini-bar\s*[:-]?\s*/i, ''), `FR-${sale.id}`, '', '', Number(sale.montant || 0), '', '', sale.moyen_paiement || '']),
+        ...poolSalesForDay.map((sale) => ['Piscine', sale.lignes.map((line) => `${line.quantite} x ${line.nom}`).join(', '), `PISC-${sale.id}`, sale.chambre || '', '', Number(sale.montant || 0), sale.moyenPaiement === 'CHAMBRE' ? Number(sale.montant || 0) : '', '', SPA_PAYMENT_LABELS[sale.moyenPaiement] || sale.moyenPaiement]),
         [], ['TOTAL RECETTES ESPÈCES DU', displayDate(reportDate), reportTotals.get('ESPECES') || 0],
         ...paymentSummaryRows(reportTotals).filter(([label]) => label !== 'Espèces'),
         ['Total général encaissé + crédit', [...reportTotals.values()].reduce((sum, amount) => sum + amount, 0)],
@@ -543,6 +557,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
               <th className="border border-base px-3 py-3">Ch.</th>
               <th className="border border-base px-3 py-3">Pax</th>
               <th className="border border-base px-3 py-3">Montant facture</th>
+              <th className="border border-base px-3 py-3">Piscine</th>
               <th className="border border-base px-3 py-3">Montant minibar</th>
               <th className="border border-base px-3 py-3">Paiement</th>
             </tr>
@@ -571,7 +586,8 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
                   <td className="border border-base px-3 py-3">{invoiceDetails.get(reservation.id)?.numero || `#${reservation.id}`}</td>
                   <td className="border border-base px-3 py-3">{roomNumber(reservation)}</td>
                   <td className="border border-base px-3 py-3">{roomOccupants.length || (isCompany ? 0 : 1)}</td>
-                  <td className="border border-base px-3 py-3 font-semibold">{formatCurrency(invoiceDetails.get(reservation.id)?.montant || reservation.montant_total || 0)}</td>
+                  <td className="border border-base px-3 py-3 font-semibold">{formatCurrency(reservationInvoiceTotal(reservation, invoiceDetails.get(reservation.id)?.montant))}</td>
+                  <td className="border border-base px-3 py-3">{formatCurrency(reservationPoolTotal(reservation))}</td>
                   <td className="border border-base px-3 py-3">{formatCurrency(Math.max(roomMinibarTotals.get(reservation.id) || 0, invoiceDetails.get(reservation.id)?.minibar || 0))}</td>
                   <td className="border border-base px-3 py-3">{paymentLabel}</td>
                 </tr>
@@ -586,6 +602,7 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
                 <td className="border border-base px-3 py-3">—</td>
                 <td className="border border-base px-3 py-3 font-semibold">{formatCurrency(Number(sale.montant || 0))}</td>
                 <td className="border border-base px-3 py-3">—</td>
+                <td className="border border-base px-3 py-3">—</td>
                 <td className="border border-base px-3 py-3">{sale.moyen_paiement || '—'}</td>
               </tr>
             ))}
@@ -597,11 +614,12 @@ export const HotelDailyOperationsReport: React.FC<Props> = ({ reservations, room
                 <td className="border border-base px-3 py-3">{sale.chambre || '—'}</td>
                 <td className="border border-base px-3 py-3">—</td>
                 <td className="border border-base px-3 py-3 font-semibold">{formatCurrency(sale.montant)}</td>
+                <td className="border border-base px-3 py-3">{formatCurrency(sale.montant)}</td>
                 <td className="border border-base px-3 py-3">—</td>
                 <td className="border border-base px-3 py-3">{SPA_PAYMENT_LABELS[sale.moyenPaiement] || sale.moyenPaiement}</td>
               </tr>
             ))}
-            {!loading && dailyReportReservations.length === 0 && minibarSales.length === 0 && poolSales.length === 0 && <tr><td colSpan={8} className="border border-base px-3 py-8 text-muted">Aucun départ, paiement ou commande enregistrée pour cette journée.</td></tr>}
+            {!loading && dailyReportReservations.length === 0 && minibarSales.length === 0 && poolSales.length === 0 && <tr><td colSpan={9} className="border border-base px-3 py-8 text-muted">Aucun départ, paiement ou commande enregistrée pour cette journée.</td></tr>}
           </tbody>
         </table>
       </div>

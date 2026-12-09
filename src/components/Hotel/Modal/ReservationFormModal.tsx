@@ -68,7 +68,7 @@ const newExtraService = (type: ReservationExtraService['type'], date = ''): Rese
 const extraServiceKey = (item: ReservationExtraService) =>
   `${item.type}|${String(item.description || '').trim().toLowerCase()}|${item.date || ''}|${Number(item.prix) || 0}`;
 const extraServiceLabel = (item: ReservationExtraService) =>
-  `${item.type === 'TRANSFERT' ? 'Transfert' : 'Excursion'}${item.description ? ` : ${item.description}` : ''}`;
+  `${item.type === 'TRANSFERT' ? 'Transfert' : item.type === 'EXCURSION' ? 'Excursion' : 'Piscine SPA'}${item.description ? ` : ${item.description}` : ''}`;
 const paymentMethodLabels: Record<string, string> = {
   ESPECES: 'Espèces', TPE: 'TPE', MVOLA: 'MVola', ORANGE_MONEY: 'Orange Money',
   CARTE: 'Carte bancaire', VIREMENT: 'Virement', CREDIT: 'Crédit', GRATUIT: 'Gratuit',
@@ -1480,54 +1480,37 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               </label>
             </div>
 
-            {/* Transferts & excursions */}
+            {/* Piscine SPA */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-sm font-medium text-primary">
-                  <Car size={14} className="inline mr-1.5" />
-                  Transferts & excursions
+                  Piscine SPA
                 </label>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setExtraServices(prev => [...prev, newExtraService('TRANSFERT', formData.date_arrivee || '')])}
+                    onClick={() => setExtraServices(prev => [...prev, { ...newExtraService('PISCINE_SPA'), description: 'Entrées piscine SPA' }])}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-base text-xs font-medium text-primary hover:bg-surface-2 transition-all"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || extraServices.some(item => item.type === 'PISCINE_SPA')}
                   >
-                    <Plus size={13} /> <Car size={13} /> Transfert
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setExtraServices(prev => [...prev, newExtraService('EXCURSION')])}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-base text-xs font-medium text-primary hover:bg-surface-2 transition-all"
-                    disabled={isSubmitting}
-                  >
-                    <Plus size={13} /> <MapPin size={13} /> Excursion
+                    <Plus size={13} /> Ajouter la piscine
                   </button>
                 </div>
               </div>
 
               {extraServices.length === 0 ? (
-                <p className="text-xs text-muted">Aucun transfert ni excursion. Utilisez les boutons ci-dessus pour en ajouter.</p>
+                <p className="text-xs text-muted">Aucune entrée piscine ajoutée.</p>
               ) : (
                 <div className="space-y-2">
                   {extraServices.map((item, index) => (
                     <div key={index} className="rounded-lg border border-base bg-surface-2 p-3 space-y-2">
                       <div className="flex items-center gap-2">
-                        <select
-                          value={item.type}
-                          onChange={(e) => updateExtraService(index, { type: e.target.value as ReservationExtraService['type'] })}
-                          className="input-field text-sm py-2 px-2.5 rounded-lg"
-                          disabled={isSubmitting}
-                        >
-                          <option value="TRANSFERT">🚗 Transfert</option>
-                          <option value="EXCURSION">🗺️ Excursion</option>
-                        </select>
+                        <span className="px-2.5 text-sm font-medium text-primary whitespace-nowrap">{extraServiceLabel(item)}</span>
                         <input
                           type="text"
                           value={item.description}
                           onChange={(e) => updateExtraService(index, { description: e.target.value })}
-                          placeholder={item.type === 'TRANSFERT' ? 'Ex. Aéroport → Hôtel' : 'Ex. Visite de Nosy Komba'}
+                          placeholder={item.type === 'TRANSFERT' ? 'Ex. Aéroport → Hôtel' : item.type === 'EXCURSION' ? 'Ex. Visite de Nosy Komba' : 'Entrées piscine SPA'}
                           className={`input-field flex-1 min-w-0 text-sm py-2 px-3 rounded-lg ${errors[`extra_${index}`] ? 'border-red-500' : ''}`}
                           disabled={isSubmitting}
                         />
@@ -1546,7 +1529,26 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                           <Trash2 size={15} />
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {item.type === 'PISCINE_SPA' ? (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <label className="text-xs text-muted">Adultes (15 000 Ar)
+                            <input type="number" min="0" value={Number(item.description.match(/(\d+) adulte/)?.[1] || 0)}
+                              onChange={(e) => { const adults = Math.max(0, Number(e.target.value) || 0); const children = Number(item.description.match(/(\d+) enfant/)?.[1] || 0); const offered = item.description.includes('Offert'); updateExtraService(index, { description: `${offered ? 'Offert — ' : ''}${adults} adulte(s), ${children} enfant(s)`, personnes: adults + children, prix: offered ? 0 : adults * 15000 + children * 10000 }); }}
+                              className="input-field w-full text-sm py-2 px-2.5 rounded-lg mt-1" disabled={isSubmitting} />
+                          </label>
+                          <label className="text-xs text-muted">Enfants (10 000 Ar)
+                            <input type="number" min="0" value={Number(item.description.match(/(\d+) enfant/)?.[1] || 0)}
+                              onChange={(e) => { const children = Math.max(0, Number(e.target.value) || 0); const adults = Number(item.description.match(/(\d+) adulte/)?.[1] || 0); const offered = item.description.includes('Offert'); updateExtraService(index, { description: `${offered ? 'Offert — ' : ''}${adults} adulte(s), ${children} enfant(s)`, personnes: adults + children, prix: offered ? 0 : adults * 15000 + children * 10000 }); }}
+                              className="input-field w-full text-sm py-2 px-2.5 rounded-lg mt-1" disabled={isSubmitting} />
+                          </label>
+                          <label className="text-xs text-muted">Accès client hébergé
+                            <select value={item.description.includes('Offert') ? 'OFFERT' : 'PAYANT'} onChange={(e) => { const offered = e.target.value === 'OFFERT'; const adults = Number(item.description.match(/(\d+) adulte/)?.[1] || 0); const children = Number(item.description.match(/(\d+) enfant/)?.[1] || 0); updateExtraService(index, { description: `${offered ? 'Offert — ' : ''}${adults} adulte(s), ${children} enfant(s)`, personnes: adults + children, prix: offered ? 0 : adults * 15000 + children * 10000 }); }} className="input-field w-full text-sm py-2 px-2.5 rounded-lg mt-1" disabled={isSubmitting}>
+                              <option value="PAYANT">Tarif normal</option><option value="OFFERT">Offert (client en chambre)</option>
+                            </select>
+                          </label>
+                          <div className="text-xs text-muted">Total piscine<strong className="block mt-2 text-primary">{formatCurrency(item.prix)}</strong></div>
+                        </div>
+                      ) : <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <label className="text-xs text-muted">
                           Date
                           <input
@@ -1590,7 +1592,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                             disabled={isSubmitting}
                           />
                         </label>
-                      </div>
+                      </div>}
                       {errors[`extra_${index}`] && (
                         <p className="text-red-400 text-xs flex items-center gap-1">
                           <AlertCircle size={11} /> {errors[`extra_${index}`]}
@@ -1720,7 +1722,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 {extraServices.length > 0 && (
                   <>
                     <div className="flex justify-between"><span>Hébergement</span><strong>{formatCurrency(formData.montant_total || 0)}</strong></div>
-                    <div className="flex justify-between"><span>Transferts & excursions ({extraServices.length})</span><strong>{formatCurrency(extrasTotal)}</strong></div>
+                    <div className="flex justify-between"><span>Prestations supplémentaires ({extraServices.length})</span><strong>{formatCurrency(extrasTotal)}</strong></div>
                   </>
                 )}
                 {montantPaye > 0 ? (

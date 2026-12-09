@@ -46,7 +46,7 @@ export interface Client {
 }
 
 export interface ReservationExtraService {
-  type: 'TRANSFERT' | 'EXCURSION';
+  type: 'TRANSFERT' | 'EXCURSION' | 'PISCINE_SPA';
   description: string;
   date: string;
   heure: string;
