@@ -5,12 +5,12 @@ import { Header } from "./Header";
 export default function MainLayout() {
   return (
     <div
-      className="flex h-dvh w-full overflow-hidden"
+      className="royal-app flex h-dvh w-full overflow-hidden"
       style={{ fontFamily: "Inter, sans-serif" }}
     >
       <Sidebar />
 
-      <div className="flex min-h-0 w-full flex-1 flex-col md:ml-[72px] md:w-[calc(100%-72px)]">
+      <div className="royal-workspace flex min-h-0 w-full flex-1 flex-col md:ml-[232px] md:w-[calc(100%-232px)]">
         <div className="sticky top-0 z-40 flex-shrink-0">
           <Header />
         </div>

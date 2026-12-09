@@ -197,40 +197,41 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
         onMouseLeave={() => setHovered(false)}
         style={{
           position: 'relative',
-          width: '44px',
-          height: '44px',
-          borderRadius: '12px',
+          width: '100%',
+          minHeight: '42px',
+          borderRadius: '8px',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'flex-start',
+          gap: '10px',
+          padding: '0 12px',
           border: 'none',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
           outline: 'none',
-          background: isActive ? `${item.iconColor}1a` : hovered ? `${item.iconColor}12` : 'transparent',
-          boxShadow: isActive ? `0 0 16px ${item.iconColor}55` : 'none',
-          transform: hovered && !isActive ? 'scale(1.05)' : 'scale(1)',
+          background: isActive ? '#2D2819' : hovered ? '#25221A' : 'transparent',
+          boxShadow: 'none',
+          transform: 'none',
         }}
       >
         {isActive && (
           <span
             style={{
               position: 'absolute',
-              left: '-10px',
+              left: '0',
               top: '50%',
               transform: 'translateY(-50%)',
               width: '3px',
               height: '22px',
               borderRadius: '0 3px 3px 0',
-              background: item.iconColor,
-              boxShadow: `0 0 10px ${item.iconColor}88`,
+              background: '#F2D28A',
             }}
           />
         )}
 
         <span
           style={{
-            color: item.iconColor,
+            color: isActive ? '#F2D28A' : '#CFC9BA',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -238,6 +239,9 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
           }}
         >
           {item.icon}
+        </span>
+        <span style={{ color: isActive ? '#F2D28A' : '#CFC9BA', fontSize: '14px', fontWeight: isActive ? 600 : 500, whiteSpace: 'nowrap' }}>
+          {item.label}
         </span>
 
         {item.badge && !isActive && (
@@ -306,40 +310,42 @@ export const Sidebar: React.FC = () => {
           left: 0,
           top: 0,
           height: '100%',
-          width: '72px',
+          width: '232px',
           zIndex: 50,
           flexDirection: 'column',
-          alignItems: 'center',
-          backgroundColor: 'var(--color-surface)',
-          overflow: 'visible',
-          boxShadow: 'var(--shadow-sm)',
+          alignItems: 'stretch',
+          backgroundColor: '#17150F',
+          overflowX: 'hidden',
+          overflowY: 'auto',
+          boxShadow: 'none',
           outline: 'none',
-          borderRight: '1px solid var(--color-border)',
+          borderRight: '1px solid #36311F',
+          padding: '18px 12px',
+          gap: '18px',
         }}
       >
-        <WavyEdge />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '4px', borderRadius: '10px', background: '#25221A', border: '1px solid #36311F', color: '#fff', fontWeight: 600, fontSize: '14px' }}>
 
         {/* LOGO */}
-        <Tooltip label="Royal Palace">
           <button
             onClick={() => navigate('/dashboard')}
             style={{
               marginTop: '2px',
               marginBottom: '2px',
-              width: '60px',
-              height: '60px',
+              width: '34px',
+              height: '34px',
               borderRadius: '12px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               border: 'none',
               cursor: 'pointer',
-              boxShadow: 'var(--shadow-accent)',
+              boxShadow: 'none',
               transition: 'opacity 0.15s, transform 0.15s',
               flexShrink: 0,
               overflow: 'hidden',
               padding: '2px',
-              background: 'transparent',
+              background: '#B8902F',
             }}
             onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.05)')}
             onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
@@ -355,7 +361,8 @@ export const Sidebar: React.FC = () => {
               }}
             />
           </button>
-        </Tooltip>
+          <span>Royal Palace<small style={{ display: 'block', fontSize: '11px', color: '#B5AE9C', fontWeight: 400 }}>Gestion hôtelière</small></span>
+        </div>
 
         <div
           style={{
@@ -371,9 +378,9 @@ export const Sidebar: React.FC = () => {
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
+            alignItems: 'stretch',
             gap: '4px',
-            padding: '0 8px',
+            padding: '0',
             overflowY: 'auto',
             scrollbarWidth: 'none',
             width: '100%',

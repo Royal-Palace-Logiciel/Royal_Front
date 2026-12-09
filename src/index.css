@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 @import "tailwindcss";
 
 /* ===== DESIGN TOKENS — Thème Clair + Or Royal Palace ===== */
@@ -773,6 +774,54 @@ footer {
 select option {
   background-color: var(--color-surface) !important;
   color: var(--color-primary) !important;
+}
+
+/* Royal Palace PMS reference: warm ivory surfaces, restrained gold and a dark navigation rail. */
+:root {
+  --color-bg: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-surface-2: #faf9f6;
+  --color-surface-3: #f0ece3;
+  --color-primary: #1d1b16;
+  --color-secondary: #4a463c;
+  --color-muted: #6b6658;
+  --color-subtle: #8a8477;
+  --color-border: #e7e3d9;
+  --color-border-2: #ddd7c8;
+  --color-accent: #8c6a1f;
+  --color-accent-2: #6f5216;
+  --color-accent-3: #b8902f;
+  --color-accent-4: #fbf6ea;
+  --shadow-sm: 0 1px 2px rgba(29, 27, 22, .04);
+  --shadow-md: 0 4px 14px rgba(29, 27, 22, .07);
+  --shadow-lg: 0 12px 30px rgba(29, 27, 22, .12);
+  --button-primary-start: #8c6a1f;
+  --button-primary-end: #8c6a1f;
+  --button-primary-hover-start: #6f5216;
+  --button-primary-hover-end: #6f5216;
+  --button-primary-text: #ffffff;
+}
+
+body { font-family: Inter, system-ui, sans-serif; }
+.royal-app { background: #f6f5f1; }
+.royal-workspace > main { padding: 28px 32px 48px; }
+.royal-app aside { background: #17150f !important; border-color: #36311f !important; }
+.royal-workspace header { box-shadow: none !important; min-height: 64px; }
+.royal-workspace h1, .royal-workspace h2, .royal-workspace h3 { color: #1d1b16; }
+.royal-workspace h1 { font-family: 'Playfair Display', Georgia, serif; font-weight: 600; letter-spacing: -.02em; }
+.royal-workspace .card { border-radius: 14px !important; box-shadow: none !important; }
+.royal-workspace .card:hover { box-shadow: 0 4px 14px rgba(29, 27, 22, .06) !important; }
+.royal-workspace button { transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
+.royal-workspace input, .royal-workspace textarea, .royal-workspace select {
+  background-color: #fff !important;
+  border-radius: 9px !important;
+}
+.royal-workspace table thead tr, .royal-workspace table thead th {
+  background: #faf9f6 !important;
+  border-bottom: 1px solid #e7e3d9 !important;
+}
+@media (max-width: 767px) {
+  .royal-workspace > main { padding: 20px 16px 104px; }
 }
 
 /* ===== GRADIENT TEXT — Jaune Premium ===== */
