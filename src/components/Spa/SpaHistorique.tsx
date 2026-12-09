@@ -4,7 +4,7 @@ import { Printer, Trash2 } from 'lucide-react';
 import { Modal } from '../UI';
 import { formatCurrency } from '../../utils/data';
 import { openPrintWindow } from '../../utils/thermalPrint';
-import spaService, { SPA_PAYMENT_LABELS, SpaVente } from '../../services/spa.service';
+import spaService, { SPA_PAYMENT_LABELS, SpaMassageReservation, SpaVente } from '../../services/spa.service';
 import { printSpaVente } from './spaPrint';
 
 interface Props {
@@ -13,16 +13,22 @@ interface Props {
   notify: (message: string, type?: 'success' | 'error') => void;
 }
 
+const todayLocal = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
 export const SpaHistorique: React.FC<Props> = ({ refreshKey, isAdmin, notify }) => {
   const [ventes, setVentes] = useState<SpaVente[]>([]);
-  const [searchDate, setSearchDate] = useState('');
+  const [massages, setMassages] = useState<SpaMassageReservation[]>([]);
+  const [searchDate, setSearchDate] = useState(todayLocal);
   const [deleteTarget, setDeleteTarget] = useState<SpaVente | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    spaService.getVentes()
-      .then(setVentes)
-      .catch(() => notify("Impossible de charger l'historique piscine.", 'error'));
+    Promise.all([spaService.getVentes(), spaService.getMassageReservationHistory()])
+      .then(([sales, bookings]) => { setVentes(sales); setMassages(bookings); })
+      .catch(() => notify("Impossible de charger l'historique SPA.", 'error'));
   }, [refreshKey]);
 
   const reprintVente = (vente: SpaVente) => {
@@ -49,18 +55,21 @@ export const SpaHistorique: React.FC<Props> = ({ refreshKey, isAdmin, notify }) 
   const filteredVentes = searchDate
     ? ventes.filter((vente) => String(vente.date).slice(0, 10) === searchDate)
     : ventes;
+  const filteredMassages = searchDate
+    ? massages.filter((massage) => String(massage.startsAt).slice(0, 10) === searchDate)
+    : massages;
 
   return (
     <section className="space-y-4 rounded-2xl border border-base bg-surface p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-primary font-semibold">Commandes piscine</h3>
+        <h3 className="text-primary font-semibold">Historique SPA du {searchDate.split('-').reverse().join('/')}</h3>
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-muted">
             <span className="hidden sm:inline">Rechercher par date</span>
             <input type="date" value={searchDate} onChange={(event) => setSearchDate(event.target.value)} aria-label="Rechercher les commandes piscine par date" className="rounded-lg border border-base bg-surface-2 px-2 py-1.5 text-sm text-primary" />
           </label>
-          {searchDate && <button type="button" onClick={() => setSearchDate('')} className="rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-surface-2">Tout afficher</button>}
-          <span className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">{filteredVentes.length} commande{filteredVentes.length === 1 ? '' : 's'}</span>
+          {searchDate !== todayLocal() && <button type="button" onClick={() => setSearchDate(todayLocal())} className="rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-surface-2">Aujourd’hui</button>}
+          <span className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">{filteredVentes.length} commande{filteredVentes.length === 1 ? '' : 's'} · {filteredMassages.length} massage{filteredMassages.length === 1 ? '' : 's'}</span>
         </div>
       </div>
       <div className="overflow-x-auto">
@@ -81,6 +90,27 @@ export const SpaHistorique: React.FC<Props> = ({ refreshKey, isAdmin, notify }) 
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div>
+        <h4 className="mb-2 text-sm font-semibold text-primary">Réservations de massage</h4>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[850px] text-left text-sm">
+            <thead><tr><th className="p-3">Date et heure</th><th>Client</th><th>Soin</th><th>Masseur</th><th>Salle</th><th>Paiement</th><th>Montant</th><th>Statut</th></tr></thead>
+            <tbody>
+              {filteredMassages.length === 0 && <tr><td colSpan={8} className="p-5 text-center text-muted">{searchDate ? 'Aucune réservation de massage pour cette date.' : 'Aucune réservation de massage.'}</td></tr>}
+              {filteredMassages.map((massage) => (
+                <tr key={massage.id} className="border-t border-base/70">
+                  <td className="p-3 whitespace-nowrap">{String(massage.startsAt).slice(0, 16).replace('T', ' ')}</td>
+                  <td>{massage.clientName}</td><td>{massage.serviceName}</td><td>{massage.masseurName || '—'}</td>
+                  <td>{massage.room === 'SINGLE' ? 'Single' : 'Duo'}</td><td>{SPA_PAYMENT_LABELS[massage.moyenPaiement]}</td>
+                  <td className="font-semibold whitespace-nowrap">{formatCurrency(massage.price)}</td>
+                  <td><span className={`rounded-full px-2 py-1 text-xs font-medium ${massage.status === 'EFFECTUEE' ? 'bg-emerald-100 text-emerald-800' : massage.status === 'ANNULEE' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>{massage.status === 'EFFECTUEE' ? 'Effectué' : massage.status === 'ANNULEE' ? 'Annulé' : 'Confirmé'}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <Modal isOpen={Boolean(deleteTarget)} onClose={() => !deleting && setDeleteTarget(null)} title="Supprimer la commande" size="sm">

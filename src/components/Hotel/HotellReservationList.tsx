@@ -18,6 +18,7 @@ import {
   DoorOpen,
   CreditCard,
   Printer,
+  FileText,
   Plus,
   Save
 } from 'lucide-react';
@@ -196,6 +197,54 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     popup.document.close();
     popup.focus();
     window.setTimeout(() => popup.print(), 250);
+  };
+
+  const handlePrintInvoiceLetter = async (selectedReservations: Reservation[]) => {
+    const popup = window.open('', '_blank');
+    if (!popup) {
+      toast.error('Autorisez les fenêtres contextuelles pour exporter la lettre en PDF.');
+      return;
+    }
+    popup.opener = null;
+    popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Lettre de factures</title></head><body>Préparation de la lettre…</body></html>');
+    try {
+      const records = await Promise.all(selectedReservations.map(async (reservation) => {
+        const [invoices, detailed] = await Promise.all([
+          reservationService.getHotelInvoices(reservation.id).catch(() => []),
+          reservationService.getReservationById(reservation.id).catch(() => reservation),
+        ]);
+        const invoice = Array.isArray(invoices)
+          ? invoices.find((item: any) => item.invoice_type === (reservation.statut === 'TERMINEE' ? 'FINALE' : 'PROFORMA')) || invoices[0]
+          : invoices;
+        const client = (detailed.client || reservation.client) as any;
+        const occupants = (detailed.occupants || reservation.occupants || [])
+          .map((occupant) => [occupant.prenom, occupant.nom].filter(Boolean).join(' ').trim()).filter(Boolean);
+        const name = occupants.join(', ') || [client?.prenom, client?.nom].filter(Boolean).join(' ') || (detailed as any).client_nom || `Client #${reservation.client_id}`;
+        return { reservation, invoice, client, name, amount: Number(invoice?.montant_total ?? reservation.montant_total ?? 0) };
+      }));
+      const first = records[0];
+      if (!first) throw new Error('Aucune réservation sélectionnée.');
+      const companyName = first.client?.nom_societe || first.client?.nom || first.name;
+      const address = first.client?.adresse || '';
+      const invoiceNumbers = records.map(({ invoice, reservation }) => invoice?.numero || `#${reservation.id}`);
+      const invoiceText = invoiceNumbers.map((number) => `N° ${escapeHtml(number)}`).join(', ');
+      const today = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+      const rows = records.map(({ name, invoice, reservation, amount }) => `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(invoice?.numero || `#${reservation.id}`)}</td><td>${amount.toLocaleString('fr-FR')} Ariary</td></tr>`).join('');
+      popup.document.open();
+      popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Lettre de factures — ${escapeHtml(companyName)}</title>
+        <style>@page{size:A4;margin:22mm 20mm}*{box-sizing:border-box}body{font:12px/1.55 Arial,sans-serif;color:#111;margin:0}.letter{min-height:253mm;display:flex;flex-direction:column}.logo{width:135px;height:auto;object-fit:contain;margin:0 0 20px}.sender{margin-bottom:18px}.recipient{text-align:right;margin:0 0 22px}.subject{margin:0 0 20px}.subject strong{color:#12233c}p{margin:0 0 15px}.details{margin:18px 0 28px;width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #222;padding:7px 8px;text-align:left}th{font-weight:normal}td:last-child{white-space:nowrap}.closing{margin-top:auto}.signature{text-align:center;margin:16px 0 0 40%;font-weight:bold}.print{position:fixed;right:12px;top:12px;padding:9px 14px;background:#927020;color:white;border:0;border-radius:6px;cursor:pointer}@media print{.print{display:none}}</style></head><body>
+        <button class="print" onclick="window.print()">Exporter en PDF</button><main class="letter"><img class="logo" src="/logo_n.png" alt="Royal Palace"><div class="sender"><strong>LE ROYAL PALACE</strong><br>Lot 512 C 61 Tsarasaotra<br>Route d’Ambositra Tsarasaotra<br>N° Stat : 55101 12 2011 0 00244<br>NIF : 4000133786</div>
+        <div class="recipient">Antsirabe, le ${escapeHtml(today)}<br><br><strong>${escapeHtml(companyName)}</strong>${address ? `<br>${escapeHtml(address)}` : ''}</div>
+        <p class="subject"><strong>Objet : Factures</strong></p><p>Madame, Monsieur,</p>
+        <p>Nous avons le plaisir de vous transmettre, en pièce jointe, ${records.length > 1 ? `les factures ${invoiceText}` : `la facture n° ${escapeHtml(invoiceNumbers[0])}`}, relative${records.length > 1 ? 's' : ''} au séjour${records.length > 1 ? 's' : ''} de ${records.length > 1 ? 'vos missionnaires' : 'votre client'} dans notre établissement.</p>
+        <p>Vous trouverez ci-dessous les détails correspondants.</p><table class="details"><thead><tr><th>NOM</th><th>N° Facture</th><th>Montant</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="closing"><p>Nous restons à votre disposition pour toute information complémentaire.</p><p>Veuillez agréer, Madame, Monsieur, l’expression de nos salutations distinguées.</p><div class="signature">Candy VOLAMIRANA</div></div></main>
+        <script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));</script></body></html>`);
+      popup.document.close();
+    } catch (error) {
+      popup.close();
+      toast.error(error instanceof Error ? error.message : 'Impossible de préparer la lettre');
+    }
   };
 
   const handlePrintInvoice = async (reservation: Reservation, includeVatTable = false) => {
@@ -1000,6 +1049,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                   <div className="flex justify-end">
                     <div className="flex gap-2">
                       <button type="button" onClick={() => openPrintChoice({ type: 'group', reservations: members })} className="rounded border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10">Facture d’ensemble</button>
+                      <button type="button" onClick={() => void handlePrintInvoiceLetter(members)} className="inline-flex items-center gap-1.5 rounded border border-blue-500/40 px-3 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-500/10"><FileText size={13} /> Lettre</button>
                       <button type="button" onClick={() => openGroupEdit(members)} className="rounded border border-accent/40 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/10">Modifier le groupe</button>
                     </div>
                   </div>
@@ -1175,6 +1225,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       title="Imprimer la facture proforma ou finale"
                     >
                       Facture
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handlePrintInvoiceLetter([res])}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-blue-500/30 text-blue-300 hover:bg-blue-500/10"
+                      title="Exporter une lettre d’accompagnement de facture en PDF"
+                    >
+                      <FileText size={12} /> Lettre
                     </button>
                     {res.statut !== 'TERMINEE' && res.statut !== 'ANNULEE' && (
                       <button

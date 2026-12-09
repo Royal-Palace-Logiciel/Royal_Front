@@ -96,7 +96,7 @@ export interface SpaVenteInput {
 
 export interface SpaMasseur { id: number; name: string; active: boolean }
 export interface SpaMassageReservation {
-  id: number; serviceCode: string; serviceName: string; duration: number; price: number; moyenPaiement: SpaPaymentMethod; status: 'CONFIRMEE' | 'EFFECTUEE';
+  id: number; serviceCode: string; serviceName: string; duration: number; price: number; moyenPaiement: SpaPaymentMethod; status: 'CONFIRMEE' | 'EFFECTUEE' | 'ANNULEE';
   room: 'SINGLE' | 'DUO'; masseurId: number; masseurName: string;
   clientName: string; clientPhone: string; startsAt: string; endsAt: string;
 }
@@ -150,6 +150,7 @@ const spaService = {
   setMasseurActive: async (id: number, active: boolean) => unwrap<SpaMasseur>(await api.patch(`/api/spa/masseurs/${id}`, { active })),
   getMassageReservations: async (date: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { date } })),
   getMassageReservationsRange: async (start: string, end: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { start, end } })),
+  getMassageReservationHistory: async () => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { history: 1 } })),
   markMassageReservationDone: async (id: number) => unwrap<{ id: number; status: 'EFFECTUEE' }>(await api.post(`/api/spa/reservations-massage/${id}/terminer`)),
   getMasseurEarnings: async (start: string, end: string) => unwrap<SpaMasseurEarnings[]>(await api.get('/api/spa/masseurs/remunerations', { params: { start, end } })),
   createMassageReservation: async (data: SpaMassageReservationInput) => unwrap<SpaMassageReservation>(await api.post('/api/spa/reservations-massage', data)),
