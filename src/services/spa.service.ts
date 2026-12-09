@@ -96,13 +96,16 @@ export interface SpaVenteInput {
 
 export interface SpaMasseur { id: number; name: string; active: boolean }
 export interface SpaMassageReservation {
-  id: number; serviceCode: string; serviceName: string; duration: number; price: number;
+  id: number; serviceCode: string; serviceName: string; duration: number; price: number; moyenPaiement: SpaPaymentMethod; status: 'CONFIRMEE' | 'EFFECTUEE';
   room: 'SINGLE' | 'DUO'; masseurId: number; masseurName: string;
   clientName: string; clientPhone: string; startsAt: string; endsAt: string;
 }
+export interface SpaMasseurEarnings {
+  masseurId: number; name: string; bodyCareCount: number; partialMassageCount: number; totalCount: number; salary: number;
+}
 export interface SpaMassageReservationInput {
   serviceCode: string; room: 'SINGLE' | 'DUO'; masseurId: number; durationMinutes: number; startsAt: string;
-  clientName: string; clientPhone?: string;
+  clientName: string; clientPhone?: string; moyenPaiement: SpaPaymentMethod;
 }
 
 export const SPA_PAYMENT_LABELS: Record<SpaPaymentMethod, string> = {
@@ -147,6 +150,8 @@ const spaService = {
   setMasseurActive: async (id: number, active: boolean) => unwrap<SpaMasseur>(await api.patch(`/api/spa/masseurs/${id}`, { active })),
   getMassageReservations: async (date: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { date } })),
   getMassageReservationsRange: async (start: string, end: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { start, end } })),
+  markMassageReservationDone: async (id: number) => unwrap<{ id: number; status: 'EFFECTUEE' }>(await api.post(`/api/spa/reservations-massage/${id}/terminer`)),
+  getMasseurEarnings: async (start: string, end: string) => unwrap<SpaMasseurEarnings[]>(await api.get('/api/spa/masseurs/remunerations', { params: { start, end } })),
   createMassageReservation: async (data: SpaMassageReservationInput) => unwrap<SpaMassageReservation>(await api.post('/api/spa/reservations-massage', data)),
   cancelMassageReservation: async (id: number) => unwrap<{ id: number; status: 'ANNULEE' }>(await api.post(`/api/spa/reservations-massage/${id}/annuler`)),
   deleteMassageReservation: async (id: number) => unwrap<{ id: number; deleted: boolean }>(await api.delete(`/api/spa/reservations-massage/${id}`)),

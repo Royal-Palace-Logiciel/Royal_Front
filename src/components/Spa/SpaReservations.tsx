@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Ban, CalendarDays, ChevronLeft, ChevronRight, Clock3, Trash2, UserRound, UsersRound } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Trash2, UserRound, UsersRound } from 'lucide-react';
 import { formatCurrency } from '../../utils/data';
-import spaService, { SpaMassageReservation, SpaMasseur } from '../../services/spa.service';
+import spaService, { SPA_PAYMENT_LABELS, SpaMassageReservation, SpaMasseur, SpaPaymentMethod } from '../../services/spa.service';
 import { Modal } from '../UI';
 
-interface Props { notify: (message: string, type?: 'success' | 'error') => void }
+interface Props { isAdmin: boolean; notify: (message: string, type?: 'success' | 'error') => void }
 
 const SERVICES = [
   { code: 'CALIFORNIEN', name: 'Massage Californien', group: 'Soin du corps', duration: 60, price: 65000, description: 'Soin relaxant et élimination des tensions musculaires.' },
@@ -24,7 +24,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const localDate = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const errorMessage = (error: any) => error?.response?.data?.error?.message || error?.message || 'Une erreur est survenue.';
 
-export const SpaReservations: React.FC<Props> = ({ notify }) => {
+export const SpaReservations: React.FC<Props> = ({ isAdmin, notify }) => {
   const [serviceCode, setServiceCode] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState(localDate(new Date()));
   const [masseurs, setMasseurs] = useState<SpaMasseur[]>([]);
@@ -36,6 +36,7 @@ export const SpaReservations: React.FC<Props> = ({ notify }) => {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+  const [moyenPaiement, setMoyenPaiement] = useState<SpaPaymentMethod>('ESPECES');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionReservationId, setActionReservationId] = useState<number | null>(null);
@@ -74,6 +75,18 @@ export const SpaReservations: React.FC<Props> = ({ notify }) => {
       setMonthReservations((current) => current.filter((item) => item.id !== booking.id));
       notify(type === 'cancel' ? 'Réservation annulée.' : 'Réservation supprimée.');
       setReservationAction(null);
+    } catch (error) { notify(errorMessage(error), 'error'); }
+    finally { setActionReservationId(null); }
+  };
+
+  const markDone = async (booking: SpaMassageReservation) => {
+    setActionReservationId(booking.id);
+    try {
+      await spaService.markMassageReservationDone(booking.id);
+      const completed = { ...booking, status: 'EFFECTUEE' as const };
+      setReservations((current) => current.map((item) => item.id === booking.id ? completed : item));
+      setMonthReservations((current) => current.map((item) => item.id === booking.id ? completed : item));
+      notify('Massage marqué comme effectué.');
     } catch (error) { notify(errorMessage(error), 'error'); }
     finally { setActionReservationId(null); }
   };
@@ -119,11 +132,11 @@ export const SpaReservations: React.FC<Props> = ({ notify }) => {
     try {
       const created = await spaService.createMassageReservation({
         serviceCode: service.code, room: selectedSlot.room, masseurId: selectedMasseur.id, durationMinutes: selectedTimes.length * 30,
-        startsAt: `${selectedDate} ${selectedTimes[0]}:00`, clientName: clientName.trim(), clientPhone: clientPhone.trim() || undefined,
+        startsAt: `${selectedDate} ${selectedTimes[0]}:00`, clientName: clientName.trim(), clientPhone: clientPhone.trim() || undefined, moyenPaiement,
       });
       setReservations((current) => [...current, { ...created, masseurName: selectedMasseur.name }]);
       setMonthReservations((current) => [...current, { ...created, masseurName: selectedMasseur.name }]);
-      setSelectedSlot(null); setExtraSlots([]); setBookingOpen(false); setClientName(''); setClientPhone(''); setMasseurId('');
+      setSelectedSlot(null); setExtraSlots([]); setBookingOpen(false); setClientName(''); setClientPhone(''); setMasseurId(''); setMoyenPaiement('ESPECES');
       notify('Réservation de massage enregistrée.');
     } catch (error) { notify(errorMessage(error), 'error'); await loadDay(); }
     finally { setSaving(false); }
@@ -184,7 +197,7 @@ export const SpaReservations: React.FC<Props> = ({ notify }) => {
         </section>
         <aside className="min-h-[300px] rounded-2xl border border-base bg-surface p-4">
           <div className="flex items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-primary">Données Spa</h3><p className="mt-1 text-xs capitalize text-muted">{new Date(`${selectedDate}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">{reservations.length} réservation{reservations.length === 1 ? '' : 's'}</span></div>
-          {loading ? <p className="py-10 text-center text-sm text-muted">Chargement des réservations…</p> : reservations.length === 0 ? <div className="mt-6 rounded-xl bg-surface-2 p-5 text-center"><CalendarDays className="mx-auto text-muted" size={24} /><p className="mt-2 text-sm font-medium text-primary">Aucune réservation ce jour</p><p className="mt-1 text-xs text-muted">Choisissez une autre date dans le calendrier.</p></div> : <div className="mt-4 space-y-3">{reservations.map((booking) => <article key={booking.id} className="rounded-xl border border-base p-3"><div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold text-primary">{booking.clientName}</h4><p className="mt-0.5 text-sm text-muted">{booking.serviceName}</p></div><span className="rounded-lg bg-emerald-50 px-2 py-1 text-sm font-semibold text-emerald-800">{booking.startsAt.slice(11, 16)}–{booking.endsAt.slice(11, 16)}</span></div><div className="mt-3 grid grid-cols-2 gap-2 border-t border-base pt-2 text-xs"><div><span className="text-muted">Salle</span><p className="mt-0.5 font-medium text-primary">{booking.room === 'SINGLE' ? 'Single' : 'Duo'}</p></div><div><span className="text-muted">Masseur</span><p className="mt-0.5 font-medium text-primary">{booking.masseurName || 'Non indiqué'}</p></div><div><span className="text-muted">Durée</span><p className="mt-0.5 font-medium text-primary">{booking.duration} min</p></div><div><span className="text-muted">Tarif</span><p className="mt-0.5 font-medium text-primary">{formatCurrency(booking.price)}</p></div></div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setReservationAction({ type: 'cancel', booking })} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50"><Ban size={14} />Annuler</button><button type="button" onClick={() => setReservationAction({ type: 'delete', booking })} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"><Trash2 size={14} />Supprimer</button></div></article>)}</div>}
+          {loading ? <p className="py-5 text-center text-xs text-muted">Chargement des réservations…</p> : reservations.length === 0 ? <div className="mt-3 rounded-xl bg-surface-2 p-3 text-center"><CalendarDays className="mx-auto text-muted" size={20} /><p className="mt-1.5 text-xs font-medium text-primary">Aucune réservation ce jour</p><p className="mt-0.5 text-[11px] text-muted">Choisissez une autre date dans le calendrier.</p></div> : <div className="mt-2 space-y-1.5">{reservations.map((booking) => <article key={booking.id} className="rounded-lg border border-base px-2.5 py-2"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><h4 className="truncate text-[13px] font-semibold leading-4 text-primary">{booking.clientName}</h4><p className="truncate text-[11px] leading-4 text-muted">{booking.serviceName} · {SPA_PAYMENT_LABELS[booking.moyenPaiement]}</p></div><span className="shrink-0 rounded-md bg-emerald-50 px-1.5 py-1 text-[11px] font-semibold leading-4 text-emerald-800">{booking.startsAt.slice(11, 16)}–{booking.endsAt.slice(11, 16)}</span></div><div className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-0.5 border-t border-base pt-1.5 text-[11px] leading-4"><p><span className="text-muted">Salle : </span><span className="font-medium text-primary">{booking.room === 'SINGLE' ? 'Single' : 'Duo'}</span></p><p><span className="text-muted">Masseur : </span><span className="font-medium text-primary">{booking.masseurName || 'Non indiqué'}</span></p><p><span className="text-muted">Durée : </span><span className="font-medium text-primary">{booking.duration} min</span></p><p><span className="text-muted">Tarif : </span><span className="font-medium text-primary">{formatCurrency(booking.price)}</span></p></div>{booking.status === 'EFFECTUEE' ? <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold leading-4 text-emerald-800"><CheckCircle2 size={12} />Massage effectué</p> : <div className="mt-1.5 flex flex-wrap justify-end gap-1">{isAdmin && new Date(booking.endsAt.replace(' ', 'T')).getTime() <= Date.now() && <button type="button" disabled={actionReservationId === booking.id} onClick={() => void markDone(booking)} className="inline-flex items-center gap-1 rounded-md border border-emerald-700/30 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"><CheckCircle2 size={12} />Effectué</button>}<button type="button" onClick={() => setReservationAction({ type: 'cancel', booking })} className="inline-flex items-center gap-1 rounded-md border border-amber-300 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-amber-800 hover:bg-amber-50"><Ban size={12} />Annuler</button><button type="button" onClick={() => setReservationAction({ type: 'delete', booking })} className="inline-flex items-center gap-1 rounded-md border border-red-200 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-red-700 hover:bg-red-50"><Trash2 size={12} />Supprimer</button></div>}</article>)}</div>}
           <Modal isOpen={Boolean(reservationAction)} onClose={() => actionReservationId === null && setReservationAction(null)} title={reservationAction?.type === 'delete' ? 'Supprimer la réservation' : 'Annuler la réservation'} size="sm">
             {reservationAction && <div className="space-y-4"><p className="text-sm text-secondary">{reservationAction.type === 'delete' ? <>Confirmer la suppression définitive de la réservation de <strong>{reservationAction.booking.clientName}</strong> à {reservationAction.booking.startsAt.slice(11, 16)} ?</> : <>Confirmer l’annulation de la réservation de <strong>{reservationAction.booking.clientName}</strong> à {reservationAction.booking.startsAt.slice(11, 16)} ? Le créneau sera libéré.</>}</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setReservationAction(null)} disabled={actionReservationId !== null} className="rounded-xl border border-base px-4 py-2 text-sm text-muted disabled:opacity-50">Retour</button><button type="button" onClick={() => void confirmReservationAction()} disabled={actionReservationId !== null} className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${reservationAction.type === 'delete' ? 'bg-red-700' : 'bg-amber-700'}`}>{actionReservationId !== null ? 'Traitement…' : reservationAction.type === 'delete' ? 'Supprimer' : 'Confirmer l’annulation'}</button></div></div>}
           </Modal>
@@ -232,6 +245,7 @@ export const SpaReservations: React.FC<Props> = ({ notify }) => {
             <label className="block space-y-1 text-sm text-slate-300">Masseur *<select autoFocus value={masseurId} onChange={(e) => setMasseurId(e.target.value)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white"><option value="">Choisir un masseur</option>{masseurs.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
             <label className="block space-y-1 text-sm text-slate-300">Nom du client *<span className="block text-xs text-slate-400">Pour un client de l’hôtel, saisissez le nom de l’occupant.</span><input value={clientName} onChange={(e) => setClientName(e.target.value)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white placeholder:text-slate-500" placeholder="Nom et prénom" /></label>
             <label className="block space-y-1 text-sm text-slate-300">Téléphone<input value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white placeholder:text-slate-500" placeholder="034 00 000 00" /></label>
+            <label className="block space-y-1 text-sm text-slate-300">Mode de paiement<select value={moyenPaiement} onChange={(event) => setMoyenPaiement(event.target.value as SpaPaymentMethod)} className="h-11 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-sm text-white">{Object.entries(SPA_PAYMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setBookingOpen(false)} className="rounded-xl border border-slate-700 px-4 py-2 text-sm text-slate-200">Annuler</button><button type="button" onClick={() => void submitReservation()} disabled={saving || !clientName.trim() || !selectedMasseur || !selectionComplete} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer la réservation'}</button></div>
           </div>
         </Modal>

@@ -15,6 +15,7 @@ interface Props {
 
 export const SpaHistorique: React.FC<Props> = ({ refreshKey, isAdmin, notify }) => {
   const [ventes, setVentes] = useState<SpaVente[]>([]);
+  const [searchDate, setSearchDate] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<SpaVente | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -45,18 +46,29 @@ export const SpaHistorique: React.FC<Props> = ({ refreshKey, isAdmin, notify }) 
     }
   };
 
+  const filteredVentes = searchDate
+    ? ventes.filter((vente) => String(vente.date).slice(0, 10) === searchDate)
+    : ventes;
+
   return (
     <section className="space-y-4 rounded-2xl border border-base bg-surface p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-primary font-semibold">Commandes piscine</h3>
-        <span className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">{ventes.length} commande{ventes.length === 1 ? '' : 's'}</span>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <span className="hidden sm:inline">Rechercher par date</span>
+            <input type="date" value={searchDate} onChange={(event) => setSearchDate(event.target.value)} aria-label="Rechercher les commandes piscine par date" className="rounded-lg border border-base bg-surface-2 px-2 py-1.5 text-sm text-primary" />
+          </label>
+          {searchDate && <button type="button" onClick={() => setSearchDate('')} className="rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-surface-2">Tout afficher</button>}
+          <span className="rounded-full bg-surface-2 px-3 py-1 text-xs text-muted">{filteredVentes.length} commande{filteredVentes.length === 1 ? '' : 's'}</span>
+        </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead><tr><th className="p-3">Date</th><th>Commande</th><th>Articles</th><th>Client</th><th>Paiement</th><th>Montant</th><th className="p-3 text-right">Actions</th></tr></thead>
           <tbody>
-            {ventes.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted">Aucune commande piscine.</td></tr>}
-            {ventes.map((vente) => (
+            {filteredVentes.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted">{searchDate ? 'Aucune commande piscine pour cette date.' : 'Aucune commande piscine.'}</td></tr>}
+            {filteredVentes.map((vente) => (
               <tr key={vente.id} className="border-t border-base/70">
                 <td className="p-3 whitespace-nowrap">{new Date(vente.date).toLocaleString('fr-FR')}</td>
                 <td className="font-medium">n° {vente.id}</td>
