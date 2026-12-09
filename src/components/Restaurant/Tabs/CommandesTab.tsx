@@ -1,5 +1,6 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useEffect, useState } from 'react';
-import { Badge, Button, DataTable, Modal, Select } from '../../UI';
+import { Badge, DataTable, Modal, Select } from '../../UI';
 import { formatCurrency, formatDate } from '../../../utils/data';
 import { Plus, Trash2, XCircle, Pencil, CheckCircle2, Coffee } from 'lucide-react';
 import type { Order } from '../types';
@@ -120,30 +121,30 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
     { key: 'actions', label: '', render: (order: Order) => (
       <div className="flex items-center gap-2">
         {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
-          <Button size="sm" variant="secondary" onClick={() => onEditOrder(order)} title="Modifier">
+          <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onEditOrder(order)} title="Modifier">
             <Pencil size={14} />
-          </Button>
+          </RestaurantActionButton>
         )}
 
         {order.statut === 'EN_ATTENTE' && (
-          <Button size="sm" variant="secondary" onClick={() => onUpdateStatus(order.id, 'EN_COURS')}>Démarrer</Button>
+          <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onUpdateStatus(order.id, 'EN_COURS')}>Démarrer</RestaurantActionButton>
         )}
         {order.statut === 'EN_COURS' && (
-          <Button size="sm" variant="secondary" onClick={() => onUpdateStatus(order.id, 'SERVIE')}>Servir</Button>
+          <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onUpdateStatus(order.id, 'SERVIE')}>Servir</RestaurantActionButton>
         )}
         {canEncaisser && order.statut === 'SERVIE' && (
-          <Button size="sm" onClick={() => { setPaymentOrderId(order.id); setPaymentMethod('ESPECES'); setPaymentError(null); }}>Encaisser</Button>
+          <RestaurantActionButton styled size="sm" onClick={() => { setPaymentOrderId(order.id); setPaymentMethod('ESPECES'); setPaymentError(null); }}>Encaisser</RestaurantActionButton>
         )}
         {/* Invoice button */}
         {onInvoice && (
-          <Button size="sm" variant="secondary" onClick={() => onInvoice(order.id)}>Facture</Button>
+          <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onInvoice(order.id)}>Facture</RestaurantActionButton>
         )}
         {(order.statut === 'EN_ATTENTE' || order.statut === 'EN_COURS') && (
-          <Button size="sm" variant="danger" onClick={() => onCancel(order.id)}>
+          <RestaurantActionButton styled size="sm" variant="danger" onClick={() => onCancel(order.id)}>
             <XCircle size={14} />
-          </Button>
+          </RestaurantActionButton>
         )}
-        <Button
+        <RestaurantActionButton styled
           size="sm"
           variant="danger"
           title="Supprimer la commande"
@@ -152,7 +153,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           disabled={!canDeleteCommande}
         >
           <Trash2 size={14} />
-        </Button>
+        </RestaurantActionButton>
       </div>
     )},
   ];
@@ -188,9 +189,9 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         <h3 className="text-primary font-semibold text-sm sm:text-base flex items-center gap-2">
           Commandes
         </h3>
-        <Button icon={<Plus size={16} />} onClick={onNewOrder} className="w-full sm:w-auto text-sm">
+        <RestaurantActionButton styled icon={<Plus size={16} />} onClick={onNewOrder} className="w-full sm:w-auto text-sm">
           Nouvelle commande
-        </Button>
+        </RestaurantActionButton>
       </div>
       <section className="mx-3 my-3 rounded-xl border border-accent/25 bg-surface-2 p-4 sm:mx-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -243,11 +244,11 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
             ]}
           />
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => { setPaymentOrderId(null); setPaymentError(null); }} disabled={isProcessingPayment} className="flex-1">Annuler</Button>
-            <Button type="button" onClick={() => void handleConfirmPayment()} disabled={isProcessingPayment} className="flex-1">
+            <RestaurantActionButton styled variant="secondary" type="button" onClick={() => { setPaymentOrderId(null); setPaymentError(null); }} disabled={isProcessingPayment} className="flex-1">Annuler</RestaurantActionButton>
+            <RestaurantActionButton styled type="button" onClick={handleConfirmPayment} disabled={isProcessingPayment} className="flex-1">
               <CheckCircle2 size={16} />
               {isProcessingPayment ? 'Confirmation...' : 'Confirmer'}
-            </Button>
+            </RestaurantActionButton>
           </div>
         </div>
       </Modal>

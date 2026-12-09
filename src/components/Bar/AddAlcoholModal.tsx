@@ -1,7 +1,8 @@
 // src/components/Bar/AddAlcoholModal.tsx
+import { BarActionButton } from './BarActionButton';
 import React, { useState } from 'react';
 import { BarProduct } from '../../types/bar.type';
-import { Button, Input, Modal, Select } from '../UI';
+import { Input, Modal, Select } from '../UI';
 import { Plus } from 'lucide-react';
 import alcoholService from '../../services/alcohol.service';
 import { useToast } from '../../context/ToastContext';
@@ -92,9 +93,9 @@ export const AddAlcoholModal: React.FC<Props> = ({ onProductAdded, onStockUpdate
 
   return (
     <>
-      <Button icon={<Plus size={18} />} onClick={handleOpenModal} className="whitespace-nowrap">
+      <BarActionButton styled icon={<Plus size={18} />} onClick={handleOpenModal} className="whitespace-nowrap">
         Ajouter une boisson
-      </Button>
+      </BarActionButton>
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Ajouter une nouvelle boisson" size="md">
         <form onSubmit={handleCreateProduct} className="space-y-4">
@@ -169,12 +170,12 @@ export const AddAlcoholModal: React.FC<Props> = ({ onProductAdded, onStockUpdate
           />
 
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="flex-1">
               Annuler
-            </Button>
-            <Button type="submit" className="flex-1" disabled={isSaving}>
+            </BarActionButton>
+            <BarActionButton styled type="submit" className="flex-1" disabled={isSaving}>
               {isSaving ? 'Enregistrement...' : 'Enregistrer'}
-            </Button>
+            </BarActionButton>
           </div>
         </form>
       </Modal>

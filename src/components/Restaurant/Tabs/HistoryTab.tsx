@@ -1,6 +1,7 @@
-﻿import React, { useEffect, useState } from 'react';
+import { RestaurantActionButton } from '../RestaurantActionButton';
+import React, { useEffect, useState } from 'react';
 import { CalendarDays, History, RefreshCw } from 'lucide-react';
-import { Button, Input } from '../../UI';
+import { Input } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Order } from '../types';
@@ -87,9 +88,9 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
 
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-secondary">{totalPayments} ligne{totalPayments === 1 ? '' : 's'} sur la période</p>
-        <Button type="button" variant="secondary" size="sm" onClick={() => { setFromDate(today); setToDate(today); }} disabled={isLoading}>
+        <RestaurantActionButton styled type="button" variant="secondary" size="sm" onClick={() => { setFromDate(today); setToDate(today); }} disabled={isLoading}>
           <RefreshCw size={14} /> Aujourd’hui
-        </Button>
+        </RestaurantActionButton>
       </div>
 
       {error ? (

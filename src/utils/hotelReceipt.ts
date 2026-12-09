@@ -86,7 +86,7 @@ const balanceMarkup = (data: HotelReceiptData) => {
 export const printReservationTicket = (data: HotelReceiptData) => {
   const extras = data.extras.map((item) => `
     <div class="line">
-      <div class="row"><span>${item.type === 'TRANSFERT' ? 'Transfert' : 'Excursion'} : ${escapeHtml(item.description)}</span><span>${escapeHtml(formatCurrency(Number(item.prix) || 0))}</span></div>
+      <div class="row"><span>${item.type === 'TRANSFERT' ? 'Transfert' : item.type === 'EXCURSION' ? 'Excursion' : 'Piscine SPA'} : ${escapeHtml(item.description)}</span><span>${escapeHtml(formatCurrency(Number(item.prix) || 0))}</span></div>
       ${(item.date || item.heure || item.personnes) ? `<div class="sub">${escapeHtml([item.date ? formatDay(item.date) : '', item.heure, item.personnes ? `${item.personnes} pers.` : ''].filter(Boolean).join(' · '))}</div>` : ''}
     </div>`).join('');
 

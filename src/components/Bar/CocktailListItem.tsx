@@ -1,4 +1,5 @@
 // src/components/Bar/CocktailListItem.tsx
+import { BarActionButton } from './BarActionButton';
 import React, { useState } from 'react';
 import { BarProduct } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
@@ -93,25 +94,25 @@ export const CocktailListItem: React.FC<Props> = ({
       {/* Boutons Modifier & Supprimer à droite */}
       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
         {onEdit && (
-          <button
+          <BarActionButton
             type="button"
             onClick={() => onEdit(cocktail)}
             className="px-3 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 text-xs font-medium rounded-lg transition"
             title="Modifier la boisson"
           >
             Modifier
-          </button>
+          </BarActionButton>
         )}
 
         {onDelete && (
-          <button
+          <BarActionButton
             type="button"
             onClick={() => onDelete(cocktail.id)}
             className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-medium rounded-lg transition"
             title="Supprimer la boisson"
           >
             Supprimer
-          </button>
+          </BarActionButton>
         )}
       </div>
     </div>

@@ -655,7 +655,7 @@ const HotelPage: React.FC = () => {
           <div className="overflow-x-auto">
             <CaisseManager
               module="hotel"
-              categories={['Réservations', 'Mini-bar', 'Achats', 'Maintenance', 'Autre']}
+              categories={['Réservations', 'Frigo réception', 'Achats', 'Maintenance', 'Autre']}
             />
           </div>
         )}

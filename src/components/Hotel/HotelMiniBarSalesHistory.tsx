@@ -43,7 +43,7 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
       ));
     } catch (err: any) {
       setSales([]);
-      setError(err.response?.data?.message || "Impossible de charger l'historique des ventes Mini-bar.");
+      setError(err.response?.data?.message || "Impossible de charger l'historique des ventes du frigo réception.");
     } finally {
       setLoading(false);
     }
@@ -57,10 +57,10 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
       toast.error('Cette ancienne vente n’est pas liée à sa recette Finance et ne peut pas être supprimée automatiquement.');
       return;
     }
-    if (!window.confirm(`Supprimer cette vente Mini-bar ?\n${sale.product_nom} · ${sale.quantite} ${sale.product_unite || 'unité(s)'}\nLe stock et la recette Finance associée seront corrigés.`)) return;
+    if (!window.confirm(`Supprimer cette vente du frigo réception ?\n${sale.product_nom} · ${sale.quantite} ${sale.product_unite || 'unité(s)'}\nLe stock et la recette Finance associée seront corrigés.`)) return;
     try {
       await api.delete(`/api/stock/minibar/movements/${sale.id}`);
-      toast.success('Vente Mini-bar supprimée.');
+      toast.success('Vente du frigo réception supprimée.');
       await loadSales();
       onChange?.();
     } catch (err: any) {
@@ -72,7 +72,7 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
     <section className="mt-5 rounded-xl border border-base bg-surface p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-primary"><ShoppingBag size={18} /> Ventes Mini-bar</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-primary"><ShoppingBag size={18} /> Ventes du frigo réception</h2>
           <p className="mt-1 text-sm text-muted">Ventes enregistrées dans le stock de l’hôtel.</p>
         </div>
       </div>
@@ -84,7 +84,7 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
       </div>
       {error && <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
       {loading ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-accent" /></div>
-        : sales.length === 0 ? <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Aucune vente Mini-bar enregistrée.</p>
+        : sales.length === 0 ? <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Aucune vente du frigo réception enregistrée.</p>
           : <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm">
             <thead className="text-xs uppercase text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Produit</th><th className="px-3 py-2 text-right">Quantité</th><th className="px-3 py-2">Client / chambre</th><th className="px-3 py-2 text-center">Action</th></tr></thead>
             <tbody>{sales.map((sale) => <tr key={sale.id} className="border-t border-base">

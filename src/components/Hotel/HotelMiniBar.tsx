@@ -82,6 +82,8 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
   const filteredProducts = useMemo(() => products.filter((product) =>
     product.nom.toLowerCase().includes(search.trim().toLowerCase())), [products, search]);
   const total = cart.reduce((sum, line) => sum + line.prix * line.venteQuantite, 0);
+  const lowStockCount = products.filter((product) => product.quantite <= product.seuil_minimum).length;
+  const totalUnits = products.reduce((sum, product) => sum + product.quantite, 0);
 
   const addToCart = (product: MiniBarProduct) => {
     if (product.quantite <= 0) return;
@@ -112,13 +114,13 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
         client: guest.trim() || undefined,
       });
       const result = response.data?.data ?? response.data;
-      toast.success(`Vente Mini-bar enregistrÃ©e Â· ${formatCurrency(Number(result.montant || total))}`);
+      toast.success(`Vente frigo réception enregistrée · ${formatCurrency(Number(result.montant || total))}`);
       setCart([]);
       setGuest('');
       await loadProducts();
       onSale?.();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'La vente Mini-bar n’a pas pu Ãªtre enregistrÃ©e.');
+      toast.error(err.response?.data?.message || 'La vente du frigo réception n’a pas pu être enregistrée.');
     } finally {
       setSelling(false);
     }
@@ -140,7 +142,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
         code: `HOTEL-MINIBAR-${Date.now()}`, unite: 'unitÃ©s',
         prix_vente: price, quantite: quantity, seuil_minimum: minimum, location_id: 5,
       });
-      toast.success('Produit ajoutÃ© au Mini-bar et Ã  l’inventaire.');
+      toast.success('Produit ajouté au frigo réception et à l’inventaire.');
       setNewProduct({ nom: '', prix: '', quantite: '0', seuil_minimum: '5' });
       setShowAddProduct(false);
       await loadProducts();
@@ -172,7 +174,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
     try {
       await api.put(`/api/stock/products/${editingProduct.product_id}`, { nom: name, prix_vente: price });
       await api.put(`/api/stock/stocks/${editingProduct.stock_id}`, { quantite: quantity, seuil_minimum: minimum });
-      toast.success('Article Mini-bar modifie.');
+      toast.success('Article du frigo réception modifié.');
       setEditingProduct(null);
       await loadProducts();
       onSale?.();
@@ -185,25 +187,26 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
 
   const deleteProduct = async (product: MiniBarProduct) => {
     if (!canManageProducts) return;
-    if (!window.confirm(`Retirer « ${product.nom} » du Mini-bar ? Son historique sera conservé.`)) return;
+    if (!window.confirm(`Retirer « ${product.nom} » du frigo réception ? Son historique sera conservé.`)) return;
     try {
       await api.delete(`/api/stock/stocks/${product.stock_id}`);
-      toast.success('Article retiré du Mini-bar.');
+      toast.success('Article retiré du frigo réception.');
       setCart((current) => current.filter((line) => line.product_id !== product.product_id));
       await loadProducts();
       onSale?.();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Impossible de retirer cet article du Mini-bar.');
+      toast.error(err.response?.data?.message || 'Impossible de retirer cet article du frigo réception.');
     }
   };
 
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="rounded-xl border border-base bg-surface p-4 sm:p-5">
+      <section className="rounded-2xl border border-base bg-white p-4 shadow-sm sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-primary">Mini-bar · Inventaire</h2>
-            <p className="text-sm text-muted">Les quantités disponibles sont synchronisées avec le stock de l’hôtel.</p>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">Réception · Point de vente</p>
+            <h2 className="text-2xl font-semibold text-primary" style={{ fontFamily: 'Playfair Display, Georgia, serif' }}>Frigo réception</h2>
+            <p className="mt-1 text-sm text-muted">Stock disponible synchronisé avec l’inventaire de l’hôtel.</p>
           </div>
           <div className="flex gap-2">
             {canManageProducts && <button type="button" onClick={() => setShowAddProduct(true)} className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-black hover:bg-accent-2"><Plus size={15} /> Ajouter un produit</button>}
@@ -212,16 +215,21 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
             </button>
           </div>
         </div>
-        <label className="mb-4 flex items-center gap-2 rounded-lg border border-base bg-surface-2 px-3">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-base bg-[#FAF9F6] p-3"><span className="block text-xs text-muted">Articles</span><strong className="mt-1 block text-lg text-primary">{products.length}</strong></div>
+          <div className="rounded-xl border border-base bg-[#FAF9F6] p-3"><span className="block text-xs text-muted">Unités en stock</span><strong className="mt-1 block text-lg text-primary">{totalUnits}</strong></div>
+          <div className="col-span-2 rounded-xl border border-base bg-[#FBF6EA] p-3 sm:col-span-1"><span className="block text-xs text-muted">À réapprovisionner</span><strong className="mt-1 block text-lg text-accent">{lowStockCount}</strong></div>
+        </div>
+        <label className="mb-4 flex items-center gap-2 rounded-xl border border-base bg-[#FAF9F6] px-3">
           <Search size={16} className="text-muted" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un article Mini-bar…" className="w-full bg-transparent py-2.5 text-sm text-primary outline-none" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un article du frigo…" className="w-full bg-transparent py-2.5 text-sm text-primary outline-none" />
         </label>
         {error && <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</p>}
         {loading ? <div className="flex justify-center py-12"><Loader2 className="animate-spin text-accent" /></div>
-          : filteredProducts.length === 0 ? <div className="rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted"><Package className="mx-auto mb-2" />Aucun article Mini-bar en stock.</div>
+          : filteredProducts.length === 0 ? <div className="rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted"><Package className="mx-auto mb-2" />Aucun article dans le frigo réception.</div>
           : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {filteredProducts.map((product) => (
-              <article key={product.product_id} className="flex items-center justify-between gap-3 rounded-lg border border-base bg-surface-2 p-3">
+              <article key={product.product_id} className="flex items-center justify-between gap-3 rounded-xl border border-base bg-white p-3 transition hover:border-amber-300 hover:shadow-sm">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-primary">{product.nom}</p>
                   <p className="mt-1 text-xs text-muted">Stock : {product.quantite} {product.unite}</p>
@@ -230,7 +238,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
                 <div className="flex shrink-0 items-center gap-1">
                   {canManageProducts && <>
                     <button type="button" onClick={() => openEditProduct(product)} aria-label={`Modifier ${product.nom}`} title="Modifier l’article" className="rounded-lg border border-base p-2 text-primary hover:bg-surface"><Pencil size={15} /></button>
-                    <button type="button" onClick={() => void deleteProduct(product)} aria-label={`Supprimer ${product.nom}`} title="Retirer du Mini-bar" className="rounded-lg border border-red-500/30 p-2 text-red-400 hover:bg-red-500/10"><Trash2 size={15} /></button>
+                    <button type="button" onClick={() => void deleteProduct(product)} aria-label={`Supprimer ${product.nom}`} title="Retirer du frigo réception" className="rounded-lg border border-red-500/30 p-2 text-red-500 hover:bg-red-50"><Trash2 size={15} /></button>
                   </>}
                   <button type="button" onClick={() => addToCart(product)} disabled={product.quantite <= 0 || product.prix <= 0} aria-label={`Ajouter ${product.nom} au panier`} title="Ajouter à la vente" className="rounded-lg bg-accent p-2 text-black disabled:cursor-not-allowed disabled:opacity-40"><Plus size={17} /></button>
                 </div>
@@ -242,7 +250,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
       {showAddProduct && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
           <form onSubmit={(event) => void submitNewProduct(event)} className="w-full max-w-lg space-y-4 rounded-xl border border-base bg-surface p-5 shadow-2xl">
-            <div><h3 className="text-lg font-semibold text-primary">Ajouter un produit Mini-bar</h3><p className="text-sm text-muted">Le produit sera ajoutÃ© au stock hÃ´tel et Ã  l’inventaire.</p></div>
+            <div><h3 className="text-lg font-semibold text-primary">Ajouter un produit au frigo réception</h3><p className="text-sm text-muted">Le produit sera ajouté au stock hôtel et à l’inventaire.</p></div>
             <label className="block text-sm text-muted">Nom du produit<input autoFocus value={newProduct.nom} onChange={(event) => setNewProduct({ ...newProduct, nom: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
             <label className="block text-sm text-muted">Prix de vente (MGA)<input type="number" min="1" step="1" value={newProduct.prix} onChange={(event) => setNewProduct({ ...newProduct, prix: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
             <div className="grid grid-cols-2 gap-3">
@@ -261,7 +269,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
           <form onSubmit={(event) => void submitEditProduct(event)} className="w-full max-w-lg space-y-4 rounded-xl border border-base bg-surface p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
-              <div><h3 className="text-lg font-semibold text-primary">Modifier l’article Mini-bar</h3><p className="text-sm text-muted">Le stock actuel reste inchangé.</p></div>
+              <div><h3 className="text-lg font-semibold text-primary">Modifier l’article du frigo réception</h3><p className="text-sm text-muted">Le stock actuel reste inchangé.</p></div>
               <button type="button" onClick={() => setEditingProduct(null)} disabled={savingProduct} aria-label="Fermer" className="rounded-lg p-2 text-muted hover:bg-surface-2"><X size={18} /></button>
             </div>
             <label className="block text-sm text-muted">Nom de l’article<input autoFocus value={editProductForm.nom} onChange={(event) => setEditProductForm({ ...editProductForm, nom: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
@@ -278,8 +286,8 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
         </div>
       )}
 
-      <aside className="h-fit rounded-xl border border-base bg-surface p-4 sm:p-5">
-        <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-primary"><ShoppingCart size={19} /> Vente Mini-bar</h2>
+      <aside className="h-fit rounded-2xl border border-base bg-white p-4 shadow-sm sm:p-5 xl:sticky xl:top-4">
+        <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-primary"><ShoppingCart size={19} /> Vente frigo réception</h2>
         {cart.length === 0 ? <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Ajoutez des articles pour préparer une vente.</p> : <div className="mb-4 space-y-3">
           {cart.map((line) => <div key={line.product_id} className="flex items-center justify-between gap-3 border-b border-base pb-3">
             <div className="min-w-0"><p className="truncate text-sm font-medium text-primary">{line.nom}</p><p className="text-xs text-muted">{formatCurrency(line.prix)} / unitÃ©</p></div>

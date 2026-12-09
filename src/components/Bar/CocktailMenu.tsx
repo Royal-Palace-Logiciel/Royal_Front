@@ -1,7 +1,8 @@
 // src/components/Bar/CocktailMenu.tsx
+import { BarActionButton } from './BarActionButton';
 import React, { useState } from 'react';
 import { BarProduct } from '../../types/bar.type';
-import { Button, Input, Modal, Select } from '../UI';
+import { Input, Modal, Select } from '../UI';
 import { Check, Edit3, Plus, Search, Trash2 } from 'lucide-react';
 import barService from '../../services/bar.service';
 import { useToast } from '../../context/ToastContext';
@@ -335,9 +336,9 @@ export const CocktailMenu: React.FC<Props> = ({
             <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Rechercher un article" className="w-full pl-9 text-xs sm:text-sm" />
           </div>
           {userIsAdmin && (
-            <Button icon={<Plus size={18} />} onClick={handleOpenModal} className="whitespace-nowrap">
+            <BarActionButton styled icon={<Plus size={18} />} onClick={handleOpenModal} className="whitespace-nowrap">
               Ajouter une boisson
-            </Button>
+            </BarActionButton>
           )}
         </div>
       </div>
@@ -353,10 +354,10 @@ export const CocktailMenu: React.FC<Props> = ({
               {categoryNames.map((category) => {
                 const active = selectedCategory === category;
                 return (
-                  <button key={category} type="button" onClick={() => selectCategory(category)} className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-3 text-left text-sm font-semibold transition ${active ? 'bg-accent text-black shadow-accent' : 'bg-surface-2 text-secondary hover:bg-surface-3'}`}>
+                  <BarActionButton key={category} type="button" onClick={() => selectCategory(category)} className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-3 text-left text-sm font-semibold transition ${active ? 'bg-accent text-black shadow-accent' : 'bg-surface-2 text-secondary hover:bg-surface-3'}`}>
                     <span>{category}</span>
                     {active && <Check size={15} />}
-                  </button>
+                  </BarActionButton>
                 );
               })}
             </div>
@@ -366,9 +367,9 @@ export const CocktailMenu: React.FC<Props> = ({
             {subcategoryNames.length > 1 && (
               <div className="mb-3 flex gap-2 overflow-x-auto border-b border-base pb-3">
                 {subcategoryNames.map((subcategory) => (
-                  <button key={subcategory} type="button" onClick={() => setSelectedSubcategory(subcategory)} className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition ${selectedSubcategory === subcategory ? 'bg-info text-white' : 'bg-surface-2 text-muted hover:text-primary'}`}>
+                  <BarActionButton key={subcategory} type="button" onClick={() => setSelectedSubcategory(subcategory)} className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition ${selectedSubcategory === subcategory ? 'bg-info text-white' : 'bg-surface-2 text-muted hover:text-primary'}`}>
                     {subcategory}
-                  </button>
+                  </BarActionButton>
                 ))}
               </div>
             )}
@@ -379,13 +380,13 @@ export const CocktailMenu: React.FC<Props> = ({
                 return (
                   <div key={cocktail.id} className={`group relative min-h-[104px] rounded-lg border border-base bg-emerald-500/90 p-3 text-left transition hover:-translate-y-0.5 hover:bg-emerald-400 ${isOutOfStock ? 'opacity-50 grayscale' : ''}`}>
                     {onAddToOrder ? (
-                      <button type="button" disabled={isOutOfStock} onClick={() => void handleAddArticle(cocktail)} className="flex h-full w-full flex-col items-center justify-center gap-2 text-center text-white disabled:cursor-not-allowed">
+                      <BarActionButton type="button" disabled={isOutOfStock} onClick={() => void handleAddArticle(cocktail)} className="flex h-full w-full flex-col items-center justify-center gap-2 text-center text-white disabled:cursor-not-allowed">
                         <span className="text-sm font-bold leading-tight">{cocktail.nom}</span>
                         <span className="text-xs font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span>
                         <span className={`text-[10px] font-semibold ${isOutOfStock ? 'text-red-950' : 'text-emerald-950'}`}>
                           Stock : {stock?.quantite ?? 0} {stock?.unite || 'unités'}
                         </span>
-                      </button>
+                      </BarActionButton>
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center text-white">
                         <span className="text-sm font-bold leading-tight">{cocktail.nom}</span>
@@ -397,8 +398,8 @@ export const CocktailMenu: React.FC<Props> = ({
                     )}
                     {userIsAdmin && (
                       <div className="absolute right-1.5 top-1.5 hidden gap-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex" onClick={(event) => event.stopPropagation()}>
-                        <button type="button" onClick={() => handleOpenEditModal(cocktail)} className="rounded bg-black/20 p-1 text-white" title="Modifier"><Edit3 size={13} /></button>
-                        <button type="button" onClick={() => void handleDeleteProduct(cocktail.id)} className="rounded bg-black/20 p-1 text-white" title="Supprimer"><Trash2 size={13} /></button>
+                        <BarActionButton type="button" onClick={() => handleOpenEditModal(cocktail)} className="rounded bg-black/20 p-1 text-white" title="Modifier"><Edit3 size={13} /></BarActionButton>
+                        <BarActionButton type="button" onClick={() => void handleDeleteProduct(cocktail.id)} className="rounded bg-black/20 p-1 text-white" title="Supprimer"><Trash2 size={13} /></BarActionButton>
                       </div>
                     )}
                   </div>
@@ -483,12 +484,12 @@ export const CocktailMenu: React.FC<Props> = ({
           />
 
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={() => setIsModalOpen(false)} className="flex-1">
               Annuler
-            </Button>
-            <Button type="submit" className="flex-1" disabled={isSaving}>
+            </BarActionButton>
+            <BarActionButton styled type="submit" className="flex-1" disabled={isSaving}>
               {isSaving ? 'Enregistrement...' : 'Enregistrer'}
-            </Button>
+            </BarActionButton>
           </div>
         </form>
       </Modal>
@@ -513,21 +514,21 @@ export const CocktailMenu: React.FC<Props> = ({
                       {stock ? ` · Stock : ${stock.quantite} ${stock.unite}` : ''}
                     </p>
                   </div>
-                  <Button type="button" icon={<Edit3 size={14} />} onClick={() => handleEditExisting(product)} className="shrink-0">
+                  <BarActionButton styled type="button" icon={<Edit3 size={14} />} onClick={() => handleEditExisting(product)} className="shrink-0">
                     Modifier
-                  </Button>
+                  </BarActionButton>
                 </div>
               );
             })}
           </div>
 
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setDuplicateMatches([])} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={() => setDuplicateMatches([])} className="flex-1">
               Annuler
-            </Button>
-            <Button variant="secondary" type="button" onClick={() => void createProduct(true)} className="flex-1" disabled={isSaving}>
+            </BarActionButton>
+            <BarActionButton styled variant="secondary" type="button" onClick={() => void createProduct(true)} className="flex-1" disabled={isSaving}>
               {isSaving ? 'Enregistrement...' : 'Ajouter quand même'}
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </Modal>
@@ -606,12 +607,12 @@ export const CocktailMenu: React.FC<Props> = ({
           />
 
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => setIsEditModalOpen(false)} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={() => setIsEditModalOpen(false)} className="flex-1">
               Annuler
-            </Button>
-            <Button type="submit" className="flex-1" disabled={isSaving}>
+            </BarActionButton>
+            <BarActionButton styled type="submit" className="flex-1" disabled={isSaving}>
               {isSaving ? 'Modification...' : 'Enregistrer les modifications'}
-            </Button>
+            </BarActionButton>
           </div>
         </form>
       </Modal>

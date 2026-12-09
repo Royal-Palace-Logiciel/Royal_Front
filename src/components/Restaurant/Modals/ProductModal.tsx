@@ -1,6 +1,7 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 // src/components/Restaurant/Modals/ProductModal.tsx
 import React, { useState, useEffect, useId } from 'react';
-import { Modal, Input, Button } from '../../UI';
+import { Modal, Input } from '../../UI';
 import { useToast } from '../../../context/ToastContext';
 import { ChevronDown, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
@@ -59,7 +60,7 @@ const IngredientSearchSelect: React.FC<IngredientSearchSelectProps> = ({ options
       {open && (
         <div id={listboxId} role="listbox" className="max-h-52 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-1 shadow-lg">
           {filtered.length ? filtered.map((item) => (
-            <button
+            <RestaurantActionButton
               key={item.product_id}
               type="button"
               role="option"
@@ -69,7 +70,7 @@ const IngredientSearchSelect: React.FC<IngredientSearchSelectProps> = ({ options
               className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface-2 ${String(item.product_id) === value ? 'bg-accent/10 text-accent' : 'text-primary'}`}
             >
               <span>{item.product_nom}</span><span className="ml-3 shrink-0 text-xs text-muted">Stock : {item.quantite} {item.unite}</span>
-            </button>
+            </RestaurantActionButton>
           )) : <p className="px-3 py-3 text-sm text-muted">Aucun ingrédient trouvé.</p>}
         </div>
       )}
@@ -129,7 +130,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     code: '',
     category_id: 0,
     prix_vente: 0,
-    quantite_stock: 0,
     type_produit: 'PRODUIT_FINI' as const,
     actif: true
   });
@@ -147,7 +147,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         code: editingProduct.code || '',
         category_id: editingProduct.category_id || 0,
         prix_vente: editingProduct.prix_vente || 0,
-        quantite_stock: Number(editingProduct.quantite_stock || 0),
         type_produit: (editingProduct.type_produit || 'PRODUIT_FINI') as any,
         actif: editingProduct.actif ?? true
       });
@@ -157,7 +156,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         code: '',
         category_id: 0,
         prix_vente: 0,
-        quantite_stock: 0,
         type_produit: 'PRODUIT_FINI',
         actif: true
       });
@@ -270,7 +268,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         nom: form.nom.trim(),
         category_id: categoryId,
         prix_vente: form.prix_vente,
-        quantite_stock: form.quantite_stock,
         unite: editingProduct?.unite || 'PIECE',
         type_produit: form.type_produit,
         actif: form.actif,
@@ -344,16 +341,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           />
         </div>
 
-        <Input
-          label="Stock disponible (Restaurant)"
-          type="number"
-          min={0}
-          step={1}
-          value={form.quantite_stock}
-          onChange={(event) => setForm({ ...form, quantite_stock: Math.max(0, Number(event.target.value)) })}
-          placeholder="0"
-        />
-
         <section className="space-y-3 rounded-xl border border-slate-700/70 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -362,7 +349,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 Sélectionnez les ingrédients disponibles dans le stock Restaurant et définissez la quantité nécessaire.
               </p>
             </div>
-            <Button
+            <RestaurantActionButton styled
               type="button"
               variant="secondary"
               size="sm"
@@ -370,7 +357,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               onClick={() => setRecipeIngredients((current) => [...current, { ingredient_id: '', quantite: '', unite: '' }])}
             >
               Ajouter
-            </Button>
+            </RestaurantActionButton>
           </div>
 
           {ingredientsLoading && (
@@ -432,7 +419,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     ))}
                   </select>
                 </label>
-                <button
+                <RestaurantActionButton
                   type="button"
                   aria-label="Supprimer cet ingrédient"
                   title="Supprimer cet ingrédient"
@@ -440,7 +427,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   className="flex h-9 items-center justify-center rounded-lg text-red-400 hover:bg-red-500/10 hover:text-red-300"
                 >
                   <Trash2 size={16} />
-                </button>
+                </RestaurantActionButton>
               </div>
             );
           })}
@@ -457,14 +444,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button>
-          <Button
+          <RestaurantActionButton styled variant="secondary" onClick={onClose} className="flex-1">Annuler</RestaurantActionButton>
+          <RestaurantActionButton styled
             onClick={handleSubmit}
             className="flex-1"
             disabled={!form.nom.trim() || ingredientsLoading || Boolean(ingredientsError)}
           >
             {editingProduct ? 'Modifier' : 'Ajouter'}
-          </Button>
+          </RestaurantActionButton>
         </div>
       </div>
       </Modal>

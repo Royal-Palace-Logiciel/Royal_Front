@@ -1,10 +1,11 @@
 // src/components/Bar/AlcoholStockManager.tsx
+import { BarActionButton } from './BarActionButton';
 
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, Search, AlertCircle, Package, Loader2 } from 'lucide-react';
 import alcoholService from '../../services/alcohol.service';
 import { BarStockItem, BarProduct } from '../../types/bar.type';
-import { DataTable, Modal, Input, Select, Button, Badge } from '../UI';
+import { DataTable, Modal, Input, Select, Badge } from '../UI';
 import { formatCurrency } from '../../utils/data';
 import AuthService from '../../services/authService';
 import { isAdmin } from '../../utils/permissions';
@@ -280,20 +281,20 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
       label: '',
       render: (item: BarStockItem) => (
         <div className="flex gap-2">
-          <button 
+          <BarActionButton 
             onClick={() => openEditModal(item)} 
             className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
             title="Modifier la quantité"
           >
             <Edit2 size={14} />
-          </button>
-          <button 
+          </BarActionButton>
+          <BarActionButton 
             onClick={() => handleDelete(item)} 
             className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all"
             title="Supprimer"
           >
             <Trash2 size={14} />
-          </button>
+          </BarActionButton>
         </div>
       )
     }] : [])
@@ -361,9 +362,9 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
               <option value="epuise">Épuisé</option>
             </select>
             {userIsAdmin && (
-              <Button icon={<Plus size={16} />} onClick={openCreateModal}>
+              <BarActionButton styled icon={<Plus size={16} />} onClick={openCreateModal}>
                 Ajouter
-              </Button>
+              </BarActionButton>
             )}
           </div>
         </div>
@@ -441,12 +442,12 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
           )}
 
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" onClick={() => { setShowModal(false); resetForm(); }} className="flex-1">
+            <BarActionButton styled variant="secondary" onClick={() => { setShowModal(false); resetForm(); }} className="flex-1">
               Annuler
-            </Button>
-            <Button onClick={handleSubmit} className="flex-1" disabled={loading}>
+            </BarActionButton>
+            <BarActionButton styled onClick={handleSubmit} className="flex-1" disabled={loading}>
               {loading ? 'Enregistrement...' : (editItem ? 'Mettre à jour' : 'Ajouter')}
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </Modal>

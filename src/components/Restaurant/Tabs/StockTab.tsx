@@ -1,12 +1,13 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Package, Plus, History, X, BookOpen,
+  Package, Plus, History, X,
   ChevronRight, AlertTriangle, RefreshCw, Trash2, Search, Loader2, Edit2, AlertCircle,
 } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
 import { financeService } from '../../../services/finance.service';
-import { Button, DataTable, Modal, Input, Select, Badge } from '../../UI';
+import { DataTable, Modal, Input, Select, Badge } from '../../UI';
 import { useHDA } from '../../../context/HDAContext';
 import AuthService from '../../../services/authService';
 import { isAdmin } from '../../../utils/permissions';
@@ -30,27 +31,11 @@ interface StockItem {
   subcategory_id?: number;
   category_nom?: string;
   subcategory_nom?: string;
-  portion_size?: number;
-  portion_unite?: string;
 }
 
 interface StockLocation { id: number; nom: string; }
 interface Category { id: number; nom: string; }
 interface Subcategory { id: number; category_id: number; nom: string; }
-
-interface Product {
-  id: number; nom: string; unite: string;
-  type_produit: string; code: string;
-  prix_achat: number; prix_vente: number;
-  actif: boolean; category_id: number | null;
-  subcategory_id: number | null;
-  category_nom?: string;
-  subcategory_nom?: string;
-  portion_size?: number | null;
-  portion_unite?: string | null;
-}
-
-type InnerTab = 'ingredients' | 'menu';
 
 // ==================== HELPERS ====================
 
@@ -80,7 +65,7 @@ const ModalShell: React.FC<{
         >
           <div className="flex justify-between items-center mb-4">
             <h4 className="text-primary font-semibold">{title}</h4>
-            <button onClick={onClose} className="text-muted hover:text-primary"><X size={18} /></button>
+            <RestaurantActionButton onClick={onClose} className="text-muted hover:text-primary"><X size={18} /></RestaurantActionButton>
           </div>
           {children}
         </div>
@@ -88,42 +73,16 @@ const ModalShell: React.FC<{
       document.body
     );
 
-// ==================== TAB BAR ====================
-
-const TabBar: React.FC<{ active: InnerTab; onChange: (t: InnerTab) => void }> = ({ active, onChange }) => (
-  <div className="flex gap-1 mb-5 p-1 rounded-xl w-fit" style={{ backgroundColor: 'var(--color-surface-2)' }}>
-    {([
-      { key: 'ingredients' as const, label: 'Ingrédients', icon: <Package size={14} /> },
-      { key: 'menu' as const, label: 'Stock menu', icon: <BookOpen size={14} /> },
-    ]).map(t => (
-      <button
-        key={t.key}
-        onClick={() => onChange(t.key)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all"
-        style={{
-          backgroundColor: active === t.key ? 'var(--color-accent)' : 'transparent',
-          color: active === t.key ? '#fff' : 'var(--color-text-secondary)',
-        }}
-      >
-        {t.icon}{t.label}
-      </button>
-    ))}
-  </div>
-);
-
 // ==================== STOCK TAB ====================
 
 export const StockTab: React.FC = () => {
-  const [inner, setInner] = useState<InnerTab>('ingredients');
   return (
     <div className="rounded-2xl w-full" style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
       <div className="p-4">
         <h3 className="text-primary font-semibold flex items-center gap-2 mb-4">
           <Package size={18} className="text-accent" /> Gestion des Stocks — Restaurant
         </h3>
-        <TabBar active={inner} onChange={setInner} />
-        {inner === 'ingredients' && <StockPanel stockType="MATIERE_PREMIERE" />}
-        {inner === 'menu' && <StockPanel stockType="PRODUIT_FINI" />}
+        <StockPanel />
       </div>
     </div>
   );
@@ -131,7 +90,7 @@ export const StockTab: React.FC = () => {
 
 // ==================== PANEL STOCK ====================
 
-const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> = ({ stockType }) => {
+const StockPanel: React.FC = () => {
   const { addNotification } = useHDA();
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<number | null>(null);
@@ -157,8 +116,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [form, setForm] = useState({
     nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '',
-    uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0,
-    portion_size: 0, portion_unite: 'g'
+    uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0
   });
   const [addErr, setAddErr] = useState('');
   const [addLoading, setAddLoading] = useState(false);
@@ -218,7 +176,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
     if (!selectedLoc) return;
     setLoading(true);
     setError(null);
-    const params: Record<string, any> = { location_id: selectedLoc, type_produit: stockType };
+    const params: Record<string, any> = { location_id: selectedLoc, type_produit: 'MATIERE_PREMIERE' };
     try {
       const res = await restaurantService.getStocks(params);
       if (res.success) setStocks(res.data);
@@ -229,7 +187,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
     } finally {
       setLoading(false);
     }
-  }, [selectedLoc, stockType]);
+  }, [selectedLoc]);
 
   useEffect(() => { loadStocks(); }, [loadStocks]);
 
@@ -311,7 +269,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
 
       await loadStocks();
       setShowAddModal(false);
-      setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0, portion_size: 0, portion_unite: 'g' });
+      setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 });
       notifyStockLevel(form.nom.trim(), form.quantite, finalUnite);
       addNotification('success', `Produit ${form.nom.trim()} ajouté avec succès`, 'Restaurant');
     } catch (e: any) { setAddErr(e.message); }
@@ -330,8 +288,6 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
       prix_achat: Number(item.prix_achat || 0),
       prix_vente: Number(item.prix_vente || 0),
       quantite: Number(item.quantite || 0),
-      portion_size: Number(item.portion_size || 0),
-      portion_unite: item.portion_unite || 'g',
     });
     setShowEditModal(true);
   };
@@ -366,7 +322,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
 
   const filteredStocks = stocks.filter(item => {
     const matchSearch = item.product_nom.toLowerCase().includes(search.toLowerCase());
-    const matchType = item.type_produit === stockType;
+    const matchType = item.type_produit === 'MATIERE_PREMIERE';
     const status = computeStatus(Number(item.quantite));
     const matchStatus = filterStatus === 'all' || status === filterStatus;
     return matchSearch && matchType && matchStatus;
@@ -384,14 +340,14 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
 
   const baseColumns = [
     {
-      key: 'product_nom', label: stockType === 'MATIERE_PREMIERE' ? 'Ingrédient' : 'Plat / menu', render: (item: any) => (
+      key: 'product_nom', label: 'Ingrédient', render: (item: any) => (
         <div>
           <p className="text-white font-medium">{item.product_nom}</p>
           <p className="text-emerald-400 text-xs font-semibold">
             Stock disponible : {Number(item.quantite ?? 0).toLocaleString('fr-FR')} {item.unite || ''}
           </p>
       <p className="text-slate-500 text-xs">
-        {item.type_produit === 'PRODUIT_FINI' ? 'Plat / menu' : 'Ingrédient'} • {item.location_nom}
+        Ingrédient • {item.location_nom}
       </p>
           {item.category_nom && <p className="text-slate-600 text-xs">Catégorie: {item.category_nom}</p>}
           {item.subcategory_nom && <p className="text-slate-600 text-xs">Sous-catégorie: {item.subcategory_nom}</p>}
@@ -429,12 +385,12 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
     {
       key: 'actions', label: '', render: (item: any) => (
         <div className="flex gap-2">
-        <button onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title={stockType === 'PRODUIT_FINI' ? 'Ajuster le stock du plat' : 'Modifier l’ingrédient'}>
+        <RestaurantActionButton onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title="Modifier l’ingrédient">
           <Edit2 size={14} />
-        </button>
-        {item.type_produit !== 'PRODUIT_FINI' && <button onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
+        </RestaurantActionButton>
+        <RestaurantActionButton onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
           <Trash2 size={14} />
-        </button>}
+        </RestaurantActionButton>
         </div>
       )
     },
@@ -461,7 +417,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
           {/* Stats Dashboard */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             {[
-              { label: stockType === 'MATIERE_PREMIERE' ? 'Ingrédients' : 'Plats du menu', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
+              { label: 'Ingrédients', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
               { label: 'Valeur Totale', value: formatCurrency(totalValue), color: 'text-accent', sub: 'en stock' },
               { label: 'Alertes', value: alerts, color: alerts > 0 ? 'text-amber-400' : 'text-emerald-400', sub: 'à surveiller' },
               { label: 'Épuisés', value: enrichedStocks.filter(i => i.status === 'epuise').length, color: 'text-red-400', sub: 'rupture de stock' },
@@ -497,16 +453,16 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
                   <option value="faible">Faible</option>
                   <option value="epuise">Épuisé</option>
                 </select>
-                <button onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all">
+                <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all">
                   <RefreshCw size={14} />
-                </button>
-                <button onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
+                </RestaurantActionButton>
+                <RestaurantActionButton onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                   <History size={14} /> Historique
-                </button>
-                {userIsAdmin && stockType === 'MATIERE_PREMIERE' && (
-                  <Button icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
+                </RestaurantActionButton>
+                {userIsAdmin && (
+                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
                     Ajouter
-                  </Button>
+                  </RestaurantActionButton>
                 )}
               </div>
             </div>
@@ -519,7 +475,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
 
           {/* Add Product Modal */}
           {showAddModal && (
-            <ModalShell title="Ajouter un ingrédient" onClose={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0, portion_size: 0, portion_unite: 'g' }); }}>
+            <ModalShell title="Ajouter un ingrédient" onClose={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 }); }}>
               <div className="space-y-4">
                 <Input label="Nom de l’ingrédient" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Ex: Farine, sel, poulet" required className="!text-black" />
                 <Input label="Prix d'achat (MGA)" type="number" min="0.01" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} required className="!text-black" />
@@ -536,20 +492,20 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
                 </div>
                 {addErr && <p className="text-red-400 text-sm">{addErr}</p>}
                 <div className="flex gap-3 pt-2">
-                  <button
-                    onClick={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0, portion_size: 0, portion_unite: 'g' }); }}
+                  <RestaurantActionButton
+                    onClick={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 }); }}
                     className="flex-1 h-10 px-4 rounded-xl text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
                   >
                     Annuler
-                  </button>
-                  <Button onClick={handleAddProduct} className="flex-1" disabled={addLoading}>{addLoading ? 'Ajout...' : 'Ajouter'}</Button>
+                  </RestaurantActionButton>
+                  <RestaurantActionButton styled onClick={handleAddProduct} className="flex-1" disabled={addLoading}>{addLoading ? 'Ajout...' : 'Ajouter'}</RestaurantActionButton>
                 </div>
               </div>
             </ModalShell>
           )}
 
           {/* Edit Stock Modal */}
-          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title={stockType === 'PRODUIT_FINI' ? 'Ajuster le stock du plat' : 'Modifier l’ingrédient et son stock'}>
+          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title="Modifier l’ingrédient et son stock">
             <div className="space-y-4">
               <Input label="Nom du produit" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} />
               <Input label="Prix d'achat (MGA)" type="number" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
@@ -558,13 +514,13 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
                 <Input label="Unité" value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value })} placeholder="kg, pièce, l..." />
               </div>
               <div className="flex gap-3 pt-2">
-                <button
+                <RestaurantActionButton
                   onClick={() => { setShowEditModal(false); setEditItem(null); }}
                   className="flex-1 h-10 px-4 rounded-xl text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
                 >
                   Annuler
-                </button>
-                <Button onClick={async () => {
+                </RestaurantActionButton>
+                <RestaurantActionButton styled onClick={async () => {
                   if (!editItem || !selectedLoc) return;
                   try {
                     await restaurantService.updateProduct(editItem.product_id, {
@@ -592,7 +548,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
                   } catch (e: any) {
                     setError(e.message);
                   }
-                }} className="flex-1">Mettre à jour</Button>
+                }} className="flex-1">Mettre à jour</RestaurantActionButton>
               </div>
             </div>
           </Modal>
@@ -603,19 +559,19 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
               <div className="space-y-3">
                 <p className="text-sm text-slate-300">Êtes-vous sûr de vouloir supprimer <span className="text-white font-medium">{deleteTarget.product_nom}</span> et ses stocks ? Si ce produit est lié à un historique, il sera archivé pour préserver ces données.</p>
                 <div className="flex gap-2 justify-end pt-1">
-                  <button
+                  <RestaurantActionButton
                     className="px-4 py-2 rounded-lg text-sm font-medium transition-all bg-slate-800 text-slate-300 hover:bg-slate-700"
                     onClick={() => setShowDeleteModal(false)}
                   >
                     Annuler
-                  </button>
-                  <button
+                  </RestaurantActionButton>
+                  <RestaurantActionButton
                     className="px-4 py-2 rounded-lg text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
                     onClick={handleDeleteStock}
                     disabled={deleteLoading}
                   >
                     {deleteLoading ? 'Suppression...' : 'Supprimer'}
-                  </button>
+                  </RestaurantActionButton>
                 </div>
               </div>
             </ModalShell>
@@ -629,7 +585,7 @@ const StockPanel: React.FC<{ stockType: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' }> =
                   <History size={18} className="text-accent" />
                   Mouvements de stock récents
                 </h3>
-                <button onClick={() => setShowHistory(false)} className="text-slate-400 hover:text-white text-sm">Fermer</button>
+                <RestaurantActionButton onClick={() => setShowHistory(false)} className="text-slate-400 hover:text-white text-sm">Fermer</RestaurantActionButton>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

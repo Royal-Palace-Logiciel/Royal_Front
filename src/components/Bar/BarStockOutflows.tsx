@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BarActionButton } from './BarActionButton';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { stockService } from '../../services/stock.service';
 import { formatDate } from '../../utils/data';
@@ -40,9 +41,9 @@ export default function BarStockOutflows({ refreshTrigger = 0 }: { refreshTrigge
           <h3 className="font-semibold text-white">Détails des articles sortis</h3>
           <p className="mt-1 text-xs text-slate-400">Mouvements de stock du bar</p>
         </div>
-        <button type="button" onClick={() => void load()} aria-label="Actualiser les sorties" className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition hover:bg-slate-700 hover:text-white">
+        <BarActionButton type="button" onClick={() => void load()} aria-label="Actualiser les sorties" className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition hover:bg-slate-700 hover:text-white">
           <RefreshCw size={14} />
-        </button>
+        </BarActionButton>
       </div>
       {loading ? (
         <div className="flex items-center justify-center gap-2 p-8 text-sm text-slate-400"><Loader2 className="animate-spin" size={18} /> Chargement des sorties…</div>

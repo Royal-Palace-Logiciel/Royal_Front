@@ -177,15 +177,6 @@ export const adjustStock = (data: {
 }) =>
   api.post('/api/restaurant/stock/adjust', data).then(res => res.data);
 
-export const consumePortion = (data: {
-  product_id: number;
-  location_id: number;
-  portion_size: number;
-  portion_unit?: string;
-  reference_id?: number;
-}) =>
-  api.post('/api/restaurant/stock/consume-portion', data).then(res => res.data);
-
 export const deleteStockItem = (stockIdOrFilter: number | { product_id?: number; location_id?: number }) => {
   // Use the restaurant-scoped delete endpoint which supports deletion by id
   // or by product_id + location_id pair (convenient for the restaurant UI).

@@ -197,40 +197,41 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
         onMouseLeave={() => setHovered(false)}
         style={{
           position: 'relative',
-          width: '44px',
-          height: '44px',
-          borderRadius: '12px',
+          width: '100%',
+          minHeight: '42px',
+          borderRadius: '8px',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'flex-start',
+          gap: '10px',
+          padding: '0 12px',
           border: 'none',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
           outline: 'none',
-          background: isActive ? `${item.iconColor}1a` : hovered ? `${item.iconColor}12` : 'transparent',
-          boxShadow: isActive ? `0 0 16px ${item.iconColor}55` : 'none',
-          transform: hovered && !isActive ? 'scale(1.05)' : 'scale(1)',
+          background: isActive ? '#2D2819' : hovered ? '#25221A' : 'transparent',
+          boxShadow: 'none',
+          transform: 'none',
         }}
       >
         {isActive && (
           <span
             style={{
               position: 'absolute',
-              left: '-10px',
+              left: '0',
               top: '50%',
               transform: 'translateY(-50%)',
               width: '3px',
               height: '22px',
               borderRadius: '0 3px 3px 0',
-              background: item.iconColor,
-              boxShadow: `0 0 10px ${item.iconColor}88`,
+              background: '#F2D28A',
             }}
           />
         )}
 
         <span
           style={{
-            color: item.iconColor,
+            color: isActive ? '#F2D28A' : '#CFC9BA',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -238,6 +239,9 @@ const NavButton: React.FC<NavButtonProps> = ({ item, isActive, onClick }) => {
           }}
         >
           {item.icon}
+        </span>
+        <span style={{ color: isActive ? '#F2D28A' : '#CFC9BA', fontSize: '14px', fontWeight: isActive ? 600 : 500, whiteSpace: 'nowrap' }}>
+          {item.label}
         </span>
 
         {item.badge && !isActive && (
@@ -296,6 +300,13 @@ export const Sidebar: React.FC = () => {
   const userFullName = currentUser
     ? `${currentUser.prenom || ''} ${currentUser.nom || ''}`.trim()
     : 'Utilisateur';
+  const roleLabels: Record<string, string> = {
+    admin: 'Administrateur', manager: 'Gestionnaire', receptioniste: 'Réceptionniste',
+    caisse: 'Caissier', caissier: 'Caissier', housekeeping: 'Ménage',
+    stock_manager: 'Gestionnaire de stock', water: 'Bar', barman: 'Barman', hotesse: 'Hôtesse',
+  };
+  const userRoleLabel = roleLabels[currentUser?.role?.toLowerCase() || ''] || currentUser?.role || 'Utilisateur';
+  const notificationDetails = state.notifications.map((notification) => notification.message).join('\n');
 
   return (
     <>
@@ -306,74 +317,59 @@ export const Sidebar: React.FC = () => {
           left: 0,
           top: 0,
           height: '100%',
-          width: '72px',
+          width: '232px',
           zIndex: 50,
           flexDirection: 'column',
-          alignItems: 'center',
-          backgroundColor: 'var(--color-surface)',
-          overflow: 'visible',
-          boxShadow: 'var(--shadow-sm)',
+          alignItems: 'stretch',
+          backgroundColor: '#17150F',
+          overflowX: 'hidden',
+          overflowY: 'auto',
+          boxShadow: 'none',
           outline: 'none',
-          borderRight: '1px solid var(--color-border)',
+          borderRight: '1px solid #36311F',
+          padding: '18px 12px',
+          gap: '18px',
         }}
       >
-        <WavyEdge />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', marginBottom: '4px', borderRadius: '10px', background: '#25221A', border: '1px solid #36311F', color: '#fff', fontWeight: 600, fontSize: '14px' }}>
 
         {/* LOGO */}
-        <Tooltip label="Royal Palace">
           <button
             onClick={() => navigate('/dashboard')}
             style={{
               marginTop: '2px',
               marginBottom: '2px',
-              width: '60px',
-              height: '60px',
-              borderRadius: '12px',
+              width: '68px',
+              height: '42px',
+              borderRadius: '9px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               border: 'none',
               cursor: 'pointer',
-              boxShadow: 'var(--shadow-accent)',
+              boxShadow: 'none',
               transition: 'opacity 0.15s, transform 0.15s',
               flexShrink: 0,
               overflow: 'hidden',
-              padding: '2px',
-              background: 'transparent',
+              padding: '3px',
+              background: '#F4E9C8',
             }}
             onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.05)')}
             onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
           >
-            <img
-              src={logo}
-              alt="Royal Palace"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                display: 'block',
-              }}
-            />
+            <img src={logo} alt="Logo Royal Palace" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
           </button>
-        </Tooltip>
-
-        <div
-          style={{
-            width: '28px',
-            height: '1px',
-            backgroundColor: 'var(--color-border)',
-            marginBottom: '12px',
-          }}
-        />
+          <span>Royal Palace<small style={{ display: 'block', fontSize: '11px', color: '#B5AE9C', fontWeight: 400 }}>Gestion hôtelière</small></span>
+        </div>
 
         <nav
           style={{
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
+            alignItems: 'stretch',
             gap: '4px',
-            padding: '0 8px',
+            padding: '0',
             overflowY: 'auto',
             scrollbarWidth: 'none',
             width: '100%',
@@ -391,49 +387,13 @@ export const Sidebar: React.FC = () => {
 
         {/* Avatar et nom utilisateur */}
         <Tooltip label={userFullName}>
-          <div style={{ position: 'relative', marginBottom: '14px', cursor: 'pointer' }}>
-            <div
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '11px',
-                background: 'var(--color-accent)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: 'var(--shadow-accent)',
-                transition: 'transform 0.15s',
-              }}
-              onMouseEnter={e => ((e.currentTarget as HTMLDivElement).style.transform = 'scale(1.05)')}
-              onMouseLeave={e => ((e.currentTarget as HTMLDivElement).style.transform = 'scale(1)')}
-            >
-              <span style={{ color: '#000000', fontWeight: 700, fontSize: '12px' }}>
-                {userInitials}
-              </span>
-            </div>
-            {unreadCount > 0 && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '-4px',
-                  right: '-4px',
-                  width: '16px',
-                  height: '16px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-accent)',
-                  color: '#000000',
-                  fontSize: '9px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: '2px solid var(--color-surface)',
-                }}
-              >
-                {unreadCount}
-              </span>
-            )}
-          </div>
+          <button type="button" onClick={() => navigate('/profile')} title={unreadCount ? `${unreadCount} notification(s) :\n${notificationDetails}` : userFullName} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '11px', padding: '10px', marginBottom: '4px', border: '1px solid #36311F', borderRadius: '12px', background: '#25221A', cursor: 'pointer', textAlign: 'left' }}>
+            <span style={{ position: 'relative', display: 'flex', flexShrink: 0, width: '40px', height: '40px', alignItems: 'center', justifyContent: 'center', borderRadius: '11px', background: '#B8902F', color: '#17150F', fontSize: '12px', fontWeight: 700 }}>
+              {userInitials}
+              {unreadCount > 0 && <span style={{ position: 'absolute', top: '-5px', right: '-5px', minWidth: '19px', height: '19px', padding: '0 4px', borderRadius: '999px', border: '2px solid #25221A', background: '#F2D28A', color: '#17150F', fontSize: '9px', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            </span>
+            <span style={{ minWidth: 0, flex: 1 }}><span style={{ display: 'block', overflow: 'hidden', color: '#F4F0E6', fontSize: '13px', fontWeight: 600, textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{userFullName}</span><span style={{ display: 'block', marginTop: '3px', color: '#B5AE9C', fontSize: '11px' }}>{userRoleLabel}</span></span>
+          </button>
         </Tooltip>
       </aside>
 

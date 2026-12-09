@@ -1,6 +1,7 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Modal, Button, Input, Select } from '../../UI';
+import { Modal, Input, Select } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import { Plus, Search, XCircle } from 'lucide-react';
 import type { TableRestaurant, Product, Client, Category } from '../types';
@@ -38,13 +39,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const resetModal = () => { setTable(''); setClient(''); setNombrePersonnes('1'); setMoyenPaiement('ESPECES'); setSpecialPersonName(''); setNotes(''); setSelectedItems([]); setSearchTerm(''); setMenuCategory('Toutes'); setFeedback(null); setShowCookingModal(false); setSelectedProductForCooking(null); };
   const handleClose = () => { resetModal(); onClose(); };
   const addProductToOrder = (product: Product, cuisson?: string) => setSelectedItems((previous) => {
-    if (Number(product.quantite_stock ?? 0) <= 0) return previous;
     const existing = previous.find((item) => item.product_id === product.id && item.cuisson === cuisson);
     if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item);
     return [...previous, { product_id: product.id, nom: product.nom, quantite: 1, prix: product.prix_vente, cuisson }];
   });
   const handleAddItem = (product: Product) => {
-    if (Number(product.quantite_stock ?? 0) <= 0) return;
     if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) { setSelectedProductForCooking(product); setShowCookingModal(true); return; }
     addProductToOrder(product);
   };
@@ -58,18 +57,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
 
   return <Modal isOpen={isOpen} onClose={handleClose} title={<span style={{ fontSize: '20px', fontWeight: 700 }}>{orderToEdit ? 'Modifier la commande · Restaurant' : 'Nouvelle commande · Restaurant'}</span>} headerExtra={locationLabel && <span className="restaurant-location-led mr-6">{locationLabel}</span>} size="full">
     <form onSubmit={handleSubmit} className="space-y-4">
-      {feedback && <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">{feedback}</div>}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0 rounded-xl border border-base bg-surface p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-lg font-semibold text-primary">Menu du restaurant</h2><p className="text-sm text-muted">Choisissez les articles pour la commande.</p></div>
             <label className="flex w-full items-center gap-2 rounded-lg border border-base bg-surface-2 px-3 sm:max-w-xs"><Search size={16} className="shrink-0 text-muted" /><Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher un article…" aria-label="Rechercher un article" className="w-full border-0 bg-transparent px-0 text-sm" /></label>
           </div>
-          <div className="mb-4 flex gap-2 overflow-x-auto pb-1">{['Toutes', ...categories.map((category) => category.nom)].map((category) => <button key={category} type="button" onClick={() => setMenuCategory(category)} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${menuCategory === category ? 'bg-accent text-black' : 'border border-base text-secondary hover:bg-surface-2'}`}>{category}</button>)}</div>
+          <div className="mb-4 flex gap-2 overflow-x-auto pb-1">{['Toutes', ...categories.map((category) => category.nom)].map((category) => <RestaurantActionButton key={category} type="button" onClick={() => setMenuCategory(category)} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${menuCategory === category ? 'bg-accent text-black' : 'border border-base text-secondary hover:bg-surface-2'}`}>{category}</RestaurantActionButton>)}</div>
           {menuItems.length === 0 ? <div className="rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted">Aucun article disponible.</div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {menuItems.map((product) => <article key={product.id} className="flex min-h-[112px] items-center justify-between gap-3 rounded-lg border border-base bg-surface-2 p-3 transition hover:border-accent/50">
-              <div className="min-w-0"><p className="truncate font-medium text-primary">{product.nom}</p><p className="mt-1 text-xs text-muted">Stock : {Number(product.quantite_stock ?? 0)} {product.unite || 'pièce(s)'}</p><p className="mt-1 text-sm font-semibold text-accent">{formatCurrency(product.prix_vente)}</p></div>
-              <button type="button" onClick={() => handleAddItem(product)} disabled={Number(product.quantite_stock ?? 0) <= 0} aria-label={Number(product.quantite_stock ?? 0) <= 0 ? `${product.nom} indisponible, stock épuisé` : `Ajouter ${product.nom}`} title={Number(product.quantite_stock ?? 0) <= 0 ? 'Stock épuisé' : 'Ajouter à la commande'} className="shrink-0 rounded-lg bg-accent p-2 text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:bg-surface disabled:text-muted disabled:opacity-60"><Plus size={18} /></button>
+              <div className="min-w-0"><p className="truncate font-medium text-primary">{product.nom}</p><p className="mt-1 text-sm font-semibold text-accent">{formatCurrency(product.prix_vente)}</p></div>
+              <RestaurantActionButton type="button" onClick={() => handleAddItem(product)} aria-label={`Ajouter ${product.nom}`} title="Ajouter à la commande" className="shrink-0 rounded-lg bg-accent p-2 text-black hover:bg-accent-2"><Plus size={18} /></RestaurantActionButton>
             </article>)}
           </div>}
         </section>
@@ -80,16 +78,23 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             {initialLocation && <div className="mb-4"><Input label="Nom de la personne" value={specialPersonName} onChange={(event) => setSpecialPersonName(event.target.value)} placeholder={initialLocation === 'Chambre' ? 'Nom du client' : 'Nom de la personne'} /></div>}
             <div className="max-h-[min(42dvh,360px)] min-h-0 space-y-2 overflow-y-auto overscroll-contain pr-1">
               {selectedItems.length === 0 ? <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Votre ticket est vide. Ajoutez des articles du menu.</p> : selectedItems.map((item, index) => <div key={`${item.product_id}-${index}`} className="rounded-lg border border-base bg-surface-2 p-3">
-                <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-medium text-primary">{item.nom}</p>{item.cuisson && <p className="text-xs text-muted">Cuisson : {item.cuisson}</p>}</div><button type="button" aria-label={`Retirer ${item.nom}`} onClick={() => setSelectedItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} className="text-muted hover:text-red-400"><XCircle size={16} /></button></div>
-                <div className="mt-2 flex items-center justify-between"><div className="flex items-center gap-2 rounded-lg border border-base bg-surface px-2 py-1"><button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label="Diminuer" className="px-1 text-secondary hover:text-primary">−</button><input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 bg-transparent text-center text-sm text-primary outline-none" /><button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label="Augmenter" className="px-1 text-secondary hover:text-primary">+</button></div><span className="text-sm font-semibold text-accent">{formatCurrency(item.prix * item.quantite)}</span></div>
+                <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-medium text-primary">{item.nom}</p>{item.cuisson && <p className="text-xs text-muted">Cuisson : {item.cuisson}</p>}</div><RestaurantActionButton type="button" aria-label={`Retirer ${item.nom}`} onClick={() => setSelectedItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} className="text-muted hover:text-red-400"><XCircle size={16} /></RestaurantActionButton></div>
+                <div className="mt-2 flex items-center justify-between"><div className="flex items-center gap-2 rounded-lg border border-base bg-surface px-2 py-1"><RestaurantActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label="Diminuer" className="px-1 text-secondary hover:text-primary">−</RestaurantActionButton><input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 bg-transparent text-center text-sm text-primary outline-none" /><RestaurantActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label="Augmenter" className="px-1 text-secondary hover:text-primary">+</RestaurantActionButton></div><span className="text-sm font-semibold text-accent">{formatCurrency(item.prix * item.quantite)}</span></div>
               </div>)}
             </div>
             <div className="mt-4 border-t border-base pt-3"><label className="mb-1 block text-sm font-medium text-secondary">Informations complémentaires</label><textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ex. Allergie aux noix, sans sauce…" className="h-20 w-full resize-none rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></div>
             <div className="mt-4 flex items-center justify-between border-t border-base pt-4"><span className="font-semibold text-primary">Total</span><span className="text-lg font-bold text-accent">{formatCurrency(total)}</span></div>
           </section>
-          <div className="sticky bottom-0 z-20 flex gap-3 border-t border-base bg-surface p-2"><Button variant="secondary" type="button" onClick={handleClose} className="flex-1">Annuler</Button><Button type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />{orderToEdit ? 'Enregistrer' : 'Créer la commande'}</Button></div>
+          <div className="sticky bottom-0 z-20 flex gap-3 border-t border-base bg-surface p-2"><RestaurantActionButton styled variant="secondary" type="button" onClick={handleClose} className="flex-1">Annuler</RestaurantActionButton><RestaurantActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />{orderToEdit ? 'Enregistrer' : 'Créer la commande'}</RestaurantActionButton></div>
         </aside>
       </div>
-    </form>    {showCookingModal && selectedProductForCooking && <Modal isOpen={showCookingModal} onClose={() => setShowCookingModal(false)} size="md" title="Niveau de cuisson"><div className="space-y-3"><p className="text-sm text-secondary">Sélectionnez le niveau de cuisson pour <strong>{selectedProductForCooking.nom}</strong>:</p><div className="grid grid-cols-2 gap-2">{COOKING_LEVELS.map((level) => <button key={level} type="button" onClick={() => { addProductToOrder(selectedProductForCooking, level); setShowCookingModal(false); setSelectedProductForCooking(null); }} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-primary hover:bg-accent hover:text-black">{level}</button>)}</div><Button type="button" variant="secondary" onClick={() => setShowCookingModal(false)} className="mt-2 w-full">Annuler</Button></div></Modal>}
+    </form>
+    <Modal isOpen={Boolean(feedback)} onClose={() => setFeedback(null)} size="sm" title="Erreur de commande">
+      <div className="space-y-4">
+        <p className="text-sm text-secondary">{feedback}</p>
+        <RestaurantActionButton styled type="button" onClick={() => setFeedback(null)} className="w-full">Compris</RestaurantActionButton>
+      </div>
+    </Modal>
+    {showCookingModal && selectedProductForCooking && <Modal isOpen={showCookingModal} onClose={() => setShowCookingModal(false)} size="md" title="Niveau de cuisson"><div className="space-y-3"><p className="text-sm text-secondary">Sélectionnez le niveau de cuisson pour <strong>{selectedProductForCooking.nom}</strong>:</p><div className="grid grid-cols-2 gap-2">{COOKING_LEVELS.map((level) => <RestaurantActionButton key={level} type="button" onClick={() => { addProductToOrder(selectedProductForCooking, level); setShowCookingModal(false); setSelectedProductForCooking(null); }} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-primary hover:bg-accent hover:text-black">{level}</RestaurantActionButton>)}</div><RestaurantActionButton styled type="button" variant="secondary" onClick={() => setShowCookingModal(false)} className="mt-2 w-full">Annuler</RestaurantActionButton></div></Modal>}
   </Modal>;
 };

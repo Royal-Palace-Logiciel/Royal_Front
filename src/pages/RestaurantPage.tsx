@@ -1,3 +1,4 @@
+import { RestaurantActionButton } from '../components/Restaurant/RestaurantActionButton';
 // src/pages/RestaurantPage.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { useHDA } from '../context/HDAContext';
@@ -19,7 +20,7 @@ import { ConferenceRoomTab } from '../components/Restaurant/ConferenceRoomTab';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
 import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
-import { Button, Modal } from '../components/UI';
+import { Modal } from '../components/UI';
 
 // Services et types
 import * as restaurantService from '../services/restaurantService';
@@ -393,44 +394,7 @@ export const RestaurantPage: React.FC = () => {
     })();
   };
 
-  // Produits (mock)
-  const syncRestaurantMenuStock = async (productId: number, desiredQuantity: number) => {
-    const locationsResponse = await restaurantService.getStockLocations();
-    const restaurantLocation = locationsResponse.data?.find(
-      (location: { nom: string }) => location.nom.toLowerCase().includes('restaurant')
-    );
-    if (!restaurantLocation) throw new Error('Aucun emplacement de stock Restaurant n’est configuré.');
-
-    const stocksResponse = await restaurantService.getStocks({ location_id: restaurantLocation.id });
-    const currentStock = (stocksResponse.data || []).find(
-      (item: { product_id: number }) => Number(item.product_id) === Number(productId)
-    );
-    const difference = Number(desiredQuantity) - Number(currentStock?.quantite || 0);
-    if (difference === 0) return;
-
-    await restaurantService.adjustStock({
-      product_id: productId,
-      location_id: restaurantLocation.id,
-      type_mouvement: difference > 0 ? 'ENTREE' : 'SORTIE',
-      quantite: Math.abs(difference),
-      source_module: 'RESTAURANT_MENU',
-      reference_id: productId,
-      commentaire: 'Ajustement du stock depuis la fiche du menu',
-    });
-  };
-
-  const handleUpdateMenuStock = async (productId: number, quantity: number) => {
-    await syncRestaurantMenuStock(productId, quantity);
-    const productsRes = await restaurantService.getProducts({ actif: true });
-    if (!productsRes.success || !Array.isArray(productsRes.data)) {
-      throw new Error(productsRes.message || 'Le stock a été enregistré, mais le menu n’a pas pu être actualisé.');
-    }
-    setProducts((current) => (productsRes.data as Product[]).map((product) => ({
-      ...product,
-      couleur: current.find((item) => item.id === product.id)?.couleur,
-    })));
-  };
-
+  // Produits
   const handleAddProduct = async (formData: any) => {
     try {
       const res = await restaurantService.createProduct({ ...formData, prix_achat: 0, couleur: '' });
@@ -441,7 +405,6 @@ export const RestaurantPage: React.FC = () => {
         await restaurantService.deleteProduct(res.data.id);
         throw recipeError;
       }
-      await syncRestaurantMenuStock(Number(res.data.id), Number(formData.quantite_stock || 0));
       const productsRes = await restaurantService.getProducts({ actif: true });
       setProducts(productsRes.success && Array.isArray(productsRes.data)
         ? productsRes.data as Product[]
@@ -482,7 +445,6 @@ export const RestaurantPage: React.FC = () => {
       const res = await restaurantService.updateProduct(editingProduct.id, formData);
       if (!res.success) throw new Error(res.message || 'Modification du produit impossible.');
       await restaurantService.saveProductRecipe(editingProduct.id, formData.ingredients || []);
-      await syncRestaurantMenuStock(editingProduct.id, Number(formData.quantite_stock || 0));
       const productsRes = await restaurantService.getProducts({ actif: true });
       setProducts(productsRes.success && Array.isArray(productsRes.data)
         ? (productsRes.data as Product[]).map(product => ({
@@ -638,7 +600,6 @@ export const RestaurantPage: React.FC = () => {
             }}
             onEditProduct={handleEditProduct}
             onDeleteProduct={handleDeleteProduct}
-            onUpdateStock={handleUpdateMenuStock}
           />
         )}
         {activeTab === 'conference' && <ConferenceRoomTab />}
@@ -679,7 +640,7 @@ export const RestaurantPage: React.FC = () => {
           </div>
 
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button
+            <RestaurantActionButton styled
               type="button"
               variant="secondary"
               onClick={() => setPendingDeleteOrder(null)}
@@ -687,17 +648,17 @@ export const RestaurantPage: React.FC = () => {
               className="w-full sm:w-auto"
             >
               Annuler
-            </Button>
-            <Button
+            </RestaurantActionButton>
+            <RestaurantActionButton styled
               type="button"
               variant="danger"
-              onClick={() => void handleDeleteOrder()}
+              onClick={handleDeleteOrder}
               disabled={isDeletingOrder}
               className="w-full sm:w-auto"
             >
               <Trash2 size={16} />
               {isDeletingOrder ? 'Suppression...' : 'Supprimer'}
-            </Button>
+            </RestaurantActionButton>
           </div>
         </div>
       </Modal>
@@ -722,7 +683,7 @@ export const RestaurantPage: React.FC = () => {
             </div>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
+            <RestaurantActionButton styled
               type="button"
               variant="secondary"
               onClick={() => setPendingDeleteProduct(null)}
@@ -730,17 +691,17 @@ export const RestaurantPage: React.FC = () => {
               className="w-full sm:w-auto"
             >
               Annuler
-            </Button>
-            <Button
+            </RestaurantActionButton>
+            <RestaurantActionButton styled
               type="button"
               variant="danger"
-              onClick={() => void confirmDeleteProduct()}
+              onClick={confirmDeleteProduct}
               disabled={isDeletingProduct}
               className="w-full sm:w-auto"
             >
               <Trash2 size={16} />
               {isDeletingProduct ? 'Suppression...' : 'Supprimer'}
-            </Button>
+            </RestaurantActionButton>
           </div>
         </div>
       </Modal>
@@ -755,30 +716,30 @@ export const RestaurantPage: React.FC = () => {
           <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
           <div className="grid grid-cols-4 gap-2">
             {[...tables].sort((firstTable, secondTable) => Number(firstTable.numero) - Number(secondTable.numero)).map((restaurantTable) => (
-              <button
+              <RestaurantActionButton
                 key={restaurantTable.id}
                 type="button"
                 onClick={() => handleSelectOrderLocation(restaurantTable.id)}
                 className="flex min-h-16 items-center justify-center rounded-lg border border-base bg-surface-2 px-2 py-2 text-center text-xs font-semibold text-primary transition hover:border-accent hover:bg-accent/10"
               >
                 {String(restaurantTable.numero).toUpperCase().startsWith('T') ? restaurantTable.numero : `T${restaurantTable.numero}`}
-              </button>
+              </RestaurantActionButton>
             ))}
             {tables.length === 0 && <p className="col-span-4 py-6 text-center text-xs text-muted">Aucune table disponible.</p>}
             {['Gratuit', 'Chambre'].map((label) => (
-              <button
+              <RestaurantActionButton
                 key={label}
                 type="button"
                 onClick={() => handleSelectOrderLocation(0, label)}
                 className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20"
               >
                 {label}
-              </button>
+              </RestaurantActionButton>
             ))}
           </div>
-          <Button variant="danger" size="sm" type="button" onClick={() => setShowOrderLocationModal(false)} className="w-auto self-end rounded-md px-3 py-1.5">
+          <RestaurantActionButton styled variant="danger" size="sm" type="button" onClick={() => setShowOrderLocationModal(false)} className="w-auto self-end rounded-md px-3 py-1.5">
             Annuler
-          </Button>
+          </RestaurantActionButton>
         </div>
       </Modal>
       <OrderModal
