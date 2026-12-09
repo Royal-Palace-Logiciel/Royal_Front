@@ -1,5 +1,6 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React from 'react';
-import { Badge, Button, DataTable } from '../../UI';
+import { Badge, DataTable } from '../../UI';
 import { Plus, Trash2 } from 'lucide-react';
 import type { TableRestaurant } from '../types';
 
@@ -37,13 +38,13 @@ export const TablesTab: React.FC<TablesTabProps> = ({
     { key: 'actions', label: '', render: (t: TableRestaurant) => (
       <div className="flex gap-2">
         {t.statut === 'LIBRE' && (
-          <Button size="sm" variant="secondary" onClick={() => onSelectTable(t.id)}>
+          <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onSelectTable(t.id)}>
             Commander
-          </Button>
+          </RestaurantActionButton>
         )}
-        <Button size="sm" variant="danger" onClick={() => onDeleteTable(t.id)}>
+        <RestaurantActionButton styled size="sm" variant="danger" onClick={() => onDeleteTable(t.id)}>
           <Trash2 size={14} />
-        </Button>
+        </RestaurantActionButton>
       </div>
     )},
   ];
@@ -56,9 +57,9 @@ export const TablesTab: React.FC<TablesTabProps> = ({
         <h3 className="text-primary font-semibold text-sm sm:text-base flex items-center gap-2">
           Tables
         </h3>
-        <Button icon={<Plus size={16} />} onClick={onAddTable} className="w-full sm:w-auto text-sm">
+        <RestaurantActionButton styled icon={<Plus size={16} />} onClick={onAddTable} className="w-full sm:w-auto text-sm">
           Ajouter une table
-        </Button>
+        </RestaurantActionButton>
       </div>
       <div className="overflow-x-auto">
         <DataTable data={data} columns={columns as any} />

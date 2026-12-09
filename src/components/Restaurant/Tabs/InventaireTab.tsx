@@ -1,6 +1,7 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Package, RefreshCw, Search, TrendingUp } from 'lucide-react';
-import { Button, Input } from '../../UI';
+import { Input } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import * as restaurantService from '../../../services/restaurantService';
 import type { ProductHistoryItem, ProductHistoryGroup } from '../types';
@@ -107,10 +108,10 @@ export const InventaireTab: React.FC = () => {
             />
           </div>
           <div className="flex items-end gap-2">
-            <Button type="button" onClick={() => void loadHistory()} disabled={loading}>
+            <RestaurantActionButton styled type="button" onClick={loadHistory} disabled={loading}>
               <Search size={14} /> {loading ? 'Recherche...' : 'Rechercher'}
-            </Button>
-            <Button
+            </RestaurantActionButton>
+            <RestaurantActionButton styled
               type="button"
               variant="secondary"
               onClick={() => {
@@ -122,7 +123,7 @@ export const InventaireTab: React.FC = () => {
               disabled={loading}
             >
               <RefreshCw size={14} /> Réinitialiser
-            </Button>
+            </RestaurantActionButton>
           </div>
         </div>
       </div>

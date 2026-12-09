@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { BarActionButton } from './BarActionButton';
 import { CalendarDays, Package, Search, TrendingUp, Trash2 } from 'lucide-react';
 import barService from '../../services/bar.service';
 import { deleteProductHistoryGroup } from '../../services/bar.service';
@@ -134,7 +135,7 @@ export const ProductHistory: React.FC = () => {
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <button
+          <BarActionButton
             type="button"
             onClick={() => void loadHistory()}
             disabled={loading}
@@ -142,8 +143,8 @@ export const ProductHistory: React.FC = () => {
           >
             <Search size={15} />
             {loading ? 'Recherche...' : 'Rechercher'}
-          </button>
-          <button
+          </BarActionButton>
+          <BarActionButton
             type="button"
             onClick={() => {
               setDateFrom(getFirstDayOfMonth());
@@ -154,7 +155,7 @@ export const ProductHistory: React.FC = () => {
             className="rounded-xl border border-base bg-surface-2 px-4 py-2 text-sm text-secondary hover:text-primary"
           >
             Réinitialiser
-          </button>
+          </BarActionButton>
         </div>
       </div>
 
@@ -227,7 +228,7 @@ export const ProductHistory: React.FC = () => {
                       <span className="text-secondary truncate">{item.produit}</span>
                       <span className="hidden text-xs text-muted sm:inline">· {item.categorie}</span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-3"><strong className="text-accent">{formatCurrency(item.montant_total)}</strong><button type="button" onClick={() => void deleteHistoryItem(item)} disabled={deletingKey === `${item.date_vente}-${item.product_id}`} aria-label={`Supprimer ${item.produit} du ${group.date}`} title="Supprimer cette vente de l’inventaire" className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"><Trash2 size={15} /></button></div>
+                    <div className="flex shrink-0 items-center gap-3"><strong className="text-accent">{formatCurrency(item.montant_total)}</strong><BarActionButton type="button" onClick={() => void deleteHistoryItem(item)} disabled={deletingKey === `${item.date_vente}-${item.product_id}`} aria-label={`Supprimer ${item.produit} du ${group.date}`} title="Supprimer cette vente de l’inventaire" className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"><Trash2 size={15} /></BarActionButton></div>
                   </li>
                 ))}
               </ul>

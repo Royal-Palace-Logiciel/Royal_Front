@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { BarActionButton } from './BarActionButton';
 import { formatCurrency, formatDate } from '../../utils/data';
 import { ArrowUpRight, RefreshCw, Loader2, AlertCircle, Printer } from 'lucide-react';
 import { getBarTransactions } from '../../services/bar.service';
@@ -100,12 +101,12 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
           <h3 className="text-white font-semibold flex items-center gap-2">
             {title}
           </h3>
-          <button
+          <BarActionButton
             onClick={fetchTransactions}
             className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all"
           >
             <RefreshCw size={14} />
-          </button>
+          </BarActionButton>
         </div>
         <div className="divide-y divide-slate-800/30 max-h-[500px] overflow-y-auto">
           {transactions.length === 0 ? (
@@ -123,13 +124,13 @@ export default function BarTransactionsCard({ title = 'Transactions Caisse', ref
                 <p className="text-white text-sm font-semibold">x{tx.quantite}</p>
                 <p className="text-amber-400 text-sm font-bold">{formatCurrency(tx.quantite * tx.prix_unitaire)}</p>
               </div>
-              <button
+              <BarActionButton
                 onClick={() => handlePrintTransaction(tx)}
                 className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all flex-shrink-0"
                 title="Imprimer la transaction"
               >
                 <Printer size={14} />
-              </button>
+              </BarActionButton>
             </div>
           ))}
         </div>

@@ -1,4 +1,5 @@
 // // src/components/Bar/AlcoholCommandeView.tsx
+import { BarActionButton } from './BarActionButton';
 // import React, { useEffect, useState } from 'react';
 // import type { BarCommande, BarTable, BarProduct } from '../../types/bar.type';
 // import { formatCurrency } from '../../utils/data';
@@ -434,7 +435,7 @@
 //         return (
 //           <>
 //             {commande.statut === 'En attente' && (
-//               <Button 
+//               <BarActionButton styled 
 //                 size="sm" 
 //                 variant="secondary" 
 //                 icon={<ChefHat size={14} />} 
@@ -442,10 +443,10 @@
 //                 disabled={isUpdating}
 //               >
 //                 {isUpdating ? '...' : 'Démarrer'}
-//               </Button>
+//               </BarActionButton>
 //             )}
 //             {commande.statut === 'En préparation' && (
-//               <Button 
+//               <BarActionButton styled 
 //                 size="sm" 
 //                 variant="secondary" 
 //                 icon={<CheckCircle2 size={14} />} 
@@ -453,10 +454,10 @@
 //                 disabled={isUpdating}
 //               >
 //                 {isUpdating ? '...' : 'Marquer prête'}
-//               </Button>
+//               </BarActionButton>
 //             )}
 //             {commande.statut === 'Prête' && (
-//               <Button
+//               <BarActionButton styled
 //                 size="sm"
 //                 variant="secondary"
 //                 icon={<CheckCircle2 size={14} />}
@@ -464,10 +465,10 @@
 //                 disabled={isUpdating}
 //               >
 //                 {isUpdating ? '...' : 'Servir'}
-//               </Button>
+//               </BarActionButton>
 //             )}
 //             {canEncaisser && commande.statut === 'Servie' && (
-//               <Button
+//               <BarActionButton styled
 //                 size="sm"
 //                 variant="secondary"
 //                 icon={<DollarSign size={14} />}
@@ -475,12 +476,12 @@
 //                 disabled={isUpdating}
 //               >
 //                 {isUpdating ? '...' : 'Encaisser'}
-//               </Button>
+//               </BarActionButton>
 //             )}
-//             <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</Button>
-//             <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => void handleDeleteCommande(commande)} disabled={!canDeleteCommande || deletingId === commande.id} title={canDeleteCommande ? 'Supprimer la commande' : 'Suppression réservée à l’administrateur'}>
+//             <BarActionButton styled size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</BarActionButton>
+//             <BarActionButton styled size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => void handleDeleteCommande(commande)} disabled={!canDeleteCommande || deletingId === commande.id} title={canDeleteCommande ? 'Supprimer la commande' : 'Suppression réservée à l’administrateur'}>
 //               {deletingId === commande.id ? '...' : 'Supprimer'}
-//             </Button>
+//             </BarActionButton>
 //           </>
 //         );
 //       },
@@ -533,9 +534,9 @@
 //             <div className="rounded-full border border-accent/20 bg-accent/10 px-3 py-1 text-sm text-accent">
 //               {localCommandes.length} commande{localCommandes.length > 1 ? 's' : ''} active{localCommandes.length > 1 ? 's' : ''}
 //             </div>
-//             <Button icon={<Plus size={16} />} onClick={handleOpenModal}>
+//             <BarActionButton styled icon={<Plus size={16} />} onClick={handleOpenModal}>
 //               {BAR_COMMANDES_ACTIONS.newOrderLabel}
-//             </Button>
+//             </BarActionButton>
 //           </div>
 //         </div>
 //       </div>
@@ -560,7 +561,7 @@
 //           {feedback && (
 //             <div className={`rounded-xl p-3 text-sm flex items-center justify-between border ${feedback.type === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'}`}>
 //               <span>{feedback.message}</span>
-//               <button type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</button>
+//               <BarActionButton type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</BarActionButton>
 //             </div>
 //           )}
 
@@ -597,9 +598,9 @@
 //           <div className="rounded-xl border border-dashed border-slate-700/60 bg-slate-950/40 p-3 space-y-3">
 //             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
 //               <p className="text-sm font-medium text-slate-300">Créer une table si besoin</p>
-//               <Button type="button" size="sm" variant="secondary" onClick={() => setIsCreatingTable((prev) => !prev)} className="w-full sm:w-auto">
+//               <BarActionButton styled type="button" size="sm" variant="secondary" onClick={() => setIsCreatingTable((prev) => !prev)} className="w-full sm:w-auto">
 //                 {isCreatingTable ? 'Fermer' : 'Nouvelle table'}
-//               </Button>
+//               </BarActionButton>
 //             </div>
 
 //             {(isCreatingTable || tables.length === 0) && (
@@ -611,9 +612,9 @@
 //                   placeholder="Ex. Bar 12"
 //                 />
 //                 <div className="flex items-end">
-//                   <Button type="button" size="sm" className="w-full justify-center" onClick={() => void handleCreateTable()}>
+//                   <BarActionButton styled type="button" size="sm" className="w-full justify-center" onClick={() => void handleCreateTable()}>
 //                     Créer
-//                   </Button>
+//                   </BarActionButton>
 //                 </div>
 //               </div>
 //             )}
@@ -634,7 +635,7 @@
 //               disabled={isLoadingClients}
 //               className="flex-1"
 //             />
-//             <Button
+//             <BarActionButton styled
 //               type="button"
 //               variant="secondary"
 //               onClick={() => { setIsCreatingClient((current) => !current); setFeedback(null); }}
@@ -642,7 +643,7 @@
 //             >
 //               <Plus size={16} />
 //               Nouveau client
-//             </Button>
+//             </BarActionButton>
 //           </div>
 
 //           {isCreatingClient && (
@@ -653,9 +654,9 @@
 //                 <Input label="Prénom" value={newClientPrenom} onChange={(event) => setNewClientPrenom(event.target.value)} placeholder="Prénom" />
 //               </div>
 //               <Input label="Téléphone" value={newClientTelephone} onChange={(event) => setNewClientTelephone(event.target.value)} placeholder="Téléphone" />
-//               <Button type="button" size="sm" onClick={() => void handleCreateClient()} disabled={isSavingClient} className="w-full">
+//               <BarActionButton styled type="button" size="sm" onClick={() => void handleCreateClient()} disabled={isSavingClient} className="w-full">
 //                 {isSavingClient ? 'Ajout en cours...' : 'Ajouter le client'}
-//               </Button>
+//               </BarActionButton>
 //             </div>
 //           )}
 
@@ -667,22 +668,22 @@
 //             <div className="grid min-h-[280px] grid-cols-[92px_minmax(0,1fr)] sm:grid-cols-[128px_minmax(0,1fr)_210px]">
 //               <nav className="space-y-1 border-r border-base bg-[#171b1c] p-2">
 //                 {menuCategories.map((category) => (
-//                   <button key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); }} className={`w-full rounded-md px-2 py-3 text-left text-[11px] font-semibold transition ${menuCategory === category ? 'bg-red-500 text-white' : 'text-secondary hover:bg-surface-3'}`}>
+//                   <BarActionButton key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); }} className={`w-full rounded-md px-2 py-3 text-left text-[11px] font-semibold transition ${menuCategory === category ? 'bg-red-500 text-white' : 'text-secondary hover:bg-surface-3'}`}>
 //                     {category}
-//                   </button>
+//                   </BarActionButton>
 //                 ))}
 //               </nav>
 //               <div className="min-w-0 p-2 sm:p-3">
 //                 {menuSubcategories.length > 1 && (
 //                   <div className="mb-2 flex gap-1 overflow-x-auto border-b border-base pb-2">
-//                     {menuSubcategories.map((subcategory) => <button key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded px-2 py-1 text-[10px] font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'bg-surface-2 text-muted'}`}>{subcategory}</button>)}
+//                     {menuSubcategories.map((subcategory) => <BarActionButton key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded px-2 py-1 text-[10px] font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'bg-surface-2 text-muted'}`}>{subcategory}</BarActionButton>)}
 //                   </div>
 //                 )}
 //                 <div className="grid max-h-[330px] grid-cols-2 gap-2 overflow-y-auto xl:grid-cols-3">
 //                   {menuItems.map((cocktail) => {
 //                     const stock = stockMap[cocktail.id];
 //                     const unavailable = !stock || stock.quantite <= 0;
-//                     return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleOpenDosagePrompt(cocktail)} className={`flex min-h-[84px] flex-col items-center justify-center rounded-md border border-emerald-950 bg-emerald-500 px-2 py-2 text-center text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40`}><span className="text-xs font-bold leading-tight">{cocktail.nom}</span><span className="mt-1 text-[10px] font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span></button>;
+//                     return <BarActionButton key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleOpenDosagePrompt(cocktail)} className={`flex min-h-[84px] flex-col items-center justify-center rounded-md border border-emerald-950 bg-emerald-500 px-2 py-2 text-center text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40`}><span className="text-xs font-bold leading-tight">{cocktail.nom}</span><span className="mt-1 text-[10px] font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span></BarActionButton>;
 //                   })}
 //                   {menuItems.length === 0 && <p className="col-span-full py-10 text-center text-xs text-muted">Aucun article disponible.</p>}
 //                 </div>
@@ -704,18 +705,18 @@
 //                     <span className="text-primary">{item.nom}</span>
 //                     <div className="flex items-center gap-2">
 //                       <div className="flex items-center gap-1 rounded-lg border border-base bg-surface-2 px-2 py-1">
-//                         <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="text-slate-400 transition hover:text-white">
+//                         <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="text-slate-400 transition hover:text-white">
 //                           −
-//                         </button>
+//                         </BarActionButton>
 //                         <span className="min-w-5 text-center text-primary">{item.quantite}</span>
-//                         <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="text-slate-400 transition hover:text-white">
+//                         <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="text-slate-400 transition hover:text-white">
 //                           +
-//                         </button>
+//                         </BarActionButton>
 //                       </div>
 //                       <span className="text-accent">{formatCurrency(item.prix * item.quantite)}</span>
-//                       <button type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300">
+//                       <BarActionButton type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300">
 //                         <XCircle size={16} />
-//                       </button>
+//                       </BarActionButton>
 //                     </div>
 //                   </div>
 //                 ))}
@@ -730,13 +731,13 @@
 //           )}
 
 //           <div className="flex gap-3 pt-2">
-//             <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
+//             <BarActionButton styled variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
 //               Annuler
-//             </Button>
-//             <Button type="submit" className="flex-1" disabled={selectedItems.length === 0}>
+//             </BarActionButton>
+//             <BarActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0}>
 //               <Plus size={16} />
 //               Créer la commande
-//             </Button>
+//             </BarActionButton>
 //           </div>
 //         </form>
 //       </Modal>
@@ -765,12 +766,12 @@
 //             />
 //           </div>
 //           <div className="flex gap-3 pt-2">
-//             <Button variant="secondary" type="button" onClick={handleCancelDosage} className="flex-1">
+//             <BarActionButton styled variant="secondary" type="button" onClick={handleCancelDosage} className="flex-1">
 //               Annuler
-//             </Button>
-//             <Button type="button" className="flex-1" onClick={handleConfirmDosage}>
+//             </BarActionButton>
+//             <BarActionButton styled type="button" className="flex-1" onClick={handleConfirmDosage}>
 //               Ajouter au ticket
-//             </Button>
+//             </BarActionButton>
 //           </div>
 //         </div>
 //       </Modal>
@@ -855,7 +856,7 @@ import { formatCurrency } from '../../utils/data';
 import { escapeHtml, printThermal, thermalHeader } from '../../utils/thermalPrint';
 import alcoholService from '../../services/alcohol.service';
 import { BAR_COMMANDES_ACTIONS } from '../../data/Bar.data';
-import { Badge, Button, Input, Modal, Select } from '../UI';
+import { Badge, Input, Modal, Select } from '../UI';
 import { Plus, Printer, XCircle, ChefHat, CheckCircle2, DollarSign } from 'lucide-react';
 import { clientService, type Client } from '../../services/client.service';
 import AuthService from '../../services/authService';
@@ -1271,7 +1272,7 @@ export const AlcoholCommandeView: React.FC<Props> = ({
         return (
           <>
             {commande.statut === 'En attente' && (
-              <Button 
+              <BarActionButton styled 
                 size="sm" 
                 variant="secondary" 
                 icon={<ChefHat size={14} />} 
@@ -1279,10 +1280,10 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Démarrer'}
-              </Button>
+              </BarActionButton>
             )}
             {commande.statut === 'En préparation' && (
-              <Button 
+              <BarActionButton styled 
                 size="sm" 
                 variant="secondary" 
                 icon={<CheckCircle2 size={14} />} 
@@ -1290,10 +1291,10 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Marquer prête'}
-              </Button>
+              </BarActionButton>
             )}
             {commande.statut === 'Prête' && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="secondary"
                 icon={<CheckCircle2 size={14} />}
@@ -1301,10 +1302,10 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Servir'}
-              </Button>
+              </BarActionButton>
             )}
             {canEncaisser && commande.statut === 'Servie' && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="secondary"
                 icon={<DollarSign size={14} />}
@@ -1312,12 +1313,12 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Encaisser'}
-              </Button>
+              </BarActionButton>
             )}
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</Button>
-            <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => void handleDeleteCommande(commande)} disabled={!canDeleteCommande || deletingId === commande.id} title={canDeleteCommande ? 'Supprimer la commande' : 'Suppression réservée à l’administrateur'}>
+            <BarActionButton styled size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</BarActionButton>
+            <BarActionButton styled size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => void handleDeleteCommande(commande)} disabled={!canDeleteCommande || deletingId === commande.id} title={canDeleteCommande ? 'Supprimer la commande' : 'Suppression réservée à l’administrateur'}>
               {deletingId === commande.id ? '...' : 'Supprimer'}
-            </Button>
+            </BarActionButton>
           </>
         );
       },
@@ -1370,9 +1371,9 @@ export const AlcoholCommandeView: React.FC<Props> = ({
             <div className="rounded-full border border-accent/20 bg-accent/10 px-3 py-1 text-sm text-accent">
               {localCommandes.length} commande{localCommandes.length > 1 ? 's' : ''} active{localCommandes.length > 1 ? 's' : ''}
             </div>
-            <Button icon={<Plus size={16} />} onClick={handleOpenModal}>
+            <BarActionButton styled icon={<Plus size={16} />} onClick={handleOpenModal}>
               {BAR_COMMANDES_ACTIONS.newOrderLabel}
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </div>
@@ -1397,7 +1398,7 @@ export const AlcoholCommandeView: React.FC<Props> = ({
           {feedback && (
             <div className={`rounded-xl p-3 text-sm flex items-center justify-between border ${feedback.type === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'}`}>
               <span>{feedback.message}</span>
-              <button type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</button>
+              <BarActionButton type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</BarActionButton>
             </div>
           )}
 
@@ -1434,9 +1435,9 @@ export const AlcoholCommandeView: React.FC<Props> = ({
           <div className="rounded-xl border border-dashed border-slate-700/60 bg-slate-950/40 p-3 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <p className="text-sm font-medium text-slate-300">Créer une table si besoin</p>
-              <Button type="button" size="sm" variant="secondary" onClick={() => setIsCreatingTable((prev) => !prev)} className="w-full sm:w-auto">
+              <BarActionButton styled type="button" size="sm" variant="secondary" onClick={() => setIsCreatingTable((prev) => !prev)} className="w-full sm:w-auto">
                 {isCreatingTable ? 'Fermer' : 'Nouvelle table'}
-              </Button>
+              </BarActionButton>
             </div>
 
             {(isCreatingTable || tables.length === 0) && (
@@ -1448,9 +1449,9 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                   placeholder="Ex. Bar 12"
                 />
                 <div className="flex items-end">
-                  <Button type="button" size="sm" className="w-full justify-center" onClick={() => void handleCreateTable()}>
+                  <BarActionButton styled type="button" size="sm" className="w-full justify-center" onClick={() => void handleCreateTable()}>
                     Créer
-                  </Button>
+                  </BarActionButton>
                 </div>
               </div>
             )}
@@ -1471,7 +1472,7 @@ export const AlcoholCommandeView: React.FC<Props> = ({
               disabled={isLoadingClients}
               className="flex-1"
             />
-            <Button
+            <BarActionButton styled
               type="button"
               variant="secondary"
               onClick={() => { setIsCreatingClient((current) => !current); setFeedback(null); }}
@@ -1479,7 +1480,7 @@ export const AlcoholCommandeView: React.FC<Props> = ({
             >
               <Plus size={16} />
               Nouveau client
-            </Button>
+            </BarActionButton>
           </div>
 
           {isCreatingClient && (
@@ -1490,9 +1491,9 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                 <Input label="Prénom" value={newClientPrenom} onChange={(event) => setNewClientPrenom(event.target.value)} placeholder="Prénom" />
               </div>
               <Input label="Téléphone" value={newClientTelephone} onChange={(event) => setNewClientTelephone(event.target.value)} placeholder="Téléphone" />
-              <Button type="button" size="sm" onClick={() => void handleCreateClient()} disabled={isSavingClient} className="w-full">
+              <BarActionButton styled type="button" size="sm" onClick={() => void handleCreateClient()} disabled={isSavingClient} className="w-full">
                 {isSavingClient ? 'Ajout en cours...' : 'Ajouter le client'}
-              </Button>
+              </BarActionButton>
             </div>
           )}
 
@@ -1504,22 +1505,22 @@ export const AlcoholCommandeView: React.FC<Props> = ({
             <div className="grid min-h-[280px] grid-cols-[92px_minmax(0,1fr)] sm:grid-cols-[128px_minmax(0,1fr)_210px]">
               <nav className="space-y-1 border-r border-base bg-[#171b1c] p-2">
                 {menuCategories.map((category) => (
-                  <button key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); }} className={`w-full rounded-md px-2 py-3 text-left text-[11px] font-semibold transition ${menuCategory === category ? 'bg-red-500 text-white' : 'text-secondary hover:bg-surface-3'}`}>
+                  <BarActionButton key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); }} className={`w-full rounded-md px-2 py-3 text-left text-[11px] font-semibold transition ${menuCategory === category ? 'bg-red-500 text-white' : 'text-secondary hover:bg-surface-3'}`}>
                     {category}
-                  </button>
+                  </BarActionButton>
                 ))}
               </nav>
               <div className="min-w-0 p-2 sm:p-3">
                 {menuSubcategories.length > 1 && (
                   <div className="mb-2 flex gap-1 overflow-x-auto border-b border-base pb-2">
-                    {menuSubcategories.map((subcategory) => <button key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded px-2 py-1 text-[10px] font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'bg-surface-2 text-muted'}`}>{subcategory}</button>)}
+                    {menuSubcategories.map((subcategory) => <BarActionButton key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded px-2 py-1 text-[10px] font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'bg-surface-2 text-muted'}`}>{subcategory}</BarActionButton>)}
                   </div>
                 )}
                 <div className="grid max-h-[330px] grid-cols-2 gap-2 overflow-y-auto xl:grid-cols-3">
                   {menuItems.map((cocktail) => {
                     const stock = stockMap[cocktail.id];
                     const unavailable = !stock || stock.quantite <= 0;
-                    return <button key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleOpenDosagePrompt(cocktail)} className={`flex min-h-[84px] flex-col items-center justify-center rounded-md border border-emerald-950 bg-emerald-500 px-2 py-2 text-center text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40`}><span className="text-xs font-bold leading-tight">{cocktail.nom}</span><span className="mt-1 text-[10px] font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span></button>;
+                    return <BarActionButton key={cocktail.id} type="button" disabled={unavailable} onClick={() => handleOpenDosagePrompt(cocktail)} className={`flex min-h-[84px] flex-col items-center justify-center rounded-md border border-emerald-950 bg-emerald-500 px-2 py-2 text-center text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40`}><span className="text-xs font-bold leading-tight">{cocktail.nom}</span><span className="mt-1 text-[10px] font-semibold text-emerald-950">{formatCurrency(cocktail.prix)}</span></BarActionButton>;
                   })}
                   {menuItems.length === 0 && <p className="col-span-full py-10 text-center text-xs text-muted">Aucun article disponible.</p>}
                 </div>
@@ -1541,18 +1542,18 @@ export const AlcoholCommandeView: React.FC<Props> = ({
                     <span className="text-primary">{item.nom}</span>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-1 rounded-lg border border-base bg-surface-2 px-2 py-1">
-                        <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="text-slate-400 transition hover:text-white">
+                        <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="text-slate-400 transition hover:text-white">
                           −
-                        </button>
+                        </BarActionButton>
                         <span className="min-w-5 text-center text-primary">{item.quantite}</span>
-                        <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="text-slate-400 transition hover:text-white">
+                        <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="text-slate-400 transition hover:text-white">
                           +
-                        </button>
+                        </BarActionButton>
                       </div>
                       <span className="text-accent">{formatCurrency(item.prix * item.quantite)}</span>
-                      <button type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300">
+                      <BarActionButton type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300">
                         <XCircle size={16} />
-                      </button>
+                      </BarActionButton>
                     </div>
                   </div>
                 ))}
@@ -1567,13 +1568,13 @@ export const AlcoholCommandeView: React.FC<Props> = ({
           )}
 
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
               Annuler
-            </Button>
-            <Button type="submit" className="flex-1" disabled={selectedItems.length === 0}>
+            </BarActionButton>
+            <BarActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0}>
               <Plus size={16} />
               Créer la commande
-            </Button>
+            </BarActionButton>
           </div>
         </form>
       </Modal>
@@ -1602,12 +1603,12 @@ export const AlcoholCommandeView: React.FC<Props> = ({
             />
           </div>
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={handleCancelDosage} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={handleCancelDosage} className="flex-1">
               Annuler
-            </Button>
-            <Button type="button" className="flex-1" onClick={handleConfirmDosage}>
+            </BarActionButton>
+            <BarActionButton styled type="button" className="flex-1" onClick={handleConfirmDosage}>
               Ajouter au ticket
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </Modal>

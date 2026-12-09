@@ -1,6 +1,7 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 // src/components/Restaurant/Tabs/MenuTab.tsx
 import React, { useState, useEffect } from 'react';
-import { Badge, Button, Modal } from '../../UI';
+import { Badge, Modal } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import { Plus, Edit, Trash2, Search, UtensilsCrossed, Eye, Loader2 } from 'lucide-react';
 import { getRestaurantProductColors } from '../../../utils/restaurantProductColors';
@@ -113,9 +114,9 @@ export const MenuTab: React.FC<MenuTabProps> = ({
 
           {/* Bouton d'ajout visible uniquement pour l'admin */}
           {userIsAdmin && (
-            <Button icon={<Plus size={16} />} onClick={onAddProduct} className="text-sm h-10 whitespace-nowrap">
+            <RestaurantActionButton styled icon={<Plus size={16} />} onClick={onAddProduct} className="text-sm h-10 whitespace-nowrap">
               Ajouter un plat
-            </Button>
+            </RestaurantActionButton>
           )}
         </div>
       </div>
@@ -129,7 +130,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
 
           {/* Filtres verticaux (Masque les catégories à 0 et garde "Toutes") */}
           <div className="lg:col-span-1 space-y-2">
-            <button
+            <RestaurantActionButton
               onClick={() => setSelectedCategory('tous')}
               className={`w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${selectedCategory === 'tous' ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
                 }`}
@@ -140,7 +141,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
             >
               <span>Toutes</span>
               <span className="text-xs px-2 py-0.5 rounded-full bg-black/10 font-bold">{menuProducts.length}</span>
-            </button>
+            </RestaurantActionButton>
 
             {categories
               .map((cat) => ({
@@ -151,7 +152,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
               .map((cat) => {
                 const isSelected = selectedCategory === cat.id;
                 return (
-                  <button
+                  <RestaurantActionButton
                     key={cat.id}
                     onClick={() => setSelectedCategory(cat.id)}
                     className={`w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${isSelected ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
@@ -163,7 +164,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                   >
                     <span>{cat.nom}</span>
                     <span className="text-xs px-2 py-0.5 rounded-full bg-black/10 font-bold">{cat.count}</span>
-                  </button>
+                  </RestaurantActionButton>
                 );
               })}
           </div>
@@ -252,16 +253,16 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                         {/* Boutons Modifier/Supprimer affichés uniquement si l'utilisateur est admin */}
                         {userIsAdmin && (
                           <div className="flex items-center gap-1.5">
-                            <Button size="sm" variant="secondary" onClick={() => handleViewIngredients(p)} title="Voir les ingrédients">
+                            <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => handleViewIngredients(p)} title="Voir les ingrédients">
                               <Eye size={14} />
-                            </Button>
-                            <Button size="sm" variant="secondary" onClick={() => onEditProduct(p)} title="Modifier">
+                            </RestaurantActionButton>
+                            <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onEditProduct(p)} title="Modifier">
                               <Edit size={14} />
-                            </Button>
+                            </RestaurantActionButton>
                             {p.actif && (
-                              <Button size="sm" variant="danger" onClick={() => onDeleteProduct(p.id)} title="Supprimer">
+                              <RestaurantActionButton styled size="sm" variant="danger" onClick={() => onDeleteProduct(p.id)} title="Supprimer">
                                 <Trash2 size={14} />
-                              </Button>
+                              </RestaurantActionButton>
                             )}
                           </div>
                         )}
@@ -321,7 +322,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
           )}
 
           <div className="flex justify-end pt-2">
-            <Button onClick={() => setShowIngredientsModal(false)}>Fermer</Button>
+            <RestaurantActionButton styled onClick={() => setShowIngredientsModal(false)}>Fermer</RestaurantActionButton>
           </div>
         </div>
       </Modal>

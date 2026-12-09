@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { BarActionButton } from './BarActionButton';
 import type { BarCommande, BarTable, BarProduct } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 import { escapeHtml, printThermal, thermalHeader } from '../../utils/thermalPrint';
 import api from '../../lib/api';
 import barService from '../../services/bar.service';
 import { BAR_COMMANDES_ACTIONS } from '../../data/Bar.data';
-import { Badge, Button, Input, Modal, Select } from '../UI';
+import { Badge, Input, Modal, Select } from '../UI';
 import { Plus, Printer, XCircle, ChefHat, CheckCircle2, DollarSign, AlertTriangle, Gift, Hotel, MapPin, Search } from 'lucide-react';
 import { clientService, type Client } from '../../services/client.service';
 import { reservationService } from '../../services/reservation.service';
@@ -680,7 +681,7 @@ export const BarCommandeView: React.FC<Props> = ({
         return (
           <>
             {commande.statut === 'En attente' && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="secondary"
                 icon={<ChefHat size={14} />}
@@ -688,10 +689,10 @@ export const BarCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Démarrer'}
-              </Button>
+              </BarActionButton>
             )}
             {commande.statut === 'En préparation' && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="secondary"
                 icon={<CheckCircle2 size={14} />}
@@ -699,10 +700,10 @@ export const BarCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Marquer prête'}
-              </Button>
+              </BarActionButton>
             )}
             {commande.statut === 'Prête' && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="secondary"
                 icon={<CheckCircle2 size={14} />}
@@ -710,10 +711,10 @@ export const BarCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Servir'}
-              </Button>
+              </BarActionButton>
             )}
             {canModifyCommande && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="secondary"
                 icon={<Plus size={14} />}
@@ -721,10 +722,10 @@ export const BarCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 Modifier
-              </Button>
+              </BarActionButton>
             )}
             {canEncaisser && commande.statut === 'Servie' && !isChambreOrder(commande) && (
-              <Button
+              <BarActionButton styled
                 size="sm"
                 variant="primary"
                 icon={<DollarSign size={14} />}
@@ -732,13 +733,13 @@ export const BarCommandeView: React.FC<Props> = ({
                 disabled={isUpdating}
               >
                 {isUpdating ? '...' : 'Encaisser'}
-              </Button>
+              </BarActionButton>
             )}
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</Button>
+            <BarActionButton styled size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</BarActionButton>
             {canDeleteCommande && (
-              <Button size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => handleRequestDeleteCommande(commande)} disabled={deletingId === commande.id} title="Supprimer la commande">
+              <BarActionButton styled size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => handleRequestDeleteCommande(commande)} disabled={deletingId === commande.id} title="Supprimer la commande">
                 {deletingId === commande.id ? '...' : 'Supprimer'}
-              </Button>
+              </BarActionButton>
             )}
           </>
         );
@@ -795,9 +796,9 @@ export const BarCommandeView: React.FC<Props> = ({
             <div className="rounded-full border border-accent/20 bg-accent/10 px-3 py-1 text-sm text-accent">
               {activeCommandes.length} commande{activeCommandes.length > 1 ? 's' : ''} active{activeCommandes.length > 1 ? 's' : ''}
             </div>
-            <Button icon={<Plus size={16} />} onClick={handleOpenModal}>
+            <BarActionButton styled icon={<Plus size={16} />} onClick={handleOpenModal}>
               {BAR_COMMANDES_ACTIONS.newOrderLabel}
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </div>
@@ -822,19 +823,19 @@ export const BarCommandeView: React.FC<Props> = ({
           <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
           <div className="grid grid-cols-4 gap-2">
             {orderLocationOptions.map((location) => (
-              <button
+              <BarActionButton
                 key={location.kind === 'table' ? location.tableId : location.label}
                 type="button"
                 onClick={() => handleSelectLocation(location)}
                 className={`flex min-h-16 items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition hover:border-accent hover:bg-accent/10 ${location.kind === 'table' ? 'border-base bg-surface-2 text-primary' : 'border-amber-500/40 bg-amber-500/10 text-amber-300'}`}
               >
                 {location.label}
-              </button>
+              </BarActionButton>
             ))}
           </div>
-          <Button variant="danger" size="sm" type="button" onClick={handleCancelLocationSelection} className="w-auto self-end rounded-md px-3 py-1.5">
+          <BarActionButton styled variant="danger" size="sm" type="button" onClick={handleCancelLocationSelection} className="w-auto self-end rounded-md px-3 py-1.5">
             Annuler
-          </Button>
+          </BarActionButton>
         </div>
       </Modal>
 
@@ -864,7 +865,7 @@ export const BarCommandeView: React.FC<Props> = ({
               </div>
             </div>
 
-            <Button
+            <BarActionButton styled
               type="button"
               variant="secondary"
               size="sm"
@@ -875,13 +876,13 @@ export const BarCommandeView: React.FC<Props> = ({
               className="text-xs"
             >
               Changer d'emplacement
-            </Button>
+            </BarActionButton>
           </div>
 
           {feedback && (
             <div className={`rounded-xl p-3 text-sm flex items-center justify-between border xl:col-span-2 ${feedback.type === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'}`}>
               <span>{feedback.message}</span>
-              <button type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</button>
+              <BarActionButton type="button" onClick={() => setFeedback(null)} className="text-xs opacity-80 hover:opacity-100">✕</BarActionButton>
             </div>
           )}
 
@@ -905,20 +906,20 @@ export const BarCommandeView: React.FC<Props> = ({
                   {selectedChamberRoomLabel && (
                     <div className="flex items-center justify-between rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs text-sky-300">
                       <span>Chambre liée : <strong className="font-bold text-white">{selectedChamberRoomLabel}</strong></span>
-                      <button
+                      <BarActionButton
                         type="button"
                         onClick={() => setSelectedChamberRoomLabel('')}
                         className="text-xs text-slate-400 hover:text-white"
                         title="Détacher la chambre"
                       >
                         ✕
-                      </button>
+                      </BarActionButton>
                     </div>
                   )}
                   {visibleChamberSuggestions.length > 0 && (
                     <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-10 max-h-52 overflow-y-auto rounded-xl border border-base bg-[#111827] shadow-2xl">
                       {visibleChamberSuggestions.map((option) => (
-                        <button
+                        <BarActionButton
                           key={`${option.reservationId}-${option.value}`}
                           type="button"
                           onClick={() => handleChamberPersonSelect(option.value)}
@@ -926,7 +927,7 @@ export const BarCommandeView: React.FC<Props> = ({
                         >
                           <span>{option.value}</span>
                           <span className="text-xs text-slate-400">{option.label.split(' — ')[1] || ''}</span>
-                        </button>
+                        </BarActionButton>
                       ))}
                     </div>
                   )}
@@ -977,15 +978,15 @@ export const BarCommandeView: React.FC<Props> = ({
                     <div className="flex items-center gap-2">
                       {canAdjustTicketQuantity ? (
                         <div className="flex items-center gap-1 rounded-lg border border-base bg-surface px-2 py-1">
-                          <button type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="px-1 text-slate-400 transition hover:text-white" aria-label={`Diminuer la quantité de ${item.nom}`}>−</button>
+                          <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="px-1 text-slate-400 transition hover:text-white" aria-label={`Diminuer la quantité de ${item.nom}`}>−</BarActionButton>
                           <input type="number" min="1" step="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 border-0 bg-transparent px-0 text-center text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" aria-label={`Quantité de ${item.nom}`} />
-                          <button type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="px-1 text-slate-400 transition hover:text-white" aria-label={`Augmenter la quantité de ${item.nom}`}>+</button>
+                          <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="px-1 text-slate-400 transition hover:text-white" aria-label={`Augmenter la quantité de ${item.nom}`}>+</BarActionButton>
                         </div>
                       ) : (
                         <span className="min-w-5 text-center text-primary">×{item.quantite}</span>
                       )}
                       <span className="shrink-0 text-accent">{formatCurrency(item.prix * item.quantite)}</span>
-                      {canDeleteTicketItem && <button type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300" aria-label={`Supprimer ${item.nom}`}><XCircle size={14} /></button>}
+                      {canDeleteTicketItem && <BarActionButton type="button" onClick={() => handleRemoveItem(index)} className="text-red-400 transition hover:text-red-300" aria-label={`Supprimer ${item.nom}`}><XCircle size={14} /></BarActionButton>}
                     </div>
                   </div>
                 ))}
@@ -996,8 +997,8 @@ export const BarCommandeView: React.FC<Props> = ({
               <span className="text-accent">{formatCurrency(selectedItems.reduce((sum, item) => sum + item.prix * item.quantite, 0))}</span>
             </div>
             <div className="mt-4 flex gap-3">
-              <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">Annuler</Button>
-              <Button type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />Créer la commande</Button>
+              <BarActionButton styled variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">Annuler</BarActionButton>
+              <BarActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />Créer la commande</BarActionButton>
             </div>
           </section>
 
@@ -1007,28 +1008,28 @@ export const BarCommandeView: React.FC<Props> = ({
               <label className="flex w-full items-center gap-2 rounded-lg border border-base bg-surface-2 px-3 sm:max-w-xs"><Search size={16} className="shrink-0 text-muted" /><Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher un article…" aria-label="Rechercher un article" className="w-full border-0 bg-transparent px-0 text-sm" /></label>
             </div>
             <div className="mb-3 flex gap-2 overflow-x-auto border-b border-base pb-2">
-              {menuCategories.map((category) => <button key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); setSearchTerm(''); }} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${menuCategory === category ? 'bg-accent text-black' : 'border border-base text-secondary hover:bg-surface-2'}`}>{category}</button>)}
+              {menuCategories.map((category) => <BarActionButton key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); setSearchTerm(''); }} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${menuCategory === category ? 'bg-accent text-black' : 'border border-base text-secondary hover:bg-surface-2'}`}>{category}</BarActionButton>)}
             </div>
-            {menuSubcategories.length > 1 && <div className="mb-3 flex gap-2 overflow-x-auto">{menuSubcategories.map((subcategory) => <button key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'border border-base bg-surface-2 text-muted'}`}>{subcategory}</button>)}</div>}
+            {menuSubcategories.length > 1 && <div className="mb-3 flex gap-2 overflow-x-auto">{menuSubcategories.map((subcategory) => <BarActionButton key={subcategory} type="button" onClick={() => setMenuSubcategory(subcategory)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${menuSubcategory === subcategory ? 'bg-sky-500 text-white' : 'border border-base bg-surface-2 text-muted'}`}>{subcategory}</BarActionButton>)}</div>}
             <div className="grid max-h-[min(65dvh,720px)] grid-cols-1 content-start gap-3 overflow-y-auto pr-1 sm:grid-cols-2 2xl:grid-cols-3">
               {menuItems.map((cocktail) => {
                 const isSpecialBillardItem = cocktail.id <= 0;
                 const stock = stockMap[cocktail.id];
                 const unavailable = !isSpecialBillardItem && (!stock || stock.quantite <= 0);
-                return <article key={cocktail.id} className="flex min-h-[112px] items-center justify-between gap-3 rounded-lg border border-base bg-surface-2 p-3 transition hover:border-accent/50"><div className="min-w-0"><p className="font-medium text-primary">{cocktail.nom}</p><p className="mt-1 text-xs text-muted">{isSpecialBillardItem ? 'Service' : `Stock : ${stock?.quantite ?? 0}`}</p><p className="mt-1 text-sm font-semibold text-accent">{formatCurrency(cocktail.prix)}</p></div><button type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} aria-label={`Ajouter ${cocktail.nom}`} className="shrink-0 rounded-lg bg-accent p-2 text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-40"><Plus size={18} /></button></article>;
+                return <article key={cocktail.id} className="flex min-h-[112px] items-center justify-between gap-3 rounded-lg border border-base bg-surface-2 p-3 transition hover:border-accent/50"><div className="min-w-0"><p className="font-medium text-primary">{cocktail.nom}</p><p className="mt-1 text-xs text-muted">{isSpecialBillardItem ? 'Service' : `Stock : ${stock?.quantite ?? 0}`}</p><p className="mt-1 text-sm font-semibold text-accent">{formatCurrency(cocktail.prix)}</p></div><BarActionButton type="button" disabled={unavailable} onClick={() => handleAddItem(cocktail)} aria-label={`Ajouter ${cocktail.nom}`} className="shrink-0 rounded-lg bg-accent p-2 text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-40"><Plus size={18} /></BarActionButton></article>;
               })}
               {menuItems.length === 0 && <p className="col-span-full rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted">Aucun article disponible.</p>}
             </div>
           </section>
 
           <div className="hidden">
-            <Button variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={handleCloseModal} className="flex-1">
               Annuler
-            </Button>
-            <Button type="submit" className="flex-1" disabled={selectedItems.length === 0}>
+            </BarActionButton>
+            <BarActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0}>
               <Plus size={16} />
               Créer la commande
-            </Button>
+            </BarActionButton>
           </div>
         </form>
       </Modal>
@@ -1050,11 +1051,11 @@ export const BarCommandeView: React.FC<Props> = ({
             ]}
           />
           <div className="flex gap-3 pt-2">
-            <Button variant="secondary" type="button" onClick={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }} className="flex-1">Annuler</Button>
-            <Button type="button" onClick={() => void handleConfirmPayment()} disabled={updatingId === paymentOrder?.id} className="flex-1">
+            <BarActionButton styled variant="secondary" type="button" onClick={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }} className="flex-1">Annuler</BarActionButton>
+            <BarActionButton styled type="button" onClick={() => void handleConfirmPayment()} disabled={updatingId === paymentOrder?.id} className="flex-1">
               <CheckCircle2 size={16} />
               {updatingId === paymentOrder?.id ? 'Confirmation...' : 'Confirmer'}
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </Modal>
@@ -1071,12 +1072,12 @@ export const BarCommandeView: React.FC<Props> = ({
             </div>
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" type="button" onClick={() => setPendingDeleteOrder(null)} className="rounded-lg px-4">
+            <BarActionButton styled variant="secondary" type="button" onClick={() => setPendingDeleteOrder(null)} className="rounded-lg px-4">
               Annuler
-            </Button>
-            <Button variant="danger" type="button" onClick={() => pendingDeleteOrder && void handleDeleteCommande(pendingDeleteOrder)} disabled={pendingDeleteOrder !== null && deletingId === pendingDeleteOrder.id} className="rounded-lg px-4">
+            </BarActionButton>
+            <BarActionButton styled variant="danger" type="button" onClick={() => pendingDeleteOrder && void handleDeleteCommande(pendingDeleteOrder)} disabled={pendingDeleteOrder !== null && deletingId === pendingDeleteOrder.id} className="rounded-lg px-4">
               {pendingDeleteOrder !== null && deletingId === pendingDeleteOrder.id ? 'Suppression...' : 'Supprimer'}
-            </Button>
+            </BarActionButton>
           </div>
         </div>
       </Modal>

@@ -1,5 +1,6 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useState } from 'react';
-import { Modal, Input, Select, Button } from '../../UI';
+import { Modal, Input, Select } from '../../UI';
 
 interface ClientModalProps {
   isOpen: boolean;
@@ -81,10 +82,10 @@ export const ClientModal: React.FC<ClientModalProps> = ({ isOpen, onClose, onSub
           />
         </div>
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button>
-          <Button onClick={handleSubmit} className="flex-1" disabled={!form.nom || !form.prenom}>
+          <RestaurantActionButton styled variant="secondary" onClick={onClose} className="flex-1">Annuler</RestaurantActionButton>
+          <RestaurantActionButton styled onClick={handleSubmit} className="flex-1" disabled={!form.nom || !form.prenom}>
             Enregistrer
-          </Button>
+          </RestaurantActionButton>
         </div>
       </div>
     </Modal>

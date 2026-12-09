@@ -1,3 +1,4 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React from 'react';
 import { ShoppingCart, UtensilsCrossed, Package, DollarSign, History, FileText, ClipboardList, Building2 } from 'lucide-react';
 import AuthService from '../../../services/authService';
@@ -32,7 +33,7 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
       }}
     >
       {visibleTabs.map((tab) => (
-        <button 
+        <RestaurantActionButton 
           key={tab.id} 
           onClick={() => setActiveTab(tab.id)}
           className={`px-3 md:px-5 py-2 md:py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all whitespace-nowrap flex-shrink-0 flex items-center gap-2 ${
@@ -45,7 +46,7 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
         >
           {tab.icon}
           {tab.label}
-        </button>
+        </RestaurantActionButton>
       ))}
     </div>
   );

@@ -1,3 +1,4 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -6,7 +7,7 @@ import {
 } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
 import { financeService } from '../../../services/finance.service';
-import { Button, DataTable, Modal, Input, Select, Badge } from '../../UI';
+import { DataTable, Modal, Input, Select, Badge } from '../../UI';
 import { useHDA } from '../../../context/HDAContext';
 import AuthService from '../../../services/authService';
 import { isAdmin } from '../../../utils/permissions';
@@ -64,7 +65,7 @@ const ModalShell: React.FC<{
         >
           <div className="flex justify-between items-center mb-4">
             <h4 className="text-primary font-semibold">{title}</h4>
-            <button onClick={onClose} className="text-muted hover:text-primary"><X size={18} /></button>
+            <RestaurantActionButton onClick={onClose} className="text-muted hover:text-primary"><X size={18} /></RestaurantActionButton>
           </div>
           {children}
         </div>
@@ -384,12 +385,12 @@ const StockPanel: React.FC = () => {
     {
       key: 'actions', label: '', render: (item: any) => (
         <div className="flex gap-2">
-        <button onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title="Modifier l’ingrédient">
+        <RestaurantActionButton onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title="Modifier l’ingrédient">
           <Edit2 size={14} />
-        </button>
-        <button onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
+        </RestaurantActionButton>
+        <RestaurantActionButton onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
           <Trash2 size={14} />
-        </button>
+        </RestaurantActionButton>
         </div>
       )
     },
@@ -452,16 +453,16 @@ const StockPanel: React.FC = () => {
                   <option value="faible">Faible</option>
                   <option value="epuise">Épuisé</option>
                 </select>
-                <button onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all">
+                <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all">
                   <RefreshCw size={14} />
-                </button>
-                <button onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
+                </RestaurantActionButton>
+                <RestaurantActionButton onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                   <History size={14} /> Historique
-                </button>
+                </RestaurantActionButton>
                 {userIsAdmin && (
-                  <Button icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
+                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
                     Ajouter
-                  </Button>
+                  </RestaurantActionButton>
                 )}
               </div>
             </div>
@@ -491,13 +492,13 @@ const StockPanel: React.FC = () => {
                 </div>
                 {addErr && <p className="text-red-400 text-sm">{addErr}</p>}
                 <div className="flex gap-3 pt-2">
-                  <button
+                  <RestaurantActionButton
                     onClick={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 }); }}
                     className="flex-1 h-10 px-4 rounded-xl text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
                   >
                     Annuler
-                  </button>
-                  <Button onClick={handleAddProduct} className="flex-1" disabled={addLoading}>{addLoading ? 'Ajout...' : 'Ajouter'}</Button>
+                  </RestaurantActionButton>
+                  <RestaurantActionButton styled onClick={handleAddProduct} className="flex-1" disabled={addLoading}>{addLoading ? 'Ajout...' : 'Ajouter'}</RestaurantActionButton>
                 </div>
               </div>
             </ModalShell>
@@ -513,13 +514,13 @@ const StockPanel: React.FC = () => {
                 <Input label="Unité" value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value })} placeholder="kg, pièce, l..." />
               </div>
               <div className="flex gap-3 pt-2">
-                <button
+                <RestaurantActionButton
                   onClick={() => { setShowEditModal(false); setEditItem(null); }}
                   className="flex-1 h-10 px-4 rounded-xl text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
                 >
                   Annuler
-                </button>
-                <Button onClick={async () => {
+                </RestaurantActionButton>
+                <RestaurantActionButton styled onClick={async () => {
                   if (!editItem || !selectedLoc) return;
                   try {
                     await restaurantService.updateProduct(editItem.product_id, {
@@ -547,7 +548,7 @@ const StockPanel: React.FC = () => {
                   } catch (e: any) {
                     setError(e.message);
                   }
-                }} className="flex-1">Mettre à jour</Button>
+                }} className="flex-1">Mettre à jour</RestaurantActionButton>
               </div>
             </div>
           </Modal>
@@ -558,19 +559,19 @@ const StockPanel: React.FC = () => {
               <div className="space-y-3">
                 <p className="text-sm text-slate-300">Êtes-vous sûr de vouloir supprimer <span className="text-white font-medium">{deleteTarget.product_nom}</span> et ses stocks ? Si ce produit est lié à un historique, il sera archivé pour préserver ces données.</p>
                 <div className="flex gap-2 justify-end pt-1">
-                  <button
+                  <RestaurantActionButton
                     className="px-4 py-2 rounded-lg text-sm font-medium transition-all bg-slate-800 text-slate-300 hover:bg-slate-700"
                     onClick={() => setShowDeleteModal(false)}
                   >
                     Annuler
-                  </button>
-                  <button
+                  </RestaurantActionButton>
+                  <RestaurantActionButton
                     className="px-4 py-2 rounded-lg text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
                     onClick={handleDeleteStock}
                     disabled={deleteLoading}
                   >
                     {deleteLoading ? 'Suppression...' : 'Supprimer'}
-                  </button>
+                  </RestaurantActionButton>
                 </div>
               </div>
             </ModalShell>
@@ -584,7 +585,7 @@ const StockPanel: React.FC = () => {
                   <History size={18} className="text-accent" />
                   Mouvements de stock récents
                 </h3>
-                <button onClick={() => setShowHistory(false)} className="text-slate-400 hover:text-white text-sm">Fermer</button>
+                <RestaurantActionButton onClick={() => setShowHistory(false)} className="text-slate-400 hover:text-white text-sm">Fermer</RestaurantActionButton>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

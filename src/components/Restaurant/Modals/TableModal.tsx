@@ -1,5 +1,6 @@
+import { RestaurantActionButton } from '../RestaurantActionButton';
 import React, { useState } from 'react';
-import { Modal, Input, Select, Button } from '../../UI';
+import { Modal, Input, Select } from '../../UI';
 
 interface TableModalProps {
   isOpen: boolean;
@@ -48,10 +49,10 @@ export const TableModal: React.FC<TableModalProps> = ({ isOpen, onClose, onSubmi
           ]}
         />
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button>
-          <Button onClick={handleSubmit} className="flex-1" disabled={!form.numero}>
+          <RestaurantActionButton styled variant="secondary" onClick={onClose} className="flex-1">Annuler</RestaurantActionButton>
+          <RestaurantActionButton styled onClick={handleSubmit} className="flex-1" disabled={!form.numero}>
             Ajouter
-          </Button>
+          </RestaurantActionButton>
         </div>
       </div>
     </Modal>

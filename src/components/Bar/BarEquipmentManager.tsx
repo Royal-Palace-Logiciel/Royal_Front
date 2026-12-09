@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { BarActionButton } from './BarActionButton';
 import { Boxes, PackagePlus, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import barService, { BarEquipmentPayload } from '../../services/bar.service';
 import type { BarEquipment } from '../../types/bar.type';
 import { apiMessage } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
-import { Button, Input, Modal, Select } from '../UI';
+import { Input, Modal, Select } from '../UI';
 
 const emptyForm = (): BarEquipmentPayload => ({
   nom: '',
@@ -138,19 +139,19 @@ export const BarEquipmentManager: React.FC = () => {
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un équipement" className="pl-9" aria-label="Rechercher un équipement" />
           </div>
-          <Button icon={<Plus size={17} />} onClick={openCreateModal} className="justify-center whitespace-nowrap">
+          <BarActionButton styled icon={<Plus size={17} />} onClick={openCreateModal} className="justify-center whitespace-nowrap">
             Ajouter un équipement
-          </Button>
+          </BarActionButton>
         </div>
       </div>
 
       {error && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           <span>{error}</span>
-          <button type="button" onClick={() => void loadEquipments()} disabled={loading} className="inline-flex items-center gap-2 rounded-md px-2 py-1 font-medium text-red-200 transition hover:bg-red-500/10 disabled:opacity-50">
+          <BarActionButton type="button" onClick={() => void loadEquipments()} disabled={loading} className="inline-flex items-center gap-2 rounded-md px-2 py-1 font-medium text-red-200 transition hover:bg-red-500/10 disabled:opacity-50">
             <RefreshCw size={14} />
             Réessayer
-          </button>
+          </BarActionButton>
         </div>
       )}
 
@@ -177,12 +178,12 @@ export const BarEquipmentManager: React.FC = () => {
                 </div>
                 {equipment.description && <p className="mt-3 whitespace-pre-wrap text-sm text-secondary">{equipment.description}</p>}
                 <div className="mt-4 flex justify-end gap-2 border-t border-base pt-3">
-                  <button type="button" onClick={() => openEditModal(equipment)} title="Modifier" aria-label={`Modifier ${equipment.nom}`} className="rounded-lg p-2 text-muted transition hover:bg-surface-2 hover:text-primary">
+                  <BarActionButton type="button" onClick={() => openEditModal(equipment)} title="Modifier" aria-label={`Modifier ${equipment.nom}`} className="rounded-lg p-2 text-muted transition hover:bg-surface-2 hover:text-primary">
                     <Pencil size={16} />
-                  </button>
-                  <button type="button" onClick={() => void handleDelete(equipment)} title="Supprimer" aria-label={`Supprimer ${equipment.nom}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400">
+                  </BarActionButton>
+                  <BarActionButton type="button" onClick={() => void handleDelete(equipment)} title="Supprimer" aria-label={`Supprimer ${equipment.nom}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400">
                     <Trash2 size={16} />
-                  </button>
+                  </BarActionButton>
                 </div>
               </article>
             );
@@ -212,10 +213,10 @@ export const BarEquipmentManager: React.FC = () => {
             <textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={3} className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:ring-2 focus:ring-accent/50" placeholder="Détails complémentaires" />
           </label>
           <div className="flex gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)} className="flex-1 justify-center">Annuler</Button>
-            <Button type="submit" disabled={saving} icon={saving ? undefined : <Plus size={16} />} className="flex-1 justify-center">
+            <BarActionButton styled type="button" variant="secondary" onClick={() => setIsModalOpen(false)} className="flex-1 justify-center">Annuler</BarActionButton>
+            <BarActionButton styled type="submit" disabled={saving} icon={saving ? undefined : <Plus size={16} />} className="flex-1 justify-center">
               {saving ? 'Enregistrement…' : editingEquipment ? 'Enregistrer' : 'Ajouter'}
-            </Button>
+            </BarActionButton>
           </div>
         </form>
       </Modal>

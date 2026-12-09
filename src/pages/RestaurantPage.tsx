@@ -1,3 +1,4 @@
+import { RestaurantActionButton } from '../components/Restaurant/RestaurantActionButton';
 // src/pages/RestaurantPage.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { useHDA } from '../context/HDAContext';
@@ -19,7 +20,7 @@ import { ConferenceRoomTab } from '../components/Restaurant/ConferenceRoomTab';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
 import { ClientModal } from '../components/Restaurant/Modals/ClientModal';
-import { Button, Modal } from '../components/UI';
+import { Modal } from '../components/UI';
 
 // Services et types
 import * as restaurantService from '../services/restaurantService';
@@ -639,7 +640,7 @@ export const RestaurantPage: React.FC = () => {
           </div>
 
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-            <Button
+            <RestaurantActionButton styled
               type="button"
               variant="secondary"
               onClick={() => setPendingDeleteOrder(null)}
@@ -647,17 +648,17 @@ export const RestaurantPage: React.FC = () => {
               className="w-full sm:w-auto"
             >
               Annuler
-            </Button>
-            <Button
+            </RestaurantActionButton>
+            <RestaurantActionButton styled
               type="button"
               variant="danger"
-              onClick={() => void handleDeleteOrder()}
+              onClick={handleDeleteOrder}
               disabled={isDeletingOrder}
               className="w-full sm:w-auto"
             >
               <Trash2 size={16} />
               {isDeletingOrder ? 'Suppression...' : 'Supprimer'}
-            </Button>
+            </RestaurantActionButton>
           </div>
         </div>
       </Modal>
@@ -682,7 +683,7 @@ export const RestaurantPage: React.FC = () => {
             </div>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
+            <RestaurantActionButton styled
               type="button"
               variant="secondary"
               onClick={() => setPendingDeleteProduct(null)}
@@ -690,17 +691,17 @@ export const RestaurantPage: React.FC = () => {
               className="w-full sm:w-auto"
             >
               Annuler
-            </Button>
-            <Button
+            </RestaurantActionButton>
+            <RestaurantActionButton styled
               type="button"
               variant="danger"
-              onClick={() => void confirmDeleteProduct()}
+              onClick={confirmDeleteProduct}
               disabled={isDeletingProduct}
               className="w-full sm:w-auto"
             >
               <Trash2 size={16} />
               {isDeletingProduct ? 'Suppression...' : 'Supprimer'}
-            </Button>
+            </RestaurantActionButton>
           </div>
         </div>
       </Modal>
@@ -715,30 +716,30 @@ export const RestaurantPage: React.FC = () => {
           <p className="text-sm text-secondary">Sélectionnez une table ou un type de réservation.</p>
           <div className="grid grid-cols-4 gap-2">
             {[...tables].sort((firstTable, secondTable) => Number(firstTable.numero) - Number(secondTable.numero)).map((restaurantTable) => (
-              <button
+              <RestaurantActionButton
                 key={restaurantTable.id}
                 type="button"
                 onClick={() => handleSelectOrderLocation(restaurantTable.id)}
                 className="flex min-h-16 items-center justify-center rounded-lg border border-base bg-surface-2 px-2 py-2 text-center text-xs font-semibold text-primary transition hover:border-accent hover:bg-accent/10"
               >
                 {String(restaurantTable.numero).toUpperCase().startsWith('T') ? restaurantTable.numero : `T${restaurantTable.numero}`}
-              </button>
+              </RestaurantActionButton>
             ))}
             {tables.length === 0 && <p className="col-span-4 py-6 text-center text-xs text-muted">Aucune table disponible.</p>}
             {['Gratuit', 'Chambre'].map((label) => (
-              <button
+              <RestaurantActionButton
                 key={label}
                 type="button"
                 onClick={() => handleSelectOrderLocation(0, label)}
                 className="flex min-h-16 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-2 text-center text-xs font-semibold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20"
               >
                 {label}
-              </button>
+              </RestaurantActionButton>
             ))}
           </div>
-          <Button variant="danger" size="sm" type="button" onClick={() => setShowOrderLocationModal(false)} className="w-auto self-end rounded-md px-3 py-1.5">
+          <RestaurantActionButton styled variant="danger" size="sm" type="button" onClick={() => setShowOrderLocationModal(false)} className="w-auto self-end rounded-md px-3 py-1.5">
             Annuler
-          </Button>
+          </RestaurantActionButton>
         </div>
       </Modal>
       <OrderModal
