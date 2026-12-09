@@ -36,6 +36,7 @@ import { useRooms } from '../../hooks/useRooms';
 import { useReservations } from '../../hooks/useReservations';
 import { useClients } from '../../hooks/useClients';
 import { hotelReportService } from '../../services/hotelReport.service';
+import spaService, { SPA_PAYMENT_LABELS, SpaVente } from '../../services/spa.service';
 import AuthService from '../../services/authService';
 import { printThermalText } from '../../utils/thermalPrint';
 
@@ -274,6 +275,7 @@ export const HotelDailyReport: React.FC<HotelDailyReportProps> = ({ refreshTrigg
   const { clients } = useClients();
 
   const [reportDate, setReportDate] = useState(getCurrentNightDate);
+  const [poolVentes, setPoolVentes] = useState<SpaVente[]>([]);
   const [heureDebut, setHeureDebut] = useState('');
   const [heureFin, setHeureFin] = useState('');
   const [receptionniste, setReceptionniste] = useState('');
@@ -297,6 +299,16 @@ export const HotelDailyReport: React.FC<HotelDailyReportProps> = ({ refreshTrigg
   heureFinRef.current = heureFin;
 
   const isToday = reportDate === getCurrentNightDate();
+
+  useEffect(() => {
+    let active = true;
+    spaService.getVentes()
+      .then((ventes) => {
+        if (active) setPoolVentes(ventes.filter((vente) => String(vente.date).slice(0, 10) === reportDate));
+      })
+      .catch(() => { if (active) setPoolVentes([]); });
+    return () => { active = false; };
+  }, [reportDate]);
 
   // Rechargement demandé par la page (encaissement, check-in...).
   useEffect(() => {
@@ -531,12 +543,17 @@ export const HotelDailyReport: React.FC<HotelDailyReportProps> = ({ refreshTrigg
       blocks.join('\n\n\n'),
       '',
       '',
+      'COMMANDES PISCINE',
+      ...(poolVentes.length
+        ? poolVentes.map((vente) => `#${vente.id} ${vente.lignes.map((ligne) => `${ligne.quantite} x ${ligne.nom}`).join(', ')} | ${SPA_PAYMENT_LABELS[vente.moyenPaiement]} | ${vente.montant.toLocaleString('fr-FR')} Ar`)
+        : ['Aucune commande piscine']),
+      '',
       `RÉCEPTIONNISTE : ${receptionniste || '—'}`,
       ...(observations.trim() ? ['', 'OBSERVATIONS', observations.trim()] : []),
       '',
       ...LEGENDE,
     ].join('\n');
-  }, [lines, reportDate, heureDebut, heureFin, receptionniste, observations]);
+  }, [lines, reportDate, heureDebut, heureFin, receptionniste, observations, poolVentes]);
 
   const copyReport = async () => {
     try {

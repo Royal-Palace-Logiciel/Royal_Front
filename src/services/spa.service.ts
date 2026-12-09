@@ -129,6 +129,7 @@ const spaService = {
   deleteTarif: async (id: number) => { await api.delete(`/api/spa/tarifs/${id}`); },
 
   getCaisse: async () => unwrap<SpaCaisse>(await api.get('/api/spa/caisse')),
+  getVentes: async () => unwrap<SpaVente[]>(await api.get('/api/spa/ventes')),
   createVente: async (data: SpaVenteInput) => unwrap<SpaVente>(await api.post('/api/spa/ventes', data)),
   cancelVente: async (id: number) => { await api.delete(`/api/spa/ventes/${id}`); },
   closeCaisse: async () => unwrap<SpaClosure>(await api.post('/api/spa/caisse/close')),

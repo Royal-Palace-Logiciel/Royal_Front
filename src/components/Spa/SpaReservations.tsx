@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Ban, CalendarDays, ChevronLeft, ChevronRight, Clock3, Trash2, UserRound, UsersRound, Waves } from 'lucide-react';
+import { ArrowLeft, Ban, CalendarDays, ChevronLeft, ChevronRight, Clock3, Trash2, UserRound, UsersRound } from 'lucide-react';
 import { formatCurrency } from '../../utils/data';
 import spaService, { SpaMassageReservation, SpaMasseur } from '../../services/spa.service';
 import { Modal } from '../UI';
@@ -164,10 +164,6 @@ export const SpaReservations: React.FC<Props> = ({ notify }) => {
   return (
     <div className="space-y-5">
       {!service ? <>
-        <section className="overflow-hidden rounded-3xl border border-base bg-gradient-to-r p-6 text-white sm:p-8" style={{ background: 'linear-gradient(112deg, #153a34 0%, #246256 56%, #7f6548 100%)' }}>
-          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.24em] text-white">Royal Palace · Bien-être</p><h3 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">Soins & massages</h3><p className="mt-2 max-w-xl text-sm text-white">Choisissez une prestation pour consulter les disponibilités des salles Single et Duo.</p></div><Waves className="hidden text-white sm:block" size={38} /></div>
-          <div className="mt-5 flex flex-wrap gap-3 text-xs">{['Réservation 06 h–21 h', 'Créneaux de 30 minutes', '2 salles de massage'].map((label) => <span key={label} className="rounded-full border px-3 py-1.5 font-medium text-white" style={{ borderColor: 'rgba(255,255,255,.3)', backgroundColor: 'rgba(12,35,31,.38)' }}>{label}</span>)}</div>
-        </section>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,640px)_minmax(320px,1fr)]">
         <section className="w-full rounded-2xl border border-base bg-surface p-3">
           <div className="flex items-center justify-between gap-3"><div><h3 className="text-base font-semibold text-primary">Calendrier du Spa</h3><p className="text-xs text-muted">Réservations et dates disponibles.</p></div><CalendarDays className="text-emerald-800" size={20} /></div>
