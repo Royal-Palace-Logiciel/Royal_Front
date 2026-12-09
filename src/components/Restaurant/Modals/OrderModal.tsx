@@ -38,13 +38,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const resetModal = () => { setTable(''); setClient(''); setNombrePersonnes('1'); setMoyenPaiement('ESPECES'); setSpecialPersonName(''); setNotes(''); setSelectedItems([]); setSearchTerm(''); setMenuCategory('Toutes'); setFeedback(null); setShowCookingModal(false); setSelectedProductForCooking(null); };
   const handleClose = () => { resetModal(); onClose(); };
   const addProductToOrder = (product: Product, cuisson?: string) => setSelectedItems((previous) => {
-    if (Number(product.quantite_stock ?? 0) <= 0) return previous;
     const existing = previous.find((item) => item.product_id === product.id && item.cuisson === cuisson);
     if (existing) return previous.map((item) => item === existing ? { ...item, quantite: item.quantite + 1 } : item);
     return [...previous, { product_id: product.id, nom: product.nom, quantite: 1, prix: product.prix_vente, cuisson }];
   });
   const handleAddItem = (product: Product) => {
-    if (Number(product.quantite_stock ?? 0) <= 0) return;
     if (product.nom.toLowerCase().includes('zébu') || product.nom.toLowerCase().includes('zebu')) { setSelectedProductForCooking(product); setShowCookingModal(true); return; }
     addProductToOrder(product);
   };
@@ -58,7 +56,6 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
 
   return <Modal isOpen={isOpen} onClose={handleClose} title={<span style={{ fontSize: '20px', fontWeight: 700 }}>{orderToEdit ? 'Modifier la commande · Restaurant' : 'Nouvelle commande · Restaurant'}</span>} headerExtra={locationLabel && <span className="restaurant-location-led mr-6">{locationLabel}</span>} size="full">
     <form onSubmit={handleSubmit} className="space-y-4">
-      {feedback && <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">{feedback}</div>}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0 rounded-xl border border-base bg-surface p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -68,8 +65,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           <div className="mb-4 flex gap-2 overflow-x-auto pb-1">{['Toutes', ...categories.map((category) => category.nom)].map((category) => <button key={category} type="button" onClick={() => setMenuCategory(category)} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${menuCategory === category ? 'bg-accent text-black' : 'border border-base text-secondary hover:bg-surface-2'}`}>{category}</button>)}</div>
           {menuItems.length === 0 ? <div className="rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted">Aucun article disponible.</div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {menuItems.map((product) => <article key={product.id} className="flex min-h-[112px] items-center justify-between gap-3 rounded-lg border border-base bg-surface-2 p-3 transition hover:border-accent/50">
-              <div className="min-w-0"><p className="truncate font-medium text-primary">{product.nom}</p><p className="mt-1 text-xs text-muted">Stock : {Number(product.quantite_stock ?? 0)} {product.unite || 'pièce(s)'}</p><p className="mt-1 text-sm font-semibold text-accent">{formatCurrency(product.prix_vente)}</p></div>
-              <button type="button" onClick={() => handleAddItem(product)} disabled={Number(product.quantite_stock ?? 0) <= 0} aria-label={Number(product.quantite_stock ?? 0) <= 0 ? `${product.nom} indisponible, stock épuisé` : `Ajouter ${product.nom}`} title={Number(product.quantite_stock ?? 0) <= 0 ? 'Stock épuisé' : 'Ajouter à la commande'} className="shrink-0 rounded-lg bg-accent p-2 text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:bg-surface disabled:text-muted disabled:opacity-60"><Plus size={18} /></button>
+              <div className="min-w-0"><p className="truncate font-medium text-primary">{product.nom}</p><p className="mt-1 text-sm font-semibold text-accent">{formatCurrency(product.prix_vente)}</p></div>
+              <button type="button" onClick={() => handleAddItem(product)} aria-label={`Ajouter ${product.nom}`} title="Ajouter à la commande" className="shrink-0 rounded-lg bg-accent p-2 text-black hover:bg-accent-2"><Plus size={18} /></button>
             </article>)}
           </div>}
         </section>
@@ -90,6 +87,13 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
           <div className="sticky bottom-0 z-20 flex gap-3 border-t border-base bg-surface p-2"><Button variant="secondary" type="button" onClick={handleClose} className="flex-1">Annuler</Button><Button type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />{orderToEdit ? 'Enregistrer' : 'Créer la commande'}</Button></div>
         </aside>
       </div>
-    </form>    {showCookingModal && selectedProductForCooking && <Modal isOpen={showCookingModal} onClose={() => setShowCookingModal(false)} size="md" title="Niveau de cuisson"><div className="space-y-3"><p className="text-sm text-secondary">Sélectionnez le niveau de cuisson pour <strong>{selectedProductForCooking.nom}</strong>:</p><div className="grid grid-cols-2 gap-2">{COOKING_LEVELS.map((level) => <button key={level} type="button" onClick={() => { addProductToOrder(selectedProductForCooking, level); setShowCookingModal(false); setSelectedProductForCooking(null); }} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-primary hover:bg-accent hover:text-black">{level}</button>)}</div><Button type="button" variant="secondary" onClick={() => setShowCookingModal(false)} className="mt-2 w-full">Annuler</Button></div></Modal>}
+    </form>
+    <Modal isOpen={Boolean(feedback)} onClose={() => setFeedback(null)} size="sm" title="Erreur de commande">
+      <div className="space-y-4">
+        <p className="text-sm text-secondary">{feedback}</p>
+        <Button type="button" onClick={() => setFeedback(null)} className="w-full">Compris</Button>
+      </div>
+    </Modal>
+    {showCookingModal && selectedProductForCooking && <Modal isOpen={showCookingModal} onClose={() => setShowCookingModal(false)} size="md" title="Niveau de cuisson"><div className="space-y-3"><p className="text-sm text-secondary">Sélectionnez le niveau de cuisson pour <strong>{selectedProductForCooking.nom}</strong>:</p><div className="grid grid-cols-2 gap-2">{COOKING_LEVELS.map((level) => <button key={level} type="button" onClick={() => { addProductToOrder(selectedProductForCooking, level); setShowCookingModal(false); setSelectedProductForCooking(null); }} className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-primary hover:bg-accent hover:text-black">{level}</button>)}</div><Button type="button" variant="secondary" onClick={() => setShowCookingModal(false)} className="mt-2 w-full">Annuler</Button></div></Modal>}
   </Modal>;
 };

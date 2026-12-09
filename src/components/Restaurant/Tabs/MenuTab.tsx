@@ -1,8 +1,8 @@
 // src/components/Restaurant/Tabs/MenuTab.tsx
 import React, { useState, useEffect } from 'react';
-import { Badge, Button, Input, Modal } from '../../UI';
+import { Badge, Button, Modal } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
-import { Plus, Edit, Trash2, Search, UtensilsCrossed, Eye, X, Loader2, Package } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, UtensilsCrossed, Eye, Loader2 } from 'lucide-react';
 import { getRestaurantProductColors } from '../../../utils/restaurantProductColors';
 import type { Product, Category } from '../types';
 import * as restaurantService from '../../../services/restaurantService';
@@ -14,7 +14,6 @@ interface MenuTabProps {
   onAddProduct: () => void;
   onEditProduct: (product: Product) => void;
   onDeleteProduct: (id: number) => void;
-  onUpdateStock: (productId: number, quantity: number) => Promise<void>;
 }
 
 export const MenuTab: React.FC<MenuTabProps> = ({
@@ -24,7 +23,6 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   onAddProduct,
   onEditProduct,
   onDeleteProduct,
-  onUpdateStock,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<number | 'tous'>('tous');
   const [searchTerm, setSearchTerm] = useState('');
@@ -33,30 +31,6 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   const [selectedProductIngredients, setSelectedProductIngredients] = useState<any[]>([]);
   const [ingredientsLoading, setIngredientsLoading] = useState(false);
   const [ingredientsError, setIngredientsError] = useState<string | null>(null);
-  const [stockProduct, setStockProduct] = useState<Product | null>(null);
-  const [stockQuantity, setStockQuantity] = useState('0');
-  const [stockSaving, setStockSaving] = useState(false);
-  const [stockError, setStockError] = useState<string | null>(null);
-
-  const saveStock = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const quantity = Number(stockQuantity);
-    if (!stockProduct || !Number.isFinite(quantity) || quantity < 0) {
-      setStockError('Saisissez une quantité valide supérieure ou égale à zéro.');
-      return;
-    }
-    setStockSaving(true);
-    setStockError(null);
-    try {
-      await onUpdateStock(stockProduct.id, quantity);
-      setStockProduct(null);
-    } catch (error) {
-      setStockError(error instanceof Error ? error.message : 'Impossible de modifier le stock.');
-    } finally {
-      setStockSaving(false);
-    }
-  };
-
   // Charger les couleurs du localStorage au chargement et à chaque modification
   useEffect(() => {
     const loadColors = () => {
@@ -246,12 +220,6 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                         >
                           {p.nom}
                         </h4>
-                        <p
-                          className="mb-3 flex items-center gap-1.5 text-xs font-medium"
-                          style={{ color: customBg ? 'rgba(255,255,255,0.85)' : 'var(--color-subtle)' }}
-                        >
-                          <Package size={13} /> Stock : {Number(p.quantite_stock ?? 0)} {p.unite || 'pièce(s)'}
-                        </p>
                         {p.code && (
                           <p
                             className="text-xs mb-3 font-mono"
@@ -284,9 +252,6 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                         {/* Boutons Modifier/Supprimer affichés uniquement si l'utilisateur est admin */}
                         {userIsAdmin && (
                           <div className="flex items-center gap-1.5">
-                            <Button size="sm" variant="secondary" onClick={() => { setStockProduct(p); setStockQuantity(String(Number(p.quantite_stock ?? 0))); setStockError(null); }} title="Modifier le stock">
-                              <Package size={14} />
-                            </Button>
                             <Button size="sm" variant="secondary" onClick={() => handleViewIngredients(p)} title="Voir les ingrédients">
                               <Eye size={14} />
                             </Button>
@@ -359,30 +324,6 @@ export const MenuTab: React.FC<MenuTabProps> = ({
             <Button onClick={() => setShowIngredientsModal(false)}>Fermer</Button>
           </div>
         </div>
-      </Modal>
-
-      <Modal
-        isOpen={stockProduct !== null}
-        onClose={() => { if (!stockSaving) { setStockProduct(null); setStockError(null); } }}
-        title={`Modifier le stock${stockProduct ? ` · ${stockProduct.nom}` : ''}`}
-        size="sm"
-      >
-        <form onSubmit={saveStock} className="space-y-4">
-          {stockError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600">{stockError}</p>}
-          <Input
-            autoFocus
-            type="number"
-            min="0"
-            step="0.01"
-            label={`Quantité en stock (${stockProduct?.unite || 'pièce(s)'})`}
-            value={stockQuantity}
-            onChange={(event) => setStockQuantity(event.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" disabled={stockSaving} onClick={() => setStockProduct(null)}>Annuler</Button>
-            <Button type="submit" disabled={stockSaving}>{stockSaving ? 'Enregistrement…' : 'Enregistrer le stock'}</Button>
-          </div>
-        </form>
       </Modal>
 
     </div>

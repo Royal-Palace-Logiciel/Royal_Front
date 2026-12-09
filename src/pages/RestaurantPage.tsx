@@ -393,44 +393,7 @@ export const RestaurantPage: React.FC = () => {
     })();
   };
 
-  // Produits (mock)
-  const syncRestaurantMenuStock = async (productId: number, desiredQuantity: number) => {
-    const locationsResponse = await restaurantService.getStockLocations();
-    const restaurantLocation = locationsResponse.data?.find(
-      (location: { nom: string }) => location.nom.toLowerCase().includes('restaurant')
-    );
-    if (!restaurantLocation) throw new Error('Aucun emplacement de stock Restaurant n’est configuré.');
-
-    const stocksResponse = await restaurantService.getStocks({ location_id: restaurantLocation.id });
-    const currentStock = (stocksResponse.data || []).find(
-      (item: { product_id: number }) => Number(item.product_id) === Number(productId)
-    );
-    const difference = Number(desiredQuantity) - Number(currentStock?.quantite || 0);
-    if (difference === 0) return;
-
-    await restaurantService.adjustStock({
-      product_id: productId,
-      location_id: restaurantLocation.id,
-      type_mouvement: difference > 0 ? 'ENTREE' : 'SORTIE',
-      quantite: Math.abs(difference),
-      source_module: 'RESTAURANT_MENU',
-      reference_id: productId,
-      commentaire: 'Ajustement du stock depuis la fiche du menu',
-    });
-  };
-
-  const handleUpdateMenuStock = async (productId: number, quantity: number) => {
-    await syncRestaurantMenuStock(productId, quantity);
-    const productsRes = await restaurantService.getProducts({ actif: true });
-    if (!productsRes.success || !Array.isArray(productsRes.data)) {
-      throw new Error(productsRes.message || 'Le stock a été enregistré, mais le menu n’a pas pu être actualisé.');
-    }
-    setProducts((current) => (productsRes.data as Product[]).map((product) => ({
-      ...product,
-      couleur: current.find((item) => item.id === product.id)?.couleur,
-    })));
-  };
-
+  // Produits
   const handleAddProduct = async (formData: any) => {
     try {
       const res = await restaurantService.createProduct({ ...formData, prix_achat: 0, couleur: '' });
@@ -441,7 +404,6 @@ export const RestaurantPage: React.FC = () => {
         await restaurantService.deleteProduct(res.data.id);
         throw recipeError;
       }
-      await syncRestaurantMenuStock(Number(res.data.id), Number(formData.quantite_stock || 0));
       const productsRes = await restaurantService.getProducts({ actif: true });
       setProducts(productsRes.success && Array.isArray(productsRes.data)
         ? productsRes.data as Product[]
@@ -482,7 +444,6 @@ export const RestaurantPage: React.FC = () => {
       const res = await restaurantService.updateProduct(editingProduct.id, formData);
       if (!res.success) throw new Error(res.message || 'Modification du produit impossible.');
       await restaurantService.saveProductRecipe(editingProduct.id, formData.ingredients || []);
-      await syncRestaurantMenuStock(editingProduct.id, Number(formData.quantite_stock || 0));
       const productsRes = await restaurantService.getProducts({ actif: true });
       setProducts(productsRes.success && Array.isArray(productsRes.data)
         ? (productsRes.data as Product[]).map(product => ({
@@ -638,7 +599,6 @@ export const RestaurantPage: React.FC = () => {
             }}
             onEditProduct={handleEditProduct}
             onDeleteProduct={handleDeleteProduct}
-            onUpdateStock={handleUpdateMenuStock}
           />
         )}
         {activeTab === 'conference' && <ConferenceRoomTab />}
