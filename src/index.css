@@ -805,7 +805,7 @@ select option {
 body { font-family: Inter, system-ui, sans-serif; }
 .royal-app { background: #f6f5f1; }
 .royal-workspace > main { padding: 28px 32px 48px; }
-.royal-app aside { background: #17150f !important; border-color: #36311f !important; }
+.royal-app > aside { background: #17150f !important; border-color: #36311f !important; }
 .royal-workspace header { box-shadow: none !important; min-height: 64px; }
 .royal-workspace h1, .royal-workspace h2, .royal-workspace h3 { color: #1d1b16; }
 .royal-workspace h1 { font-family: 'Playfair Display', Georgia, serif; font-weight: 600; letter-spacing: -.02em; }

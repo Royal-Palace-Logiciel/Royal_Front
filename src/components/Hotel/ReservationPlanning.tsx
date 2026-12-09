@@ -70,12 +70,18 @@ const statusClass: Record<Reservation['statut'], string> = {
   NO_SHOW: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
 };
 
-const roomCategoryStyles = { row: 'bg-white', cell: 'bg-white', border: 'border-amber-300' };
-const roomStatusColor: Record<string, string> = {
-  LIBRE: '#2E8B57', RESERVEE: '#C9962B', OCCUPEE: '#1F4E99', NETTOYAGE: '#D9772B',
-  MAINTENANCE: '#6E4FA3', HORS_SERVICE: '#B3261E',
-};
-
+const roomCategoryStyles = [
+  { row: 'bg-blue-50', cell: 'bg-blue-50/70', border: 'border-blue-300', dot: '#2563EB' },
+  { row: 'bg-emerald-50', cell: 'bg-emerald-50/70', border: 'border-emerald-300', dot: '#059669' },
+  { row: 'bg-violet-50', cell: 'bg-violet-50/70', border: 'border-violet-300', dot: '#7C3AED' },
+  { row: 'bg-orange-50', cell: 'bg-orange-50/70', border: 'border-orange-300', dot: '#EA580C' },
+  { row: 'bg-rose-50', cell: 'bg-rose-50/70', border: 'border-rose-300', dot: '#E11D48' },
+  { row: 'bg-cyan-50', cell: 'bg-cyan-50/70', border: 'border-cyan-300', dot: '#0891B2' },
+  { row: 'bg-yellow-50', cell: 'bg-yellow-50/70', border: 'border-yellow-300', dot: '#CA8A04' },
+  { row: 'bg-indigo-50', cell: 'bg-indigo-50/70', border: 'border-indigo-300', dot: '#4F46E5' },
+  { row: 'bg-teal-50', cell: 'bg-teal-50/70', border: 'border-teal-300', dot: '#0D9488' },
+  { row: 'bg-fuchsia-50', cell: 'bg-fuchsia-50/70', border: 'border-fuchsia-300', dot: '#C026D3' },
+];
 const clientName = (reservation: Reservation) => [reservation.client?.prenom, reservation.client?.nom]
   .filter(Boolean)
   .join(' ')
@@ -123,7 +129,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const categoryStyles = useMemo(() => {
     return new Map(filteredRooms.map((room) => [
       room.id,
-      roomCategoryStyles,
+      roomCategoryStyles[Number(room.numero.trim().match(/^\d/)?.[0] || 0)],
     ]));
   }, [filteredRooms]);
   const selectedRooms = filteredRooms.filter((room) =>
@@ -286,7 +292,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const renderCell = (room: Room, day: string) => {
     const reservation = reservationForCell(filteredReservations, room.id, day);
     const isRoomUnavailable = room.statut === 'HORS_SERVICE' || room.statut === 'MAINTENANCE';
-    const categoryStyle = categoryStyles.get(room.id) || roomCategoryStyles;
+    const categoryStyle = categoryStyles.get(room.id) || roomCategoryStyles[0];
     return (
       <button
         type="button"
@@ -382,9 +388,6 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
-        {[['#DCE6F7', 'En maison'], ['#F6EDD9', 'Confirmée'], ['#FFFFFF', 'En attente'], ['#FDF1EC', 'Anomalie']].map(([color, label]) => <span key={label} className="flex items-center gap-1.5"><i className="inline-block h-3 w-3 rounded-sm border" style={{ background: color, borderColor: label === 'En attente' ? '#C9962B' : '#DDD7C8' }} />{label}</span>)}
-      </div>
       {(roomsLoading || reservationsLoading) ? <div className="flex items-center justify-center py-12 text-muted"><Clock3 className="mr-2 animate-pulse" size={18} /> Chargement du planning...</div> : (
         <div className="overflow-x-auto overflow-y-hidden rounded-xl border border-base">
           <div className="min-w-max">
@@ -399,8 +402,8 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
               {roomGroups.map(([groupName, groupRooms]) => <React.Fragment key={groupName}>
                 <div className="bg-stone-50 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-muted" style={{ gridColumn: '1 / -1' }}>{groupName}</div>
                 {groupRooms.map((room) => <React.Fragment key={room.id}>
-                  <div title={room.room_type?.nom || 'Type non défini'} className="sticky left-0 z-10 flex min-h-10 items-center gap-2 border-r border-b border-base bg-white px-2 py-1">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: roomStatusColor[String(room.statut).toUpperCase()] || '#8A8A8A' }} />
+                  <div title={room.room_type?.nom || 'Type non défini'} className={`sticky left-0 z-10 flex min-h-10 items-center gap-2 border-r border-b border-base px-2 py-1 ${categoryStyles.get(room.id)?.row || roomCategoryStyles[0].row}`}>
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: categoryStyles.get(room.id)?.dot || '#2563EB' }} />
                     <span className="truncate text-xs font-bold text-primary">{room.numero}</span>
                     <span className="ml-auto truncate text-[10px] text-muted">{room.room_type?.nom || ''}</span>
                   </div>

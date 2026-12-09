@@ -145,7 +145,10 @@ const spaService = {
   createMasseur: async (name: string) => unwrap<SpaMasseur>(await api.post('/api/spa/masseurs', { name })),
   setMasseurActive: async (id: number, active: boolean) => unwrap<SpaMasseur>(await api.patch(`/api/spa/masseurs/${id}`, { active })),
   getMassageReservations: async (date: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { date } })),
+  getMassageReservationsRange: async (start: string, end: string) => unwrap<SpaMassageReservation[]>(await api.get('/api/spa/reservations-massage', { params: { start, end } })),
   createMassageReservation: async (data: SpaMassageReservationInput) => unwrap<SpaMassageReservation>(await api.post('/api/spa/reservations-massage', data)),
+  cancelMassageReservation: async (id: number) => unwrap<{ id: number; status: 'ANNULEE' }>(await api.post(`/api/spa/reservations-massage/${id}/annuler`)),
+  deleteMassageReservation: async (id: number) => unwrap<{ id: number; deleted: boolean }>(await api.delete(`/api/spa/reservations-massage/${id}`)),
 };
 
 export default spaService;
