@@ -114,6 +114,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const [selectedStatus, setSelectedStatus] = useState<string>('TOUS');
+  const [dateScope, setDateScope] = useState<'TODAY' | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [filterFromDate, setFilterFromDate] = useState('');
   const [filterToDate, setFilterToDate] = useState('');
@@ -677,6 +678,11 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       matchesDateRange = matchesDateRange && new Date(res.date_depart) <= new Date(filterToDate);
     }
 
+    const today = new Date();
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const matchesToday = dateScope === 'ALL'
+      || (String(res.date_arrivee).slice(0, 10) <= todayKey && String(res.date_depart).slice(0, 10) >= todayKey);
+
     // Filter by date range in history tab (for user search)
     let matchesHistoryDateRange = true;
     if (view === 'history') {
@@ -697,7 +703,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       matchesUser = creatorName.includes(userSearchLower) || modifierName.includes(userSearchLower);
     }
 
-    return matchesSearch && matchesTab && matchesStatus && matchesDateRange && matchesHistoryDateRange && matchesUser;
+    return matchesSearch && matchesTab && matchesStatus && matchesDateRange && matchesToday && matchesHistoryDateRange && matchesUser;
   });
   const filteredReservationsTotal = filteredReservations.reduce(
     (total, reservation) => total + (Number(reservation.montant_total) || 0),
@@ -914,6 +920,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
 
       {/* Filtres */}
       <div className="flex flex-wrap gap-2">
+        <div className="flex rounded-lg border border-gray-700 bg-gray-900 p-1" role="group" aria-label="Période des réservations">
+          <button type="button" onClick={() => setDateScope('TODAY')} aria-pressed={dateScope === 'TODAY'} className={`rounded-md px-3 py-1.5 text-sm transition ${dateScope === 'TODAY' ? 'bg-accent font-semibold text-black' : 'text-gray-300 hover:bg-gray-800'}`}>Aujourd’hui</button>
+          <button type="button" onClick={() => setDateScope('ALL')} aria-pressed={dateScope === 'ALL'} className={`rounded-md px-3 py-1.5 text-sm transition ${dateScope === 'ALL' ? 'bg-accent font-semibold text-black' : 'text-gray-300 hover:bg-gray-800'}`}>Toutes</button>
+        </div>
         <input
           type="text"
           placeholder="Rechercher..."
