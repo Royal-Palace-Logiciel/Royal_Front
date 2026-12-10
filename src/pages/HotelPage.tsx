@@ -528,6 +528,13 @@ const HotelPage: React.FC = () => {
                 setReservationScheduleLocked(true);
                 setIsReservationModalOpen(true);
               }}
+              onEdit={(res) => {
+                setReservationBatch([]);
+                setReservationPrefill(undefined);
+                setSelectedReservation(res);
+                setReservationScheduleLocked(false);
+                setIsReservationModalOpen(true);
+              }}
             />
             <ReservationList
               view="active"

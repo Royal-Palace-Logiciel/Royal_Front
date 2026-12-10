@@ -8,6 +8,7 @@ import {
   DoorOpen,
   History,
   MoreHorizontal,
+  Pencil,
   RefreshCw,
   Wrench,
   X,
@@ -26,6 +27,7 @@ type ViewMode = 'grid' | 'month';
 interface ReservationPlanningProps {
   onCreate: (prefill?: Partial<Reservation>) => void;
   onCreateMultiple?: (prefills: Partial<Reservation>[]) => void;
+  onEdit: (reservation: Reservation) => void;
   onDataChange?: () => void;
   refreshTrigger?: number;
 }
@@ -80,7 +82,7 @@ const clientName = (reservation: Reservation) => [
   .join(' ')
   || `Réservation #${reservation.id}`;
 
-export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onDataChange, refreshTrigger }) => {
+export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onEdit, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const { reservations, loading: reservationsLoading, loadReservations } = useReservations();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -458,6 +460,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           </div>
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => { onCreate({ room_id: context.room.id, date_arrivee: context.day, date_depart: addDays(context.day, 1) }); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"><CalendarDays size={15} /> Nouvelle réservation</button>
           {context.reservation && <button type="button" onClick={() => { setDetailReservation(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} /> Voir les détails</button>}
+          {context.reservation && <button type="button" onClick={() => { onEdit(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><Pencil size={15} /> Modifier la réservation</button>}
           {context.reservation && !['CHECKED_IN', 'EN_COURS', 'TERMINEE', 'ANNULEE'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkin')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-in</button>}
           {context.reservation && ['CHECKED_IN', 'EN_COURS'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkout')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-out</button>}
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'HORS_SERVICE' ? 'release' : 'block')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><DoorOpen size={15} /> {context.room.statut === 'HORS_SERVICE' ? 'Débloquer la chambre' : 'Bloquer la chambre'}</button>
