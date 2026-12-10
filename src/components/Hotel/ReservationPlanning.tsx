@@ -18,6 +18,7 @@ import { useReservations } from '../../hooks/useReservations';
 import { reservationService } from '../../services/reservation.service';
 import { roomService, type HotelPlanningHistoryRecord } from '../../services/room.service';
 import { Reservation, Room } from '../../types/hotel.types';
+import { formatCurrency } from '../../utils/data';
 import { ReasonModal } from './Modal/ReasonModal';
 
 type ViewMode = 'grid' | 'month';
@@ -25,7 +26,6 @@ type ViewMode = 'grid' | 'month';
 interface ReservationPlanningProps {
   onCreate: (prefill?: Partial<Reservation>) => void;
   onCreateMultiple?: (prefills: Partial<Reservation>[]) => void;
-  onDetails: (reservation: Reservation) => void;
   onDataChange?: () => void;
   refreshTrigger?: number;
 }
@@ -60,16 +60,6 @@ const statusLabel: Record<Reservation['statut'], string> = {
   NO_SHOW: 'No-show',
 };
 
-const statusClass: Record<Reservation['statut'], string> = {
-  EN_ATTENTE: 'bg-white text-amber-800 border-amber-600',
-  CONFIRMEE: 'bg-amber-100 text-amber-900 border-amber-300',
-  CHECKED_IN: 'bg-blue-100 text-blue-900 border-blue-300',
-  EN_COURS: 'bg-blue-100 text-blue-900 border-blue-300',
-  ANNULEE: 'bg-red-500/20 text-red-700 border-red-500/30',
-  TERMINEE: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
-  NO_SHOW: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
-};
-
 const roomCategoryStyles = [
   { row: 'bg-blue-50', cell: 'bg-blue-50/70', border: 'border-blue-300', dot: '#2563EB' },
   { row: 'bg-emerald-50', cell: 'bg-emerald-50/70', border: 'border-emerald-300', dot: '#059669' },
@@ -82,12 +72,15 @@ const roomCategoryStyles = [
   { row: 'bg-teal-50', cell: 'bg-teal-50/70', border: 'border-teal-300', dot: '#0D9488' },
   { row: 'bg-fuchsia-50', cell: 'bg-fuchsia-50/70', border: 'border-fuchsia-300', dot: '#C026D3' },
 ];
-const clientName = (reservation: Reservation) => [reservation.client?.prenom, reservation.client?.nom]
+const clientName = (reservation: Reservation) => [
+  reservation.client?.prenom || reservation.client_prenom,
+  reservation.client?.nom || reservation.client_nom,
+]
   .filter(Boolean)
   .join(' ')
   || `Réservation #${reservation.id}`;
 
-export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onDetails, onDataChange, refreshTrigger }) => {
+export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const { reservations, loading: reservationsLoading, loadReservations } = useReservations();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -104,6 +97,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reasonRequest, setReasonRequest] = useState<{ title: string; submit: (reason: string) => Promise<void> } | null>(null);
   const [reasonSubmitting, setReasonSubmitting] = useState(false);
+  const [detailReservation, setDetailReservation] = useState<Reservation | null>(null);
 
   const days = useMemo(() => Array.from({ length: viewMode === 'grid' ? 14 : 35 }, (_, index) =>
     addDays(viewMode === 'grid' ? anchorDate : `${anchorDate.slice(0, 7)}-01`, index)
@@ -303,7 +297,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
             return;
           }
           setSelectedCells(new Set());
-          if (reservation) onDetails(reservation);
+          if (reservation) setDetailReservation(reservation);
           else onCreate({ room_id: room.id, date_arrivee: day, date_depart: addDays(day, 1) });
         }}
         onContextMenu={(event) => openContext(event, room, day)}
@@ -326,9 +320,9 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
-          <span className={`block rounded-md border px-1.5 py-1 text-[10px] font-semibold leading-3 ${categoryStyle.border} ${statusClass[reservation.statut]}`}>
+          <span className={`block rounded-md border px-1.5 py-1 text-[10px] font-semibold leading-3 ${paymentColorClass(reservation)}`}>
             <span className="block truncate">{clientName(reservation)}</span>
-            <span className="block truncate text-[9px] font-normal leading-3">{statusLabel[reservation.statut]}</span>
+            <span className="block truncate text-[9px] font-normal leading-3">{paymentStatus(reservation)} · {statusLabel[reservation.statut]}</span>
           </span>
         ) : isRoomUnavailable ? (
           <span className="text-[10px] font-medium text-red-600">{room.statut === 'MAINTENANCE' ? 'Maintenance' : 'Hors service'}</span>
@@ -463,7 +457,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
             <button type="button" onClick={() => setContext(null)} className="text-muted"><X size={14} /></button>
           </div>
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => { onCreate({ room_id: context.room.id, date_arrivee: context.day, date_depart: addDays(context.day, 1) }); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"><CalendarDays size={15} /> Nouvelle réservation</button>
-          {context.reservation && <button type="button" onClick={() => { onDetails(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} /> Voir les détails</button>}
+          {context.reservation && <button type="button" onClick={() => { setDetailReservation(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} /> Voir les détails</button>}
           {context.reservation && !['CHECKED_IN', 'EN_COURS', 'TERMINEE', 'ANNULEE'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkin')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-in</button>}
           {context.reservation && ['CHECKED_IN', 'EN_COURS'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkout')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-out</button>}
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'HORS_SERVICE' ? 'release' : 'block')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><DoorOpen size={15} /> {context.room.statut === 'HORS_SERVICE' ? 'Débloquer la chambre' : 'Bloquer la chambre'}</button>
@@ -471,6 +465,72 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         </div>
       )}
       {reasonRequest && <ReasonModal title={reasonRequest.title} isSubmitting={reasonSubmitting} onCancel={() => setReasonRequest(null)} onConfirm={(reason) => void confirmReason(reason)} />}
+      {detailReservation && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 sm:p-5" onClick={() => setDetailReservation(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="planning-reservation-title" className="w-full max-w-lg max-h-[90vh] overflow-hidden rounded-2xl border border-base bg-surface shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <header className="flex items-start justify-between gap-3 border-b border-base p-5">
+              <div><p className="text-xs font-medium uppercase tracking-wide text-muted">Détail de la réservation</p><h2 id="planning-reservation-title" className="mt-1 text-xl font-semibold text-primary">{clientName(detailReservation)}</h2></div>
+              <button type="button" aria-label="Fermer" onClick={() => setDetailReservation(null)} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-primary"><X size={18} /></button>
+            </header>
+            <div className="max-h-[calc(90vh-150px)] space-y-4 overflow-y-auto p-5">
+              <DetailGroup title="Séjour" items={[
+                ['Chambre', detailReservation.room?.numero || detailReservation.room_numero || rooms.find((room) => room.id === detailReservation.room_id)?.numero || `#${detailReservation.room_id}`],
+                ['Statut', statusLabel[detailReservation.statut]], ['Arrivée', displayDate(detailReservation.date_arrivee)],
+                ['Départ', displayDate(detailReservation.date_depart)], ['Nombre de personnes', String(detailReservation.pax || 1)],
+                ['Type', detailReservation.type_reservation === 'BOOKING' ? 'Booking.com' : detailReservation.type_reservation === 'GRATUIT' ? 'Gratuit' : 'Sur place'],
+              ]} />
+              <DetailGroup title="Client" items={[
+                ['Téléphone', detailReservation.client?.telephone || '—'],
+                ['Petit-déjeuner', detailReservation.pdj_inclus ? 'Inclus' : 'Non inclus'],
+                ['Montant total', displayMoney(detailReservation.montant_total)],
+              ]} />
+              <DetailGroup title="Paiement" items={[
+                ['État', paymentStatus(detailReservation)], ['Moyen de paiement', displayCode(detailReservation.moyen_paiement)],
+                ['Montant payé', displayMoney(detailReservation.montant_paye ?? detailReservation.montant_encaisse)],
+                ['Reste à payer', displayMoney(paymentDue(detailReservation))],
+              ]} />
+              {!!detailReservation.occupants?.length && <div><h3 className="mb-2 text-sm font-semibold text-primary">Occupants</h3><div className="grid gap-2 sm:grid-cols-2">{detailReservation.occupants.map((occupant) => <div key={occupant.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary"><p className="font-medium">{[occupant.prenom, occupant.nom].filter(Boolean).join(' ')}</p><p className="mt-1 text-xs text-muted">{occupant.telephone || 'Téléphone —'} · {occupant.email || 'E-mail —'}</p></div>)}</div></div>}
+            </div>
+            <footer className="flex justify-end border-t border-base p-4"><button type="button" onClick={() => setDetailReservation(null)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black">Fermer</button></footer>
+          </section>
+        </div>
+      )}
     </section>
   );
+};
+
+const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div className="rounded-xl bg-surface-2 px-3 py-2.5"><p className="text-xs text-muted">{label}</p><p className="mt-1 whitespace-pre-line text-sm font-medium text-primary">{value}</p></div>
+);
+
+const DetailGroup: React.FC<{ title: string; items: [string, string][] }> = ({ title, items }) => (
+  <div><h3 className="mb-2 text-sm font-semibold text-primary">{title}</h3><div className="grid gap-2 sm:grid-cols-2">{items.map(([label, value]) => <Detail key={label} label={label} value={value} />)}</div></div>
+);
+
+const displayCode = (value?: string | null) => value ? value.replaceAll('_', ' ') : '—';
+const displayMoney = (value?: number | null) => value === null || value === undefined ? '—' : formatCurrency(Number(value));
+const displayDate = (value?: string | null) => value ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+const paymentDue = (reservation: Reservation) => {
+  if (reservation.montant_restant !== null && reservation.montant_restant !== undefined) return Number(reservation.montant_restant);
+  const total = Number(reservation.montant_total || 0);
+  const paid = Number(reservation.montant_paye ?? reservation.montant_encaisse ?? 0) + Number(reservation.montant_gratuit || 0);
+  return Math.max(0, total - paid);
+};
+const paymentStatus = (reservation: Reservation) => {
+  if (reservation.statut_paiement === 'GRATUIT' || reservation.moyen_paiement === 'GRATUIT') return 'Gratuit';
+  if (reservation.statut_paiement === 'CREDIT' || reservation.moyen_paiement === 'CREDIT') return 'À crédit';
+  if (reservation.statut_paiement === 'PAYE' || reservation.est_payee === true || reservation.est_payee === 1
+    || (reservation.montant_restant !== null && reservation.montant_restant !== undefined && Number(reservation.montant_restant) <= 0)
+    || (Number(reservation.montant_total || 0) > 0 && paymentDue(reservation) <= 0)) return 'Payé';
+  if (reservation.statut_paiement === 'PARTIELLEMENT_PAYE' || Number(reservation.montant_paye ?? reservation.montant_encaisse ?? 0) > 0) return 'Partiellement payé';
+  return 'Pas encore payé';
+};
+const paymentColorClass = (reservation: Reservation) => {
+  switch (paymentStatus(reservation)) {
+    case 'Payé': return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+    case 'Partiellement payé': return 'bg-amber-100 text-amber-900 border-amber-300';
+    case 'À crédit': return 'bg-rose-100 text-rose-900 border-rose-300';
+    case 'Gratuit': return 'bg-violet-100 text-violet-900 border-violet-300';
+    default: return 'bg-red-100 text-red-900 border-red-300';
+  }
 };
