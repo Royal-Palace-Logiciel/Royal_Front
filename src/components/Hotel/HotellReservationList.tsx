@@ -57,6 +57,17 @@ const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> 
 };
 const HOTEL_STAY_TAX_PER_NIGHT = 5000;
 const HOTEL_VAT_RATE = 0.2;
+const localDateInputValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const reservationDateBounds = (reservations: Reservation[]) => {
+  const arrivals = reservations.map((reservation) => String(reservation.date_arrivee).slice(0, 10)).filter(Boolean).sort();
+  const departures = reservations.map((reservation) => String(reservation.date_depart).slice(0, 10)).filter(Boolean).sort();
+  return { min: arrivals[arrivals.length - 1] || '', max: departures[0] || '' };
+};
+const isLetterDateInReservations = (date: string, reservations: Reservation[]) => Boolean(date) && reservations.every((reservation) => {
+  const arrival = String(reservation.date_arrivee).slice(0, 10);
+  const departure = String(reservation.date_depart).slice(0, 10);
+  return date >= arrival && date <= departure;
+});
 
 const numberBelowThousandInFrench = (value: number): string => {
   const units = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
@@ -138,6 +149,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [invoiceLoading, setInvoiceLoading] = useState(false);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
   const [printChoice, setPrintChoice] = useState<{ type: 'single'; reservation: Reservation } | { type: 'group'; reservations: Reservation[] } | null>(null);
+  const [letterDateChoice, setLetterDateChoice] = useState<{ reservations: Reservation[]; date: string } | null>(null);
   const [showVatTable, setShowVatTable] = useState(false);
 
   const openPrintChoice = (choice: NonNullable<typeof printChoice>) => {
@@ -200,7 +212,17 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     window.setTimeout(() => popup.print(), 250);
   };
 
-  const handlePrintInvoiceLetter = async (selectedReservations: Reservation[]) => {
+  const handlePrintInvoiceLetter = async (selectedReservations: Reservation[], issueDate?: string) => {
+    const isCompanyClient = selectedReservations.some((reservation) =>
+      ['SOCIETE', 'TOUR_OPERATEUR'].includes(String(reservation.client_type_client || reservation.client?.type_client || '').toUpperCase())
+    );
+    if (isCompanyClient && !issueDate) {
+      const { min, max } = reservationDateBounds(selectedReservations);
+      const today = localDateInputValue(new Date());
+      const defaultDate = min && max && min <= max ? (today < min ? min : today > max ? max : today) : today;
+      setLetterDateChoice({ reservations: selectedReservations, date: defaultDate });
+      return;
+    }
     const popup = window.open('', '_blank');
     if (!popup) {
       toast.error('Autorisez les fenêtres contextuelles pour exporter la lettre en PDF.');
@@ -229,7 +251,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       const address = first.client?.adresse || '';
       const invoiceNumbers = records.map(({ invoice, reservation }) => invoice?.numero || `#${reservation.id}`);
       const invoiceText = invoiceNumbers.map((number) => `N° ${escapeHtml(number)}`).join(', ');
-      const today = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+      const today = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(issueDate ? new Date(`${issueDate}T12:00:00`) : new Date());
       const rows = records.map(({ name, invoice, reservation, amount }) => `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(invoice?.numero || `#${reservation.id}`)}</td><td>${amount.toLocaleString('fr-FR')} Ariary</td></tr>`).join('');
       popup.document.open();
       popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Lettre de factures — ${escapeHtml(companyName)}</title>
@@ -1459,6 +1481,29 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
               <button type="button" onClick={() => setPrintChoice(null)} className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800">Annuler</button>
               <button type="button" onClick={confirmPrintChoice} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-2"><Printer size={16} /> Continuer vers l’impression</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {letterDateChoice && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-xl border border-gray-700 bg-gray-900 p-6 shadow-2xl">
+            <h3 className="text-lg font-semibold text-white">Date d’émission de la lettre</h3>
+            <p className="mt-2 text-sm text-gray-400">Choisissez la date qui apparaîtra sur la lettre. Les dates du séjour et les montants de la réservation restent inchangés.</p>
+            {(() => {
+              const bounds = reservationDateBounds(letterDateChoice.reservations);
+              const valid = isLetterDateInReservations(letterDateChoice.date, letterDateChoice.reservations);
+              return <>
+            <label className="mt-5 block text-sm font-medium text-gray-200">Date de la lettre
+              <input type="date" min={bounds.min || undefined} max={bounds.max || undefined} value={letterDateChoice.date} onChange={(event) => setLetterDateChoice((current) => current ? { ...current, date: event.target.value } : current)} className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black [color-scheme:light]" />
+            </label>
+            {!valid && <p role="alert" className="mt-2 text-sm font-medium text-red-400">La date doit être comprise dans la période de séjour de toutes les réservations sélectionnées.</p>}
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" onClick={() => setLetterDateChoice(null)} className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800">Annuler</button>
+              <button type="button" disabled={!valid} onClick={() => { const choice = letterDateChoice; setLetterDateChoice(null); void handlePrintInvoiceLetter(choice.reservations, choice.date); }} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-2 disabled:opacity-50"><FileText size={16} /> Continuer vers la lettre</button>
+            </div>
+              </>;
+            })()}
           </div>
         </div>
       )}

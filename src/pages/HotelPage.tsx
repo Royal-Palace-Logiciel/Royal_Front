@@ -331,6 +331,18 @@ const HotelPage: React.FC = () => {
     : 0;
   const paymentAllocated = Object.values(paymentAllocations)
     .reduce((sum, value) => sum + (value === undefined || value === '' ? 0 : Number(value) || 0), 0);
+  const distributePayment = (allocations: Partial<Record<HotelPaymentMethod, string>>, amount: number) => {
+    const methods = Object.keys(allocations) as HotelPaymentMethod[];
+    if (!methods.length) return allocations;
+    const totalCents = Math.max(0, Math.round(amount * 100));
+    const baseCents = Math.floor(totalCents / methods.length);
+    let remainder = totalCents - baseCents * methods.length;
+    return methods.reduce<Partial<Record<HotelPaymentMethod, string>>>((result, method) => {
+      const cents = baseCents + (remainder-- > 0 ? 1 : 0);
+      result[method] = (cents / 100).toFixed(2);
+      return result;
+    }, {});
+  };
   const canAuthorizeFree = ['admin', 'manager'].includes(String(currentUser?.role || '').toLowerCase());
 
   useEffect(() => {
@@ -717,7 +729,7 @@ const HotelPage: React.FC = () => {
             </div>
             <div className="mb-4 grid grid-cols-2 gap-2 text-sm">
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-base px-3 py-2.5">
-                <input type="radio" name="paymentType" checked={paymentType === 'TOTAL'} onChange={() => { setPaymentType('TOTAL'); }} disabled={isSubmittingPayment} />
+                <input type="radio" name="paymentType" checked={paymentType === 'TOTAL'} onChange={() => { setPaymentType('TOTAL'); setPaymentAllocations((previous) => Object.keys(previous).length ? distributePayment(previous, paymentDue) : previous); }} disabled={isSubmittingPayment} />
                 <span>Paiement total</span>
               </label>
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-base px-3 py-2.5">
@@ -726,13 +738,17 @@ const HotelPage: React.FC = () => {
               </label>
             </div>
             <div className="mb-3 space-y-2">
-              <p className="text-sm font-semibold text-primary">Modes de paiement</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-primary">Modes de paiement <span className="font-normal text-muted">({Object.keys(paymentAllocations).length} sélectionné(s))</span></p>
+                {Object.keys(paymentAllocations).length > 1 && <button type="button" disabled={isSubmittingPayment} onClick={() => setPaymentAllocations((previous) => distributePayment(previous, paymentType === 'TOTAL' ? paymentDue : paymentAllocated))} className="rounded-lg border border-accent/40 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10 disabled:opacity-50">Répartir également</button>}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
               {hotelPaymentMethods.map(({ value, label }) => {
                 const selected = paymentAllocations[value] !== undefined;
                 const freeDisabled = value === 'GRATUIT' && !canAuthorizeFree;
                 return (
-                  <div key={value} className="rounded-lg border border-base p-2.5">
-                    <label className={`flex items-center gap-2 text-sm ${freeDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
+                  <div key={value} className={`rounded-xl border p-3 transition-colors ${selected ? 'border-accent bg-accent/5 shadow-sm' : 'border-base bg-surface'} ${freeDisabled ? 'opacity-50' : ''}`}>
+                    <label className={`flex items-center gap-2 text-sm font-medium ${freeDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                       <input
                         type="checkbox"
                         checked={selected}
@@ -744,7 +760,10 @@ const HotelPage: React.FC = () => {
                               delete next[value];
                               return next;
                             }
-                            return { ...previous, [value]: '' };
+                            const next = { ...previous, [value]: '' };
+                            const currentAmount = Object.values(previous).reduce((sum, amount) => sum + (amount === undefined || amount === '' ? 0 : Number(amount) || 0), 0);
+                            const targetAmount = paymentType === 'TOTAL' ? paymentDue : (currentAmount || paymentDue);
+                            return distributePayment(next, targetAmount);
                           });
                         }}
                       />
@@ -752,22 +771,29 @@ const HotelPage: React.FC = () => {
                       {value === 'GRATUIT' && freeDisabled && <span className="text-xs text-muted">(direction uniquement)</span>}
                     </label>
                     {selected && (
-                      <input
-                        type="number"
-                        min="0.01"
-                        max={paymentDue}
-                        step="0.01"
-                        value={paymentAllocations[value] ?? ''}
-                        onChange={(event) => { setPaymentAllocations((previous) => ({ ...previous, [value]: event.target.value })); }}
-                        className="input-field mt-2 w-full rounded-lg px-3 py-2 text-sm"
-                        placeholder={`Montant ${label} en Ar`}
-                        disabled={isSubmittingPayment}
-                        aria-label={`Montant ${label}`}
-                      />
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          type="number"
+                          min="0.01"
+                          max={paymentDue}
+                          step="0.01"
+                          value={paymentAllocations[value] ?? ''}
+                          onChange={(event) => { setPaymentAllocations((previous) => ({ ...previous, [value]: event.target.value })); }}
+                          className="input-field min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm"
+                          placeholder={`Montant ${label} en Ar`}
+                          disabled={isSubmittingPayment}
+                          aria-label={`Montant ${label}`}
+                        />
+                        <button type="button" disabled={isSubmittingPayment} onClick={() => setPaymentAllocations((previous) => {
+                          const allocatedByOthers = Object.entries(previous).reduce((sum, [mode, amount]) => mode === value ? sum : sum + (amount ? Number(amount) || 0 : 0), 0);
+                          return { ...previous, [value]: String(Math.max(0, Math.round((paymentDue - allocatedByOthers) * 100) / 100)) };
+                        })} className="shrink-0 rounded-lg border border-base px-3 text-xs font-medium text-muted hover:bg-surface-2 disabled:opacity-50">Solde restant</button>
+                      </div>
                     )}
                   </div>
                 );
               })}
+              </div>
             </div>
             <div className="mb-3 flex flex-wrap justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
               <span className="text-muted">Montant encaissé (selon les modes)</span><strong>{formatCurrency(paymentAllocated)}</strong>
