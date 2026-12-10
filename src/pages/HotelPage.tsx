@@ -511,6 +511,7 @@ const HotelPage: React.FC = () => {
           <div className="overflow-x-auto">
             <ReservationPlanning
               refreshTrigger={dataRefreshKey}
+              canDelete={userIsAdmin}
               onDataChange={() => setDataRefreshKey((prev) => prev + 1)}
               onCreate={(prefill) => {
                 setReservationBatch([]);

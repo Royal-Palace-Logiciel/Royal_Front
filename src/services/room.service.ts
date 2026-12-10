@@ -145,8 +145,12 @@ export const roomService = {
   },
 
   getPlanningHistory: async (): Promise<HotelPlanningHistoryRecord[]> => {
-    const response = await api.get<ApiResponse<HotelPlanningHistoryRecord[]>>('/api/hebergement/planning/history?limit=200');
+    const response = await api.get<ApiResponse<HotelPlanningHistoryRecord[]>>('/api/hebergement/planning/history?limit=5000');
     return Array.isArray(response.data.data) ? response.data.data : [];
+  },
+
+  deletePlanningHistory: async (historyId: number): Promise<void> => {
+    await api.delete<ApiResponse<void>>(`/api/hebergement/planning/history/${historyId}`);
   },
 
   deleteRoom: async (roomId: number): Promise<void> => {

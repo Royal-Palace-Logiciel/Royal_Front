@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Pencil,
   RefreshCw,
+  Trash2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ interface ReservationPlanningProps {
   onCreate: (prefill?: Partial<Reservation>) => void;
   onCreateMultiple?: (prefills: Partial<Reservation>[]) => void;
   onEdit: (reservation: Reservation) => void;
+  canDelete: boolean;
   onDataChange?: () => void;
   refreshTrigger?: number;
 }
@@ -82,7 +84,7 @@ const clientName = (reservation: Reservation) => [
   .join(' ')
   || `Réservation #${reservation.id}`;
 
-export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onEdit, onDataChange, refreshTrigger }) => {
+export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onEdit, canDelete, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const { reservations, loading: reservationsLoading, loadReservations } = useReservations();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -97,9 +99,15 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [planningHistory, setPlanningHistory] = useState<HotelPlanningHistoryRecord[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyScope, setHistoryScope] = useState<'TODAY' | 'ALL'>('TODAY');
+  const [historyDateSearch, setHistoryDateSearch] = useState('');
   const [reasonRequest, setReasonRequest] = useState<{ title: string; submit: (reason: string) => Promise<void> } | null>(null);
   const [reasonSubmitting, setReasonSubmitting] = useState(false);
   const [detailReservation, setDetailReservation] = useState<Reservation | null>(null);
+  const [deleteReservationTarget, setDeleteReservationTarget] = useState<Reservation | null>(null);
+  const [deletingReservation, setDeletingReservation] = useState(false);
+  const [deleteHistoryTarget, setDeleteHistoryTarget] = useState<HotelPlanningHistoryRecord | null>(null);
+  const [deletingHistory, setDeletingHistory] = useState(false);
 
   const days = useMemo(() => Array.from({ length: viewMode === 'grid' ? 14 : 35 }, (_, index) =>
     addDays(viewMode === 'grid' ? anchorDate : `${anchorDate.slice(0, 7)}-01`, index)
@@ -118,6 +126,11 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const filteredReservations = reservations.filter((reservation) =>
     statusFilter === 'TOUS' || reservation.statut === statusFilter
   );
+  const filteredPlanningHistory = planningHistory.filter((entry) => {
+    const changedDate = dateKey(new Date(String(entry.changed_at).replace(' ', 'T')));
+    if (historyDateSearch) return changedDate === historyDateSearch;
+    return historyScope === 'ALL' || changedDate === dateKey(new Date());
+  });
   const availableRoomCounts = days.map((day) => rooms.filter((room) =>
     !['MAINTENANCE', 'HORS_SERVICE'].includes(String(room.statut).toUpperCase())
     && !reservationForCell(reservations, room.id, day)
@@ -163,6 +176,35 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   }, []);
 
   const movePeriod = (amount: number) => setAnchorDate(addDays(anchorDate, viewMode === 'grid' ? amount * 7 : amount * 35));
+  const confirmDeleteReservation = async () => {
+    if (!deleteReservationTarget || !canDelete || deletingReservation) return;
+    setDeletingReservation(true);
+    try {
+      await reservationService.deleteReservation(deleteReservationTarget.id);
+      toast.success('Réservation supprimée.');
+      setDeleteReservationTarget(null);
+      await Promise.all([loadRooms(), loadReservations()]);
+      onDataChange?.();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de supprimer la réservation.');
+    } finally {
+      setDeletingReservation(false);
+    }
+  };
+  const confirmDeleteHistory = async () => {
+    if (!deleteHistoryTarget || !canDelete || deletingHistory) return;
+    setDeletingHistory(true);
+    try {
+      await roomService.deletePlanningHistory(deleteHistoryTarget.id);
+      setPlanningHistory((current) => current.filter((entry) => entry.id !== deleteHistoryTarget.id));
+      setDeleteHistoryTarget(null);
+      toast.success('Entrée supprimée de l’historique du planning.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de supprimer cette entrée.');
+    } finally {
+      setDeletingHistory(false);
+    }
+  };
   const toggleCell = (roomId: number, day: string, additive: boolean) => {
     const key = `${roomId}:${day}`;
     setSelectedCells((previous) => {
@@ -426,11 +468,24 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
             <h4 className="flex items-center gap-2 text-sm font-bold text-primary"><History size={16} /> Historique du planning</h4>
             <p className="mt-1 text-xs text-muted">Déplacements, changements de dates, maintenances et blocages avec leur motif et leur responsable.</p>
           </div>
+          <div className="border-b border-base bg-surface-2 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-lg border border-base bg-white p-1" role="group" aria-label="Filtrer l’historique">
+                <button type="button" onClick={() => { setHistoryScope('TODAY'); setHistoryDateSearch(''); }} aria-pressed={!historyDateSearch && historyScope === 'TODAY'} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${!historyDateSearch && historyScope === 'TODAY' ? 'bg-accent text-black' : 'text-muted hover:bg-surface-2'}`}>Aujourd’hui</button>
+                <button type="button" onClick={() => { setHistoryScope('ALL'); setHistoryDateSearch(''); }} aria-pressed={!historyDateSearch && historyScope === 'ALL'} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${!historyDateSearch && historyScope === 'ALL' ? 'bg-accent text-black' : 'text-muted hover:bg-surface-2'}`}>Tous</button>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted">Rechercher par date
+                <input type="date" value={historyDateSearch} onChange={(event) => setHistoryDateSearch(event.target.value)} className="rounded-lg border border-base bg-white px-2.5 py-1.5 text-xs text-primary" />
+              </label>
+              {historyDateSearch && <button type="button" onClick={() => setHistoryDateSearch('')} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-white">Effacer la date</button>}
+              <span className="ml-auto text-xs text-muted">{filteredPlanningHistory.length} action(s)</span>
+            </div>
+          </div>
           <div className="max-h-80 overflow-auto">
             <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="sticky top-0 bg-surface-2 text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Détail</th><th className="px-3 py-2">Motif</th><th className="px-3 py-2">Responsable</th></tr></thead>
+              <thead className="sticky top-0 bg-surface-2 text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Détail</th><th className="px-3 py-2">Motif</th><th className="px-3 py-2">Responsable</th><th className="px-3 py-2 text-center">Actions</th></tr></thead>
               <tbody>
-                {planningHistory.map((entry) => {
+                {filteredPlanningHistory.map((entry) => {
                   const responsible = [entry.changed_by_prenom, entry.changed_by_nom].filter(Boolean).join(' ') || 'Utilisateur';
                   const action = entry.action === 'RESERVATION_MOVE' ? 'Déplacement / dates'
                     : entry.action === 'ROOM_BLOCK' ? 'Blocage'
@@ -444,9 +499,10 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
                     <td className="px-3 py-2">{detail}</td>
                     <td className="max-w-64 whitespace-normal px-3 py-2">{entry.reason}</td>
                     <td className="whitespace-nowrap px-3 py-2">{responsible}</td>
+                    <td className="px-3 py-2 text-center">{canDelete && <button type="button" onClick={() => setDeleteHistoryTarget(entry)} className="inline-flex rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Supprimer cette entrée de l’historique" aria-label="Supprimer cette entrée de l’historique"><Trash2 size={16} /></button>}</td>
                   </tr>;
                 })}
-                {!planningHistory.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted">Aucune action enregistrée pour le moment.</td></tr>}
+                {!filteredPlanningHistory.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-muted">{planningHistory.length ? 'Aucune action pour le filtre choisi.' : 'Aucune action enregistrée pour le moment.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -461,6 +517,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => { onCreate({ room_id: context.room.id, date_arrivee: context.day, date_depart: addDays(context.day, 1) }); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"><CalendarDays size={15} /> Nouvelle réservation</button>
           {context.reservation && <button type="button" onClick={() => { setDetailReservation(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} /> Voir les détails</button>}
           {context.reservation && <button type="button" onClick={() => { onEdit(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><Pencil size={15} /> Modifier la réservation</button>}
+          {context.reservation && canDelete && <button type="button" aria-label="Supprimer la réservation" title="Supprimer la réservation" onClick={() => { setDeleteReservationTarget(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 aria-hidden="true" size={17} strokeWidth={2.5} className="shrink-0 text-red-600" /><span>Supprimer la réservation</span></button>}
           {context.reservation && !['CHECKED_IN', 'EN_COURS', 'TERMINEE', 'ANNULEE'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkin')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-in</button>}
           {context.reservation && ['CHECKED_IN', 'EN_COURS'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkout')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-out</button>}
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'HORS_SERVICE' ? 'release' : 'block')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><DoorOpen size={15} /> {context.room.statut === 'HORS_SERVICE' ? 'Débloquer la chambre' : 'Bloquer la chambre'}</button>
@@ -495,6 +552,22 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
               {!!detailReservation.occupants?.length && <div><h3 className="mb-2 text-sm font-semibold text-primary">Occupants</h3><div className="grid gap-2 sm:grid-cols-2">{detailReservation.occupants.map((occupant) => <div key={occupant.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary"><p className="font-medium">{[occupant.prenom, occupant.nom].filter(Boolean).join(' ')}</p><p className="mt-1 text-xs text-muted">{occupant.telephone || 'Téléphone —'} · {occupant.email || 'E-mail —'}</p></div>)}</div></div>}
             </div>
             <footer className="flex justify-end border-t border-base p-4"><button type="button" onClick={() => setDetailReservation(null)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black">Fermer</button></footer>
+          </section>
+        </div>
+      )}
+      {deleteReservationTarget && canDelete && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" onClick={() => !deletingReservation && setDeleteReservationTarget(null)}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-planning-reservation-title" className="w-full max-w-md rounded-2xl border border-base bg-surface p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-3"><div className="rounded-full bg-red-100 p-2 text-red-700"><Trash2 size={18} /></div><div><h2 id="delete-planning-reservation-title" className="font-semibold text-primary">Supprimer la réservation ?</h2><p className="mt-1 text-sm text-muted">Confirmez la suppression de la réservation de {clientName(deleteReservationTarget)}. Cette action est définitive.</p></div></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={deletingReservation} onClick={() => setDeleteReservationTarget(null)} className="rounded-lg border border-base px-4 py-2 text-sm text-primary hover:bg-surface-2 disabled:opacity-50">Annuler</button><button type="button" disabled={deletingReservation} onClick={() => void confirmDeleteReservation()} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{deletingReservation ? 'Suppression…' : 'Supprimer'}</button></div>
+          </section>
+        </div>
+      )}
+      {deleteHistoryTarget && canDelete && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4" onClick={() => !deletingHistory && setDeleteHistoryTarget(null)}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-planning-history-title" className="w-full max-w-md rounded-2xl border border-base bg-surface p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-3"><div className="rounded-full bg-red-100 p-2 text-red-700"><Trash2 size={18} /></div><div><h2 id="delete-planning-history-title" className="font-semibold text-primary">Supprimer cette entrée ?</h2><p className="mt-1 text-sm text-muted">Cette action retirera définitivement cette ligne de l’historique du planning. La réservation ou l’état de la chambre ne sera pas modifié.</p></div></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={deletingHistory} onClick={() => setDeleteHistoryTarget(null)} className="rounded-lg border border-base px-4 py-2 text-sm text-primary hover:bg-surface-2 disabled:opacity-50">Annuler</button><button type="button" disabled={deletingHistory} onClick={() => void confirmDeleteHistory()} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{deletingHistory ? 'Suppression…' : 'Supprimer'}</button></div>
           </section>
         </div>
       )}
