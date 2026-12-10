@@ -146,6 +146,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     lit_supplementaire: false,
     montant_total: 0,
     statut: 'CONFIRMEE',
+    is_danger: false,
+    observation: '',
     type_reservation: 'BOOKING',
     origine_reservation: 'DESK',
     laundry_included: false,
@@ -174,7 +176,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   const [exchangeRate, setExchangeRate] = useState<string>('');
   const todayKey = dateKey(new Date());
   const isPlanningPrefill = !initialData && Boolean(prefill?.room_id && prefill?.date_arrivee);
-  const isScheduleLocked = scheduleLocked || isPlanningPrefill;
+  const isScheduleLocked = scheduleLocked && batchSelections.length > 1;
   const roomReservations = reservations.filter(res =>
     res.room_id === formData.room_id &&
     res.id !== initialData?.id &&
@@ -368,6 +370,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         pdj_tarif: Number(initialData.pdj_tarif ?? 22000),
         lit_bebe: Boolean(initialData.lit_bebe),
         lit_supplementaire: Boolean(initialData.lit_supplementaire),
+        is_danger: Boolean(initialData.is_danger),
+        observation: initialData.observation || '',
         // montant_total du formulaire = partie hébergement ; les extras sont ajoutés à l'envoi
         montant_total: Math.max(0, Number(initialData.montant_total || 0) - initialExtrasTotal),
         statut: initialData.statut || 'CONFIRMEE',
@@ -398,6 +402,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         pdj_tarif: 22000,
         lit_bebe: false,
         lit_supplementaire: false,
+        is_danger: false,
+        observation: '',
         montant_total: 0,
         statut: 'CONFIRMEE',
         type_reservation: 'BOOKING',
@@ -504,11 +510,11 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
   };
 
   useEffect(() => {
-    if (!isOpen || !isScheduleLocked || initialData) return;
+    if (!isOpen || !isPlanningPrefill || initialData) return;
     calculateTotal(selectedRoom, formData.date_arrivee, formData.date_depart);
   }, [
     isOpen,
-    isScheduleLocked,
+    isPlanningPrefill,
     initialData,
     selectedRoom,
     formData.date_arrivee,
@@ -757,6 +763,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         pdj_tarif: breakfastIncluded ? Number(formData.pdj_tarif || 0) : 0,
         lit_bebe: Boolean(formData.lit_bebe),
         lit_supplementaire: Boolean(formData.lit_supplementaire),
+        is_danger: Boolean(formData.is_danger),
+        observation: String(formData.observation || '').trim(),
         pax: initialData?.pax == null ? undefined : Math.max(1, Number(initialData.pax)
           + Number(Boolean(formData.lit_supplementaire))
           - Number(Boolean(initialData.lit_supplementaire))),
@@ -1075,6 +1083,32 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 </p>
               )}
             </div>
+
+            <section className={`space-y-3 rounded-xl border p-3 ${formData.is_danger ? 'border-red-500/60 bg-red-500/5' : 'border-base bg-surface'}`}>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.is_danger)}
+                  onChange={(event) => setFormData((previous) => ({ ...previous, is_danger: event.target.checked }))}
+                  disabled={isSubmitting}
+                  className="mt-1 accent-red-600"
+                />
+                <span>
+                  <span className={`flex items-center gap-2 text-sm font-semibold ${formData.is_danger ? 'text-red-500' : 'text-primary'}`}><AlertCircle size={16} /> Signaler un client comme dangereux</span>
+                  <span className="mt-1 block text-xs text-muted">Une alerte rouge sera visible sur sa réservation dans le planning.</span>
+                </span>
+              </label>
+              <label className="block text-sm font-medium text-primary">Observation
+                <textarea
+                  value={formData.observation || ''}
+                  onChange={(event) => setFormData((previous) => ({ ...previous, observation: event.target.value }))}
+                  className="input-field mt-1.5 min-h-20 w-full resize-y rounded-lg px-3 py-2 text-sm"
+                  maxLength={5000}
+                  placeholder="Ajouter une observation sur cette réservation…"
+                  disabled={isSubmitting}
+                />
+              </label>
+            </section>
 
             {/* Chambre */}
             <div className="space-y-1.5">

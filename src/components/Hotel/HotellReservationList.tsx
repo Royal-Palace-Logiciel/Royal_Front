@@ -176,6 +176,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
   const [invoiceSaving, setInvoiceSaving] = useState(false);
   const [printChoice, setPrintChoice] = useState<{ type: 'single'; reservation: Reservation } | { type: 'group'; reservations: Reservation[] } | null>(null);
   const [letterDateChoice, setLetterDateChoice] = useState<{ reservations: Reservation[]; date: string; periodMode: 'single' | 'range'; startDate: string; endDate: string; copies: number } | null>(null);
+  const [mailTemplateChoice, setMailTemplateChoice] = useState<Reservation[] | null>(null);
   const [showVatTable, setShowVatTable] = useState(false);
 
   const openPrintChoice = (choice: NonNullable<typeof printChoice>) => {
@@ -786,6 +787,82 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
     }
   };
 
+  const handleExportReservationEmailPdf = async (reservationInput: Reservation | Reservation[], selectedTemplate?: 'RÉSERVATION' | 'CONFIRMATION' | 'MODIFICATION') => {
+    try {
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+      const margin = 18;
+      const records = Array.isArray(reservationInput) ? reservationInput : [reservationInput];
+      const res = records[0];
+      const name = [res.client?.prenom || res.client_prenom, res.client?.nom || res.client_nom].filter(Boolean).join(' ') || 'Client';
+      const dateLabel = (value: string) => {
+        const [year, month, day] = String(value || '').slice(0, 10).split('-');
+        return year && month && day ? `${day}/${month}/${year}` : String(value || '');
+      };
+      const nightCount = nightsBetween(res.date_arrivee, res.date_depart);
+      const mealLabels: Record<string, string> = {
+        SANS_PENSION: 'Sans pension', PETIT_DEJEUNER: 'BB', BED_AND_BREAKFAST: 'BB',
+        BED_EN_LIT: 'BB', DEMI_PENSION: 'DP', PENSION_COMPLETE: 'PC',
+      };
+      const meal = (value?: string | null) => mealLabels[String(value || 'SANS_PENSION')] || String(value);
+      const roomType = (record: Reservation) => record.room?.room_type?.nom
+        || rooms.find((room) => room.id === record.room_id)?.room_type?.nom || 'Standard';
+      const roomLabel = (value: string) => /double/i.test(value) ? 'DBL' : /twin/i.test(value) ? 'TWIN' : value;
+      const roomSummary = (types: string[]) => {
+        const counts = new Map<string, number>();
+        types.forEach((type) => counts.set(roomLabel(type), (counts.get(roomLabel(type)) || 0) + 1));
+        return Array.from(counts, ([type, count]) => `${String(count).padStart(2, '0')} ${type}`).join(' + ');
+      };
+      const currentPax = records.reduce((total, record) => total + Number(record.pax || 1), 0);
+      const previousPax = records.reduce((total, record) => total + Number(record.latest_modification?.previous_data.pax ?? record.pax ?? 1), 0);
+      const currentRooms = records.map((record) => record.latest_modification?.new_data.room_type || roomType(record));
+      const previousRooms = records.map((record) => record.latest_modification?.previous_data.room_type || roomType(record));
+      const previousMeals = records.map((record) => record.latest_modification?.previous_data.formule_repas || record.formule_repas || (record.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'));
+      const currentMeals = records.map((record) => record.latest_modification?.new_data.formule_repas || record.formule_repas || (record.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'));
+      const hasModification = records.some((record) => Boolean(record.latest_modification));
+      const template = selectedTemplate || (hasModification ? 'MODIFICATION' : res.statut === 'CONFIRMEE' ? 'CONFIRMATION' : 'RÉSERVATION');
+      const lines: string[] = [template, 'Bonjour,', '',
+        template === 'MODIFICATION'
+          ? 'Nous accusons bonne réception de votre modification comme suit :'
+          : template === 'CONFIRMATION'
+            ? 'Nous avons le plaisir de confirmer votre réservation comme suit :'
+            : 'Nous accusons bonne réception de votre réservation comme suit :',
+        '', `Ref: ${name}`];
+      if (hasModification && previousPax !== currentPax) lines.push(`Nombre de pax: ${currentPax} au lieu de ${previousPax}`);
+      else lines.push(`Nombre de pax: ${currentPax}`);
+      const currentRoomSummary = roomSummary(currentRooms);
+      const previousRoomSummary = roomSummary(previousRooms);
+      if (hasModification && previousRoomSummary !== currentRoomSummary) lines.push(`Nombre de chambre: ${currentRoomSummary} au lieu de ${previousRoomSummary}`);
+      else lines.push(`Nombre de chambre: ${currentRoomSummary}`);
+      lines.push(`IN: ${dateLabel(res.date_arrivee)}`, `OUT: ${dateLabel(res.date_depart)}`, `Nombre de nuitée: ${String(nightCount).padStart(2, '0')} nuitée${nightCount === 1 ? '' : 's'}`);
+      const previousMeal = previousMeals[0];
+      const currentMeal = currentMeals[0];
+      if (hasModification && previousMeal !== currentMeal) lines.push(`Prestation: ${meal(currentMeal)} au lieu de ${meal(previousMeal)}`);
+      else lines.push(`Prestation: ${meal(currentMeal)}`);
+      lines.push('', template === 'CONFIRMATION'
+        ? 'Veuillez trouver ci-joint la facture pro forma afférente,'
+        : template === 'MODIFICATION'
+          ? 'Nous restons à votre disposition pour d’autres informations complémentaires.'
+          : 'Nous restons à votre disposition pour d’autres informations.');
+      if (template !== 'RÉSERVATION') lines.push('', 'Service Réservation');
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(12);
+      let y = 24;
+      lines.forEach((line) => {
+        const wrapped = pdf.splitTextToSize(line, 174);
+        if (y + wrapped.length * 7 > 280) { pdf.addPage(); y = 24; }
+        pdf.text(wrapped, margin, y);
+        y += Math.max(7, wrapped.length * 7);
+      });
+      pdf.setProperties({ title: `${template} - ${name}`, creator: 'Royal Palace' });
+      pdf.save(`${template.toLowerCase().replace('é', 'e')}-${name.trim().replace(/[^a-z0-9]+/gi, '-')}.pdf`);
+    } catch (error) {
+      console.error('Erreur export PDF du mail de réservation:', error);
+      toast.error('Impossible de créer le PDF du mail de réservation.');
+    }
+  };
+
   const getStatusBadge = (statut: string) => {
     const colors: Record<string, string> = {
       CONFIRMEE: 'bg-emerald-500/20 text-emerald-400',
@@ -1114,6 +1191,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                     <div className="flex gap-2">
                       <button type="button" onClick={() => openPrintChoice({ type: 'group', reservations: members })} className="rounded border border-emerald-500/40 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10">Facture d’ensemble</button>
                       <button type="button" onClick={() => void handlePrintInvoiceLetter(members)} className="inline-flex items-center gap-1.5 rounded border border-blue-500/40 px-3 py-1.5 text-xs font-medium text-blue-300 hover:bg-blue-500/10"><FileText size={13} /> Lettre</button>
+                      <button type="button" onClick={() => setMailTemplateChoice(members)} className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/10" title="Choisir le modèle de mail du groupe"><Mail size={13} /> Mail PDF</button>
                       <button type="button" onClick={() => openGroupEdit(members)} className="rounded border border-accent/40 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/10">Modifier le groupe</button>
                     </div>
                   </div>
@@ -1297,6 +1375,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       title="Exporter une lettre d’accompagnement de facture en PDF"
                     >
                       <FileText size={12} /> Lettre
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMailTemplateChoice([res])}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10"
+                      title="Exporter le mail de réservation en PDF"
+                    >
+                      <Mail size={12} /> Mail PDF
                     </button>
                     {res.statut !== 'TERMINEE' && res.statut !== 'ANNULEE' && (
                       <button
@@ -1512,6 +1598,30 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             <div className="mt-5 flex justify-end gap-3">
               <button type="button" onClick={() => setPrintChoice(null)} className="rounded-lg border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-800">Annuler</button>
               <button type="button" onClick={confirmPrintChoice} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-2"><Printer size={16} /> Continuer vers l’impression</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mailTemplateChoice && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="mail-template-title">
+          <div className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 text-[#25231f] shadow-2xl">
+            <h3 id="mail-template-title" className="text-lg font-semibold text-[#25231f]">Choisir le modèle du mail</h3>
+            <p className="mt-2 text-sm text-[#625e56]">Sélectionnez le contenu à exporter en PDF.</p>
+            <div className="mt-5 grid gap-3">
+              {([
+                { value: 'CONFIRMATION', label: 'Confirmation', description: 'Confirme le séjour et mentionne la facture pro forma.' },
+                { value: 'RÉSERVATION', label: 'Réservation', description: 'Accuse réception de la réservation.' },
+                { value: 'MODIFICATION', label: 'Modification', description: 'Présente les changements par rapport aux anciennes valeurs.' },
+              ] as const).map((option) => (
+                <button key={option.value} type="button" onClick={() => { const records = mailTemplateChoice; if (!records) return; setMailTemplateChoice(null); void handleExportReservationEmailPdf(records, option.value); }} className="rounded-lg border border-[#e5dfd4] bg-white px-4 py-3 text-left text-[#25231f] transition hover:border-[#96701f] hover:bg-[#faf8f4]">
+                  <span className="block font-semibold text-[#25231f]">{option.label}</span>
+                  <span className="mt-1 block text-xs text-[#625e56]">{option.description}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button type="button" onClick={() => setMailTemplateChoice(null)} className="rounded-lg border border-[#e5dfd4] bg-white px-4 py-2 text-sm text-[#625e56] hover:bg-[#faf8f4]">Annuler</button>
             </div>
           </div>
         </div>

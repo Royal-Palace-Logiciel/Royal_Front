@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -83,6 +84,7 @@ const clientName = (reservation: Reservation) => [
   .filter(Boolean)
   .join(' ')
   || `Réservation #${reservation.id}`;
+const isDangerReservation = (reservation: Reservation) => reservation.is_danger === true || Number(reservation.is_danger) === 1;
 
 export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onEdit, canDelete, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
@@ -361,12 +363,13 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           if (draggedReservation && !reservation && !isRoomUnavailable && !busy) void moveReservation(draggedReservation, room, day);
         }}
         className={`relative min-h-10 min-w-28 border-r border-b border-base p-1 text-left transition-colors hover:bg-amber-50 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-50' : reservation ? categoryStyle.cell : 'bg-white'}`}
-        title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
+        title={reservation ? `${isDangerReservation(reservation) ? 'DANGER — ' : ''}${clientName(reservation)} - ${statusLabel[reservation.statut]}${reservation.observation ? ` — ${reservation.observation}` : ''}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
           <span className={`block rounded-md border px-1.5 py-1 text-[10px] font-semibold leading-3 ${paymentColorClass(reservation)}`}>
-            <span className="block truncate">{clientName(reservation)}</span>
+            <span className="block truncate">{isDangerReservation(reservation) && <span className="mr-1 inline-flex items-center gap-0.5 rounded bg-red-600 px-1 py-0.5 align-middle text-[8px] font-bold leading-none text-white"><AlertTriangle size={9} /> DANGER</span>}{clientName(reservation)}</span>
             <span className="block truncate text-[9px] font-normal leading-3">{paymentStatus(reservation)} · {statusLabel[reservation.statut]}</span>
+            {reservation.observation && <span className="block truncate text-[9px] font-normal leading-3" title={reservation.observation}>{reservation.observation}</span>}
           </span>
         ) : isRoomUnavailable ? (
           <span className="text-[10px] font-medium text-red-600">{room.statut === 'MAINTENANCE' ? 'Maintenance' : 'Hors service'}</span>
@@ -541,6 +544,8 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
               ]} />
               <DetailGroup title="Client" items={[
                 ['Téléphone', detailReservation.client?.telephone || '—'],
+                ['Signalement', isDangerReservation(detailReservation) ? 'DANGER — Client à surveiller' : 'Aucun'],
+                ['Observation', detailReservation.observation || '—'],
                 ['Petit-déjeuner', detailReservation.pdj_inclus ? 'Inclus' : 'Non inclus'],
                 ['Montant total', displayMoney(detailReservation.montant_total)],
               ]} />

@@ -92,6 +92,8 @@ export interface Reservation {
   pdj_tarif?: number;
   lit_bebe?: boolean;
   lit_supplementaire?: boolean;
+  is_danger?: boolean | number;
+  observation?: string | null;
   moyen_paiement?: 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT' | 'CREDIT' | 'GRATUIT';
   montant_total: number | null;
   montant_brut?: number | null;
@@ -133,6 +135,11 @@ export interface Reservation {
   modified_by_prenom?: string;
   created_at?: string;
   updated_at?: string;
+  latest_modification?: {
+    previous_data: { pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
+    new_data: { pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
+    changed_at: string;
+  };
   occupants?: Array<{
     id: number;
     room_id: number;
