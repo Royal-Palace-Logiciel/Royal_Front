@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -8,7 +9,9 @@ import {
   DoorOpen,
   History,
   MoreHorizontal,
+  Pencil,
   RefreshCw,
+  Trash2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -18,6 +21,7 @@ import { useReservations } from '../../hooks/useReservations';
 import { reservationService } from '../../services/reservation.service';
 import { roomService, type HotelPlanningHistoryRecord } from '../../services/room.service';
 import { Reservation, Room } from '../../types/hotel.types';
+import { formatCurrency } from '../../utils/data';
 import { ReasonModal } from './Modal/ReasonModal';
 
 type ViewMode = 'grid' | 'month';
@@ -25,7 +29,8 @@ type ViewMode = 'grid' | 'month';
 interface ReservationPlanningProps {
   onCreate: (prefill?: Partial<Reservation>) => void;
   onCreateMultiple?: (prefills: Partial<Reservation>[]) => void;
-  onDetails: (reservation: Reservation) => void;
+  onEdit: (reservation: Reservation) => void;
+  canDelete: boolean;
   onDataChange?: () => void;
   refreshTrigger?: number;
 }
@@ -60,16 +65,6 @@ const statusLabel: Record<Reservation['statut'], string> = {
   NO_SHOW: 'No-show',
 };
 
-const statusClass: Record<Reservation['statut'], string> = {
-  EN_ATTENTE: 'bg-white text-amber-800 border-amber-600',
-  CONFIRMEE: 'bg-amber-100 text-amber-900 border-amber-300',
-  CHECKED_IN: 'bg-blue-100 text-blue-900 border-blue-300',
-  EN_COURS: 'bg-blue-100 text-blue-900 border-blue-300',
-  ANNULEE: 'bg-red-500/20 text-red-700 border-red-500/30',
-  TERMINEE: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
-  NO_SHOW: 'bg-slate-500/20 text-slate-700 border-slate-500/30',
-};
-
 const roomCategoryStyles = [
   { row: 'bg-blue-50', cell: 'bg-blue-50/70', border: 'border-blue-300', dot: '#2563EB' },
   { row: 'bg-emerald-50', cell: 'bg-emerald-50/70', border: 'border-emerald-300', dot: '#059669' },
@@ -82,12 +77,16 @@ const roomCategoryStyles = [
   { row: 'bg-teal-50', cell: 'bg-teal-50/70', border: 'border-teal-300', dot: '#0D9488' },
   { row: 'bg-fuchsia-50', cell: 'bg-fuchsia-50/70', border: 'border-fuchsia-300', dot: '#C026D3' },
 ];
-const clientName = (reservation: Reservation) => [reservation.client?.prenom, reservation.client?.nom]
+const clientName = (reservation: Reservation) => [
+  reservation.client?.prenom || reservation.client_prenom,
+  reservation.client?.nom || reservation.client_nom,
+]
   .filter(Boolean)
   .join(' ')
   || `Réservation #${reservation.id}`;
+const isDangerReservation = (reservation: Reservation) => reservation.is_danger === true || Number(reservation.is_danger) === 1;
 
-export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onDetails, onDataChange, refreshTrigger }) => {
+export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onEdit, canDelete, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
   const { reservations, loading: reservationsLoading, loadReservations } = useReservations();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -102,8 +101,15 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [planningHistory, setPlanningHistory] = useState<HotelPlanningHistoryRecord[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyScope, setHistoryScope] = useState<'TODAY' | 'ALL'>('TODAY');
+  const [historyDateSearch, setHistoryDateSearch] = useState('');
   const [reasonRequest, setReasonRequest] = useState<{ title: string; submit: (reason: string) => Promise<void> } | null>(null);
   const [reasonSubmitting, setReasonSubmitting] = useState(false);
+  const [detailReservation, setDetailReservation] = useState<Reservation | null>(null);
+  const [deleteReservationTarget, setDeleteReservationTarget] = useState<Reservation | null>(null);
+  const [deletingReservation, setDeletingReservation] = useState(false);
+  const [deleteHistoryTarget, setDeleteHistoryTarget] = useState<HotelPlanningHistoryRecord | null>(null);
+  const [deletingHistory, setDeletingHistory] = useState(false);
 
   const days = useMemo(() => Array.from({ length: viewMode === 'grid' ? 14 : 35 }, (_, index) =>
     addDays(viewMode === 'grid' ? anchorDate : `${anchorDate.slice(0, 7)}-01`, index)
@@ -122,6 +128,11 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const filteredReservations = reservations.filter((reservation) =>
     statusFilter === 'TOUS' || reservation.statut === statusFilter
   );
+  const filteredPlanningHistory = planningHistory.filter((entry) => {
+    const changedDate = dateKey(new Date(String(entry.changed_at).replace(' ', 'T')));
+    if (historyDateSearch) return changedDate === historyDateSearch;
+    return historyScope === 'ALL' || changedDate === dateKey(new Date());
+  });
   const availableRoomCounts = days.map((day) => rooms.filter((room) =>
     !['MAINTENANCE', 'HORS_SERVICE'].includes(String(room.statut).toUpperCase())
     && !reservationForCell(reservations, room.id, day)
@@ -167,6 +178,35 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   }, []);
 
   const movePeriod = (amount: number) => setAnchorDate(addDays(anchorDate, viewMode === 'grid' ? amount * 7 : amount * 35));
+  const confirmDeleteReservation = async () => {
+    if (!deleteReservationTarget || !canDelete || deletingReservation) return;
+    setDeletingReservation(true);
+    try {
+      await reservationService.deleteReservation(deleteReservationTarget.id);
+      toast.success('Réservation supprimée.');
+      setDeleteReservationTarget(null);
+      await Promise.all([loadRooms(), loadReservations()]);
+      onDataChange?.();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de supprimer la réservation.');
+    } finally {
+      setDeletingReservation(false);
+    }
+  };
+  const confirmDeleteHistory = async () => {
+    if (!deleteHistoryTarget || !canDelete || deletingHistory) return;
+    setDeletingHistory(true);
+    try {
+      await roomService.deletePlanningHistory(deleteHistoryTarget.id);
+      setPlanningHistory((current) => current.filter((entry) => entry.id !== deleteHistoryTarget.id));
+      setDeleteHistoryTarget(null);
+      toast.success('Entrée supprimée de l’historique du planning.');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || error?.message || 'Impossible de supprimer cette entrée.');
+    } finally {
+      setDeletingHistory(false);
+    }
+  };
   const toggleCell = (roomId: number, day: string, additive: boolean) => {
     const key = `${roomId}:${day}`;
     setSelectedCells((previous) => {
@@ -303,7 +343,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
             return;
           }
           setSelectedCells(new Set());
-          if (reservation) onDetails(reservation);
+          if (reservation) setDetailReservation(reservation);
           else onCreate({ room_id: room.id, date_arrivee: day, date_depart: addDays(day, 1) });
         }}
         onContextMenu={(event) => openContext(event, room, day)}
@@ -323,12 +363,13 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
           if (draggedReservation && !reservation && !isRoomUnavailable && !busy) void moveReservation(draggedReservation, room, day);
         }}
         className={`relative min-h-10 min-w-28 border-r border-b border-base p-1 text-left transition-colors hover:bg-amber-50 ${draggedReservation && !reservation && !isRoomUnavailable ? 'ring-2 ring-inset ring-accent/50' : ''} ${selectedCells.has(`${room.id}:${day}`) ? 'ring-2 ring-inset ring-accent bg-accent/10' : ''} ${isRoomUnavailable ? 'bg-red-50' : reservation ? categoryStyle.cell : 'bg-white'}`}
-        title={reservation ? `${clientName(reservation)} - ${statusLabel[reservation.statut]}` : 'Cliquer pour créer une réservation'}
+        title={reservation ? `${isDangerReservation(reservation) ? 'DANGER — ' : ''}${clientName(reservation)} - ${statusLabel[reservation.statut]}${reservation.observation ? ` — ${reservation.observation}` : ''}` : 'Cliquer pour créer une réservation'}
       >
         {reservation ? (
-          <span className={`block rounded-md border px-1.5 py-1 text-[10px] font-semibold leading-3 ${categoryStyle.border} ${statusClass[reservation.statut]}`}>
-            <span className="block truncate">{clientName(reservation)}</span>
-            <span className="block truncate text-[9px] font-normal leading-3">{statusLabel[reservation.statut]}</span>
+          <span className={`block rounded-md border px-1.5 py-1 text-[10px] font-semibold leading-3 ${paymentColorClass(reservation)}`}>
+            <span className="block truncate">{isDangerReservation(reservation) && <span className="mr-1 inline-flex items-center gap-0.5 rounded bg-red-600 px-1 py-0.5 align-middle text-[8px] font-bold leading-none text-white"><AlertTriangle size={9} /> DANGER</span>}{clientName(reservation)}</span>
+            <span className="block truncate text-[9px] font-normal leading-3">{paymentStatus(reservation)} · {statusLabel[reservation.statut]}</span>
+            {reservation.observation && <span className="block truncate text-[9px] font-normal leading-3" title={reservation.observation}>{reservation.observation}</span>}
           </span>
         ) : isRoomUnavailable ? (
           <span className="text-[10px] font-medium text-red-600">{room.statut === 'MAINTENANCE' ? 'Maintenance' : 'Hors service'}</span>
@@ -430,11 +471,24 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
             <h4 className="flex items-center gap-2 text-sm font-bold text-primary"><History size={16} /> Historique du planning</h4>
             <p className="mt-1 text-xs text-muted">Déplacements, changements de dates, maintenances et blocages avec leur motif et leur responsable.</p>
           </div>
+          <div className="border-b border-base bg-surface-2 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-lg border border-base bg-white p-1" role="group" aria-label="Filtrer l’historique">
+                <button type="button" onClick={() => { setHistoryScope('TODAY'); setHistoryDateSearch(''); }} aria-pressed={!historyDateSearch && historyScope === 'TODAY'} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${!historyDateSearch && historyScope === 'TODAY' ? 'bg-accent text-black' : 'text-muted hover:bg-surface-2'}`}>Aujourd’hui</button>
+                <button type="button" onClick={() => { setHistoryScope('ALL'); setHistoryDateSearch(''); }} aria-pressed={!historyDateSearch && historyScope === 'ALL'} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${!historyDateSearch && historyScope === 'ALL' ? 'bg-accent text-black' : 'text-muted hover:bg-surface-2'}`}>Tous</button>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted">Rechercher par date
+                <input type="date" value={historyDateSearch} onChange={(event) => setHistoryDateSearch(event.target.value)} className="rounded-lg border border-base bg-white px-2.5 py-1.5 text-xs text-primary" />
+              </label>
+              {historyDateSearch && <button type="button" onClick={() => setHistoryDateSearch('')} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-white">Effacer la date</button>}
+              <span className="ml-auto text-xs text-muted">{filteredPlanningHistory.length} action(s)</span>
+            </div>
+          </div>
           <div className="max-h-80 overflow-auto">
             <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="sticky top-0 bg-surface-2 text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Détail</th><th className="px-3 py-2">Motif</th><th className="px-3 py-2">Responsable</th></tr></thead>
+              <thead className="sticky top-0 bg-surface-2 text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Détail</th><th className="px-3 py-2">Motif</th><th className="px-3 py-2">Responsable</th><th className="px-3 py-2 text-center">Actions</th></tr></thead>
               <tbody>
-                {planningHistory.map((entry) => {
+                {filteredPlanningHistory.map((entry) => {
                   const responsible = [entry.changed_by_prenom, entry.changed_by_nom].filter(Boolean).join(' ') || 'Utilisateur';
                   const action = entry.action === 'RESERVATION_MOVE' ? 'Déplacement / dates'
                     : entry.action === 'ROOM_BLOCK' ? 'Blocage'
@@ -448,9 +502,10 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
                     <td className="px-3 py-2">{detail}</td>
                     <td className="max-w-64 whitespace-normal px-3 py-2">{entry.reason}</td>
                     <td className="whitespace-nowrap px-3 py-2">{responsible}</td>
+                    <td className="px-3 py-2 text-center">{canDelete && <button type="button" onClick={() => setDeleteHistoryTarget(entry)} className="inline-flex rounded-lg p-1.5 text-red-600 hover:bg-red-50" title="Supprimer cette entrée de l’historique" aria-label="Supprimer cette entrée de l’historique"><Trash2 size={16} /></button>}</td>
                   </tr>;
                 })}
-                {!planningHistory.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted">Aucune action enregistrée pour le moment.</td></tr>}
+                {!filteredPlanningHistory.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-muted">{planningHistory.length ? 'Aucune action pour le filtre choisi.' : 'Aucune action enregistrée pour le moment.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -463,7 +518,9 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
             <button type="button" onClick={() => setContext(null)} className="text-muted"><X size={14} /></button>
           </div>
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => { onCreate({ room_id: context.room.id, date_arrivee: context.day, date_depart: addDays(context.day, 1) }); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"><CalendarDays size={15} /> Nouvelle réservation</button>
-          {context.reservation && <button type="button" onClick={() => { onDetails(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} /> Voir les détails</button>}
+          {context.reservation && <button type="button" onClick={() => { setDetailReservation(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><MoreHorizontal size={15} /> Voir les détails</button>}
+          {context.reservation && <button type="button" onClick={() => { onEdit(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10"><Pencil size={15} /> Modifier la réservation</button>}
+          {context.reservation && canDelete && <button type="button" aria-label="Supprimer la réservation" title="Supprimer la réservation" onClick={() => { setDeleteReservationTarget(context.reservation!); setContext(null); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 aria-hidden="true" size={17} strokeWidth={2.5} className="shrink-0 text-red-600" /><span>Supprimer la réservation</span></button>}
           {context.reservation && !['CHECKED_IN', 'EN_COURS', 'TERMINEE', 'ANNULEE'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkin')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-in</button>}
           {context.reservation && ['CHECKED_IN', 'EN_COURS'].includes(context.reservation.statut) && <button type="button" disabled={busy} onClick={() => void runAction('checkout')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><CircleCheck size={15} /> Check-out</button>}
           <button type="button" disabled={busy || Boolean(context.reservation)} onClick={() => void runAction(context.room.statut === 'HORS_SERVICE' ? 'release' : 'block')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-accent/10 disabled:opacity-40"><DoorOpen size={15} /> {context.room.statut === 'HORS_SERVICE' ? 'Débloquer la chambre' : 'Bloquer la chambre'}</button>
@@ -471,6 +528,90 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         </div>
       )}
       {reasonRequest && <ReasonModal title={reasonRequest.title} isSubmitting={reasonSubmitting} onCancel={() => setReasonRequest(null)} onConfirm={(reason) => void confirmReason(reason)} />}
+      {detailReservation && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 sm:p-5" onClick={() => setDetailReservation(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="planning-reservation-title" className="w-full max-w-lg max-h-[90vh] overflow-hidden rounded-2xl border border-base bg-surface shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <header className="flex items-start justify-between gap-3 border-b border-base p-5">
+              <div><p className="text-xs font-medium uppercase tracking-wide text-muted">Détail de la réservation</p><h2 id="planning-reservation-title" className="mt-1 text-xl font-semibold text-primary">{clientName(detailReservation)}</h2></div>
+              <button type="button" aria-label="Fermer" onClick={() => setDetailReservation(null)} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-primary"><X size={18} /></button>
+            </header>
+            <div className="max-h-[calc(90vh-150px)] space-y-4 overflow-y-auto p-5">
+              <DetailGroup title="Séjour" items={[
+                ['Chambre', detailReservation.room?.numero || detailReservation.room_numero || rooms.find((room) => room.id === detailReservation.room_id)?.numero || `#${detailReservation.room_id}`],
+                ['Statut', statusLabel[detailReservation.statut]], ['Arrivée', displayDate(detailReservation.date_arrivee)],
+                ['Départ', displayDate(detailReservation.date_depart)], ['Nombre de personnes', String(detailReservation.pax || 1)],
+                ['Type', detailReservation.type_reservation === 'BOOKING' ? 'Booking.com' : detailReservation.type_reservation === 'GRATUIT' ? 'Gratuit' : 'Sur place'],
+              ]} />
+              <DetailGroup title="Client" items={[
+                ['Téléphone', detailReservation.client?.telephone || '—'],
+                ['Signalement', isDangerReservation(detailReservation) ? 'DANGER — Client à surveiller' : 'Aucun'],
+                ['Observation', detailReservation.observation || '—'],
+                ['Petit-déjeuner', detailReservation.pdj_inclus ? 'Inclus' : 'Non inclus'],
+                ['Montant total', displayMoney(detailReservation.montant_total)],
+              ]} />
+              <DetailGroup title="Paiement" items={[
+                ['État', paymentStatus(detailReservation)], ['Moyen de paiement', displayCode(detailReservation.moyen_paiement)],
+                ['Montant payé', displayMoney(detailReservation.montant_paye ?? detailReservation.montant_encaisse)],
+                ['Reste à payer', displayMoney(paymentDue(detailReservation))],
+              ]} />
+              {!!detailReservation.occupants?.length && <div><h3 className="mb-2 text-sm font-semibold text-primary">Occupants</h3><div className="grid gap-2 sm:grid-cols-2">{detailReservation.occupants.map((occupant) => <div key={occupant.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary"><p className="font-medium">{[occupant.prenom, occupant.nom].filter(Boolean).join(' ')}</p><p className="mt-1 text-xs text-muted">{occupant.telephone || 'Téléphone —'} · {occupant.email || 'E-mail —'}</p></div>)}</div></div>}
+            </div>
+            <footer className="flex justify-end border-t border-base p-4"><button type="button" onClick={() => setDetailReservation(null)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black">Fermer</button></footer>
+          </section>
+        </div>
+      )}
+      {deleteReservationTarget && canDelete && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" onClick={() => !deletingReservation && setDeleteReservationTarget(null)}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-planning-reservation-title" className="w-full max-w-md rounded-2xl border border-base bg-surface p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-3"><div className="rounded-full bg-red-100 p-2 text-red-700"><Trash2 size={18} /></div><div><h2 id="delete-planning-reservation-title" className="font-semibold text-primary">Supprimer la réservation ?</h2><p className="mt-1 text-sm text-muted">Confirmez la suppression de la réservation de {clientName(deleteReservationTarget)}. Cette action est définitive.</p></div></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={deletingReservation} onClick={() => setDeleteReservationTarget(null)} className="rounded-lg border border-base px-4 py-2 text-sm text-primary hover:bg-surface-2 disabled:opacity-50">Annuler</button><button type="button" disabled={deletingReservation} onClick={() => void confirmDeleteReservation()} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{deletingReservation ? 'Suppression…' : 'Supprimer'}</button></div>
+          </section>
+        </div>
+      )}
+      {deleteHistoryTarget && canDelete && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4" onClick={() => !deletingHistory && setDeleteHistoryTarget(null)}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="delete-planning-history-title" className="w-full max-w-md rounded-2xl border border-base bg-surface p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-3"><div className="rounded-full bg-red-100 p-2 text-red-700"><Trash2 size={18} /></div><div><h2 id="delete-planning-history-title" className="font-semibold text-primary">Supprimer cette entrée ?</h2><p className="mt-1 text-sm text-muted">Cette action retirera définitivement cette ligne de l’historique du planning. La réservation ou l’état de la chambre ne sera pas modifié.</p></div></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={deletingHistory} onClick={() => setDeleteHistoryTarget(null)} className="rounded-lg border border-base px-4 py-2 text-sm text-primary hover:bg-surface-2 disabled:opacity-50">Annuler</button><button type="button" disabled={deletingHistory} onClick={() => void confirmDeleteHistory()} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{deletingHistory ? 'Suppression…' : 'Supprimer'}</button></div>
+          </section>
+        </div>
+      )}
     </section>
   );
+};
+
+const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div className="rounded-xl bg-surface-2 px-3 py-2.5"><p className="text-xs text-muted">{label}</p><p className="mt-1 whitespace-pre-line text-sm font-medium text-primary">{value}</p></div>
+);
+
+const DetailGroup: React.FC<{ title: string; items: [string, string][] }> = ({ title, items }) => (
+  <div><h3 className="mb-2 text-sm font-semibold text-primary">{title}</h3><div className="grid gap-2 sm:grid-cols-2">{items.map(([label, value]) => <Detail key={label} label={label} value={value} />)}</div></div>
+);
+
+const displayCode = (value?: string | null) => value ? value.replaceAll('_', ' ') : '—';
+const displayMoney = (value?: number | null) => value === null || value === undefined ? '—' : formatCurrency(Number(value));
+const displayDate = (value?: string | null) => value ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+const paymentDue = (reservation: Reservation) => {
+  if (reservation.montant_restant !== null && reservation.montant_restant !== undefined) return Number(reservation.montant_restant);
+  const total = Number(reservation.montant_total || 0);
+  const paid = Number(reservation.montant_paye ?? reservation.montant_encaisse ?? 0) + Number(reservation.montant_gratuit || 0);
+  return Math.max(0, total - paid);
+};
+const paymentStatus = (reservation: Reservation) => {
+  if (reservation.statut_paiement === 'GRATUIT' || reservation.moyen_paiement === 'GRATUIT') return 'Gratuit';
+  if (reservation.statut_paiement === 'CREDIT' || reservation.moyen_paiement === 'CREDIT') return 'À crédit';
+  if (reservation.statut_paiement === 'PAYE' || reservation.est_payee === true || reservation.est_payee === 1
+    || (reservation.montant_restant !== null && reservation.montant_restant !== undefined && Number(reservation.montant_restant) <= 0)
+    || (Number(reservation.montant_total || 0) > 0 && paymentDue(reservation) <= 0)) return 'Payé';
+  if (reservation.statut_paiement === 'PARTIELLEMENT_PAYE' || Number(reservation.montant_paye ?? reservation.montant_encaisse ?? 0) > 0) return 'Partiellement payé';
+  return 'Pas encore payé';
+};
+const paymentColorClass = (reservation: Reservation) => {
+  switch (paymentStatus(reservation)) {
+    case 'Payé': return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+    case 'Partiellement payé': return 'bg-amber-100 text-amber-900 border-amber-300';
+    case 'À crédit': return 'bg-rose-100 text-rose-900 border-rose-300';
+    case 'Gratuit': return 'bg-violet-100 text-violet-900 border-violet-300';
+    default: return 'bg-red-100 text-red-900 border-red-300';
+  }
 };
