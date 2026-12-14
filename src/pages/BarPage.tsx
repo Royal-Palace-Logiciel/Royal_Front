@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService from '../services/bar.service';
-import { BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
+import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
 
 // ─── Layout ───────────────────────────────────────────────
 import { BarHeader } from '../components/Bar/BarHeader';
@@ -84,6 +84,7 @@ export const BarPage: React.FC = () => {
         table: order.table,
         nombre_personnes: order.nombre_personnes,
         moyen_paiement: order.moyen_paiement,
+        paiements: order.paiements || [],
         observation: order.observation,
         statut: orderStatusLabels[order.statut] || (order.statut as BarCommande['statut']),
         total: Number(order.total || 0),
@@ -214,6 +215,13 @@ export const BarPage: React.FC = () => {
     }
   };
 
+  const handleProcessBarPayment = async (id: number, methods: BarPaymentAllocation[]) => {
+    if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
+    const result = await barService.processBarOrderPayment(id, methods);
+    await loadOrders();
+    return result;
+  };
+
   const handleProductAdded = (newProduct: BarProduct) => {
     setCocktails((prev) => [...prev, newProduct]);
   };
@@ -299,6 +307,7 @@ export const BarPage: React.FC = () => {
           onUpdateCommande={handleUpdateCommande}
           onDeleteCommande={handleDeleteCommande}
           onUpdateStatut={handleUpdateStatut}
+          onPayment={handleProcessBarPayment}
           cocktails={cocktails}
           stockMap={stockMap}
         />

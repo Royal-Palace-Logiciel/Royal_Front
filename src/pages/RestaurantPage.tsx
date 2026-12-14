@@ -30,6 +30,7 @@ import type {
   Category,
   Client,
 } from '../components/Restaurant/types';
+import type { RestaurantPaymentAllocation } from '../types/restaurant';
 
 import AuthService from '../services/authService';
 import { clientService } from '../services/client.service';
@@ -255,7 +256,10 @@ export const RestaurantPage: React.FC = () => {
     await Promise.all([fetchOrders(), fetchTables()]);
   };
 
-  const handlePayment = async (orderId: number | string, paymentMethod = 'ESPECES') => {
+  const handlePayment = async (
+    orderId: number | string,
+    paymentInput: RestaurantPaymentAllocation[] | string = 'ESPECES'
+  ) => {
     const numericId = Number(orderId);
     const order = orders.find(o => Number(o.id) === numericId);
     if (!order) {
@@ -265,27 +269,29 @@ export const RestaurantPage: React.FC = () => {
     // Une lecture lancée avant l'encaissement ne doit pas remplacer l'état plus récent.
     ordersRequestVersion.current += 1;
 
-    const calculatedMontant = Number(
-      order?.montant_total ||
-      (order as any)?.total ||
-      (order?.items && order.items.length > 0
-        ? order.items.reduce((s: number, i: any) => s + (Number(i.prix_unitaire || i.prix || 0) * Number(i.quantite || i.quantity || 1)), 0)
-        : 0)
+    const orderTotal = [order.montant_total, order.total]
+      .map(Number)
+      .find((amount) => Number.isFinite(amount) && amount > 0);
+    const itemTotal = (order.items || []).reduce(
+      (sum, item) => sum + Number(item.prix_unitaire || 0) * Number(item.quantite || 0),
+      0
     );
+    const calculatedMontant = orderTotal || itemTotal;
+    if (!Number.isFinite(calculatedMontant) || calculatedMontant <= 0) {
+      throw new Error(`Le montant de la commande #${numericId} est invalide.`);
+    }
+    const paymentMethods = typeof paymentInput === 'string'
+      ? [{ moyen_paiement: paymentInput, montant: calculatedMontant }]
+      : paymentInput;
 
     // La commande ne doit passer en PAYEE qu'après confirmation de l'API.
-    try {
-      const res = await restaurantService.processPayment({
-        order_id: numericId,
-        montant: calculatedMontant > 0 ? calculatedMontant : undefined as any,
-        moyen_paiement: paymentMethod,
-        client_id: order?.client_id || undefined,
-      });
-      if (!res?.success) {
-        throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
-      }
-    } catch (err) {
-      throw err;
+    const res = await restaurantService.processPayment({
+      order_id: numericId,
+      modes_paiement: paymentMethods,
+      client_id: order?.client_id || undefined,
+    });
+    if (!res?.success) {
+      throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
     }
     await Promise.all([fetchOrders(), fetchTables()]);
   };

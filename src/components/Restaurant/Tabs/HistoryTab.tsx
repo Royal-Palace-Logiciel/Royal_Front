@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { CalendarDays, History, RefreshCw } from 'lucide-react';
 import { Input } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
+import { escapeHtml, openPrintWindow, printThermal, thermalHeader } from '../../../utils/thermalPrint';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Order } from '../types';
 import type { RestaurantHistoryPayment } from '../../../types/restaurant';
@@ -16,6 +17,31 @@ const formatDateInput = (date: Date) => {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+const printPaymentInvoice = (payment: RestaurantHistoryPayment) => {
+  if (!payment.invoice_id) return;
+  const printWindow = openPrintWindow();
+  if (!printWindow) return;
+
+  const methods = payment.modes_paiement?.length
+    ? payment.modes_paiement
+    : payment.moyen_paiement
+      ? [{ moyen_paiement: payment.moyen_paiement, montant: payment.montant }]
+      : [];
+  const methodLabel = methods.map((method) => method.moyen_paiement.replace(/_/g, ' ')).join(' + ') || '—';
+  const issuedAt = new Date(payment.date_paiement).toLocaleString('fr-FR');
+  printThermal(`Facture #${payment.invoice_id}`, `
+    ${thermalHeader(`Facture #${payment.invoice_id}`, ['Royal Palace — Restaurant'])}
+    <p>Date : ${escapeHtml(issuedAt)}</p>
+    <p>Commande : #${escapeHtml(payment.order_id)}</p>
+    ${payment.table_numero ? `<p>Table : ${escapeHtml(payment.table_numero)}</p>` : ''}
+    <div class="sep"></div>
+    <div class="row"><span>Mode de paiement</span><span>${escapeHtml(methodLabel)}</span></div>
+    <div class="row"><span>Total commande</span><span>${escapeHtml(formatCurrency(payment.order_total || payment.montant))}</span></div>
+    <div class="row total"><span>Montant payé</span><span>${escapeHtml(formatCurrency(payment.montant))}</span></div>
+    <div class="footer"><p>Facture de paiement #${escapeHtml(payment.invoice_id)}</p><p>Merci de votre visite</p></div>
+  `, { target: printWindow });
 };
 
 export const HistoryTab: React.FC<HistoryTabProps> = () => {
@@ -122,6 +148,23 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
                         ? `Hôtel / Hébergement · Réservation #${payment.reservation_id}${payment.chambre ? ` · Chambre ${payment.chambre}` : ''}`
                         : `Commande #${payment.order_id}${payment.table_numero ? ` · Table ${payment.table_numero}` : ''}`}</span>
                       <span>{payment.origine === 'HEBERGEMENT' ? `Service dès le ${new Date(payment.date_paiement).toLocaleDateString('fr-FR')}` : new Date(payment.date_paiement).toLocaleString('fr-FR')}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base px-4 py-2 text-sm">
+                      <span className="font-semibold text-primary">Encaissé : {formatCurrency(payment.montant)}</span>
+                      <div className="flex flex-wrap gap-2 text-xs text-secondary">
+                        {payment.modes_paiement?.length
+                          ? payment.modes_paiement.map((method) => (
+                            <span key={method.moyen_paiement}>
+                              {method.moyen_paiement.replace(/_/g, ' ')} · {formatCurrency(method.montant)}
+                            </span>
+                          ))
+                          : payment.moyen_paiement && <span>{payment.moyen_paiement.replace(/_/g, ' ')}</span>}
+                      </div>
+                      {payment.invoice_id && (
+                        <RestaurantActionButton styled type="button" variant="secondary" size="sm" onClick={() => printPaymentInvoice(payment)}>
+                          Facture #{payment.invoice_id}
+                        </RestaurantActionButton>
+                      )}
                     </div>
                     {payment.items.length === 0 ? (
                       <p className="px-4 py-3 text-sm text-muted">Aucun article détaillé pour cette commande.</p>

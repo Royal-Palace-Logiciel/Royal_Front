@@ -7,6 +7,7 @@ import type {
   Cashier,
   RestaurantStats,
   RestaurantHistoryPayment,
+  RestaurantPaymentAllocation,
   ApiResponse,
 } from '../types/restaurant';
 
@@ -115,11 +116,25 @@ export const closeAllOrders = (order_ids: number[]) =>
 
 export const processPayment = (data: {
   order_id: number;
-  montant: number;
-  moyen_paiement: string;
+  modes_paiement?: RestaurantPaymentAllocation[];
+  montant?: number;
+  moyen_paiement?: string;
   client_id?: number;
 }) =>
-  api.post<ApiResponse<{ payment_id: number }>>('/api/restaurant/payments', data).then(res => res.data);
+  api.post<ApiResponse<{
+    payment_id: number;
+    invoice_id?: number;
+    montant: number;
+    moyen_paiement?: string;
+    modes_paiement?: RestaurantPaymentAllocation[];
+    payments?: Array<{
+      payment_id: number;
+      invoice_id: number;
+      montant: number;
+      moyen_paiement: string;
+    }>;
+    alreadyPaid: boolean;
+  }>>('/api/restaurant/payments', data).then(res => res.data);
 
 export const billToRoom = (data: { order_id: number; room_id: number }) =>
   api.post<ApiResponse<{ invoice_id: number }>>('/api/restaurant/bill-to-room', data).then(res => res.data);

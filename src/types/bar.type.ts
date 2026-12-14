@@ -26,7 +26,19 @@ export type BarPaymentMethod =
   | 'TPE'
   | 'ORANGE_MONEY'
   | 'MVOLA'
-  | 'GRATUIT';
+  | 'GRATUIT'
+  | 'MULTI';
+
+export interface BarPaymentAllocation {
+  moyen_paiement: Exclude<BarPaymentMethod, 'MULTI'>;
+  montant: number;
+}
+
+export interface BarOrderPayment extends BarPaymentAllocation {
+  payment_id: number;
+  invoice_id: number;
+  created_at?: string;
+}
 
 /** Solde caisse du module bar (issu de financial_transactions + module = 'bar') */
 export interface BarCaisseStats {
@@ -55,7 +67,12 @@ export interface BarCommande {
   table: number;
   nombre_personnes?: number;
   moyen_paiement?: BarPaymentMethod;
+  paiements?: BarOrderPayment[];
   observation?: string;
+  hotel_reservation_id?: number | null;
+  room_id?: number | null;
+  room_guest_name?: string | null;
+  room_account_paid?: boolean;
   statut: 'En attente' | 'En préparation' | 'Prête' | 'Servie' | 'Encaissée';
   total: number;
   cloture_at?: string;

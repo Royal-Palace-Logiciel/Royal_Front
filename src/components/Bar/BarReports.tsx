@@ -24,8 +24,8 @@ const isSameDay = (dateValue: string | undefined, reportDate: string) => {
 };
 const paymentLabel = (method: string) => ({
   ESPECES: 'Espèces', CARTE: 'Carte / TPE', TPE: 'Carte / TPE', VIREMENT: 'Virement',
-  CREDIT: 'Crédit', CHEQUE: 'Chèque', MVOLA: 'Mvola', ORANGE_MONEY: 'Orange Money', GRATUIT: 'Gratuit',
-} as Record<string, string>)[method] || method.replaceAll('_', ' ');
+  CREDIT: 'Crédit', CHEQUE: 'Chèque', MVOLA: 'Mvola', ORANGE_MONEY: 'Orange Money', GRATUIT: 'Gratuit', MULTI: 'Paiement multiple',
+} as Record<string, string>)[method] || method.replace(/_/g, ' ');
 const csvCell = (value: unknown) => {
   let text = String(value ?? '');
   if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
@@ -85,8 +85,15 @@ export const BarReports: React.FC<Props> = ({ commandes, stock }) => {
   const paymentTotals = useMemo(() => {
     const totals = new Map<string, number>();
     paidOrders.forEach((order) => {
-      const method = String(order.moyen_paiement || 'ESPECES').trim().toUpperCase();
-      totals.set(method, (totals.get(method) || 0) + Number(order.total || 0));
+      if (order.paiements?.length) {
+        order.paiements.forEach((payment) => {
+          const method = String(payment.moyen_paiement || 'ESPECES').trim().toUpperCase();
+          totals.set(method, (totals.get(method) || 0) + Number(payment.montant || 0));
+        });
+      } else {
+        const method = String(order.moyen_paiement || 'ESPECES').trim().toUpperCase();
+        totals.set(method, (totals.get(method) || 0) + Number(order.total || 0));
+      }
     });
     return totals;
   }, [paidOrders]);
