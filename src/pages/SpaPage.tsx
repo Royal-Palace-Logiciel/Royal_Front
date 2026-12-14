@@ -78,7 +78,7 @@ export const SpaPage: React.FC = () => {
 
       {tab === 'reservations' && <SpaReservations isAdmin={admin} notify={notify} />}
       {tab === 'piscine' && <SpaPiscine tarifs={tarifs.filter((tarif) => tarif.actif)} notify={notify} />}
-      {tab === 'caisse' && <SpaCaisse tarifs={tarifs.filter((tarif) => tarif.actif)} onChanged={refreshSpaData} notify={notify} />}
+      {tab === 'caisse' && <SpaCaisse tarifs={tarifs.filter((tarif) => tarif.actif)} canCancelSale={admin} onChanged={refreshSpaData} notify={notify} />}
       {tab === 'abonnements' && <SpaAbonnements refreshKey={refreshKey} canCancel={admin} notify={notify} />}
       {tab === 'tarifs' && admin && <SpaTarifs tarifs={tarifs} onChanged={refreshSpaData} notify={notify} />}
       {tab === 'masseurs' && admin && <SpaMasseurs notify={notify} />}

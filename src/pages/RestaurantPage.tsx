@@ -1,7 +1,6 @@
 import { RestaurantActionButton } from '../components/Restaurant/RestaurantActionButton';
 // src/pages/RestaurantPage.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { useHDA } from '../context/HDAContext';
 import { formatCurrency } from '../utils/data';
 import { escapeHtml, openPrintWindow, printThermal, thermalHeader } from '../utils/thermalPrint';
 import { ShoppingCart, Clock, CheckCircle, TrendingUp, AlertTriangle, Trash2 } from 'lucide-react';
@@ -37,24 +36,14 @@ import { clientService } from '../services/client.service';
 import { getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
 import { removeRestaurantProductColor } from '../utils/restaurantProductColors';
 
-const RESTAURANT_TABLE_COUNT = 16;
-
 const normalizeTableNumber = (value: string | number) => String(value).trim().toUpperCase().replace(/^T/, '');
+type RestaurantLoadSource = 'orders' | 'tables' | 'catalogue';
 
 const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaurant[] => (
-  Array.from({ length: RESTAURANT_TABLE_COUNT }, (_, index) => {
-    const tableNumber = index + 1;
-    const apiTable = apiTables.find((table) => (
-      Number(table.id) === tableNumber || normalizeTableNumber(table.numero) === String(tableNumber)
-    ));
-
-    return {
-      id: apiTable?.id ?? tableNumber,
-      numero: String(tableNumber),
-      capacite: apiTable?.capacite ?? 4,
-      statut: apiTable?.statut ?? 'LIBRE',
-    };
-  })
+  apiTables.map((table) => ({
+    ...table,
+    numero: normalizeTableNumber(table.numero),
+  }))
 );
 
 export const RestaurantPage: React.FC = () => {
@@ -63,7 +52,6 @@ export const RestaurantPage: React.FC = () => {
     return () => document.body.classList.remove('restaurant-theme');
   }, []);
 
-  const { state, dispatch } = useHDA();
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsCashier = isCashier(currentUser);
@@ -72,19 +60,28 @@ export const RestaurantPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('commandes', currentUser?.role));
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [loading, setLoading] = useState(false);
-
   // Données réelles (tables)
   const [tables, setTables] = useState<TableRestaurant[]>([]);
   const [tablesLoading, setTablesLoading] = useState(false);
 
-  // Données mockées (produits, commandes, clients) – à migrer plus tard
+  // Toutes les données affichées viennent de l'API : une erreur ne doit jamais
+  // être remplacée par une donnée locale qui donnerait l'illusion d'une écriture.
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [restaurantStock, setRestaurantStock] = useState<Array<{ quantite: number; unite?: string }>>([]);
+  const [loadErrors, setLoadErrors] = useState<Partial<Record<RestaurantLoadSource, string>>>({});
   const ordersRequestVersion = useRef(0);
+
+  const setLoadError = (source: RestaurantLoadSource, message?: string) => {
+    setLoadErrors((current) => {
+      const next = { ...current };
+      if (message) next[source] = message;
+      else delete next[source];
+      return next;
+    });
+  };
 
   // Modales
   const [showOrderModal, setShowOrderModal] = useState(false);
@@ -105,33 +102,37 @@ export const RestaurantPage: React.FC = () => {
     const requestVersion = ++ordersRequestVersion.current;
     try {
       const res = await restaurantService.getOrders({ source_module: 'RESTAURANT' });
-      if (requestVersion === ordersRequestVersion.current && res.success && Array.isArray(res.data)) {
+      if (!res.success || !Array.isArray(res.data)) throw new Error(res.message || 'Réponse de commandes invalide.');
+      if (requestVersion === ordersRequestVersion.current) {
         setOrders(res.data as Order[]);
+        setLoadError('orders');
       }
     } catch (error) {
       console.warn('Erreur lors du chargement des commandes live:', error);
+      if (requestVersion === ordersRequestVersion.current) {
+        setLoadError('orders', `Commandes : ${error instanceof Error ? error.message : 'chargement impossible.'}`);
+      }
+    }
+  };
+
+  const fetchTables = async () => {
+    setTablesLoading(true);
+    try {
+      const res = await restaurantService.getTables();
+      if (!res.success || !Array.isArray(res.data)) throw new Error(res.message || 'Réponse des tables invalide.');
+      setTables(buildRestaurantTables(res.data));
+      setLoadError('tables');
+    } catch (error) {
+      console.error('Erreur réseau lors du chargement des tables', error);
+      setLoadError('tables', `Tables : ${error instanceof Error ? error.message : 'chargement impossible.'}`);
+    } finally {
+      setTablesLoading(false);
     }
   };
 
   useEffect(() => {
-    // Charger les tables depuis l'API
-    const fetchTables = async () => {
-      setTablesLoading(true);
-      try {
-        const res = await restaurantService.getTables();
-        if (res.success) {
-          setTables(buildRestaurantTables(Array.isArray(res.data) ? res.data : []));
-        } else {
-          console.warn('Échec du chargement des tables :', res.message);
-        }
-      } catch (error) {
-        console.error('Erreur réseau lors du chargement des tables', error);
-      } finally {
-        setTablesLoading(false);
-      }
-    };
-    fetchTables();
-    fetchOrders();
+    void fetchTables().catch((error) => console.error('Erreur réseau lors du chargement des tables', error));
+    void fetchOrders();
 
     Promise.all([
       restaurantService.getProducts({ actif: true }),
@@ -140,19 +141,27 @@ export const RestaurantPage: React.FC = () => {
       restaurantService.getStocks(),
     ])
       .then(([productsRes, categoriesRes, clientsData, stockRes]) => {
-        setProducts(productsRes.success && Array.isArray(productsRes.data) ? productsRes.data as Product[] : []);
-        setCategories(categoriesRes.success && Array.isArray(categoriesRes.data) ? categoriesRes.data as Category[] : []);
-        setClients(Array.isArray(clientsData) ? clientsData as Client[] : []);
+        if (!productsRes.success || !Array.isArray(productsRes.data)) throw new Error(productsRes.message || 'Réponse des produits invalide.');
+        if (!categoriesRes.success || !Array.isArray(categoriesRes.data)) throw new Error(categoriesRes.message || 'Réponse des catégories invalide.');
+        if (!Array.isArray(clientsData)) throw new Error('Réponse des clients invalide.');
         const stockData = Array.isArray(stockRes) ? stockRes : (stockRes as { data?: Array<{ quantite: number; unite?: string }> }).data;
-        setRestaurantStock(Array.isArray(stockData) ? stockData : []);
+        if (!Array.isArray(stockData)) throw new Error('Réponse du stock invalide.');
+        setProducts(productsRes.data as Product[]);
+        setCategories(categoriesRes.data as Category[]);
+        setClients(clientsData as Client[]);
+        setRestaurantStock(stockData);
+        setLoadError('catalogue');
       })
       .catch(error => {
         console.error('Erreur lors du chargement des données Restaurant', error);
+        setLoadError('catalogue', `Données du restaurant : ${error instanceof Error ? error.message : 'chargement impossible.'}`);
         setProducts([]);
         setCategories([]);
         setClients([]);
         setRestaurantStock([]);
       });
+  // Les chargements initiaux ne doivent être exécutés qu'une fois au montage.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---------- Handlers Tables (API) ----------
@@ -239,16 +248,9 @@ export const RestaurantPage: React.FC = () => {
 
   const handleUpdateOrderStatus = async (orderId: number | string, status: Order['statut']) => {
     const numericId = Number(orderId);
-    try {
-      const res = await restaurantService.updateOrderStatus(numericId, status);
-      if (res && res.success) {
-        await fetchOrders();
-        return;
-      }
-    } catch (err) {
-      console.warn('API update status échoué, bascule vers mode local:', err);
-    }
-    setOrders(prev => prev.map(o => o.id === numericId ? { ...o, statut: status } : o));
+    const res = await restaurantService.updateOrderStatus(numericId, status);
+    if (!res?.success) throw new Error(res?.message || 'La mise à jour de la commande a échoué.');
+    await Promise.all([fetchOrders(), fetchTables()]);
   };
 
   const handlePayment = async (orderId: number | string, paymentMethod = 'ESPECES') => {
@@ -277,64 +279,21 @@ export const RestaurantPage: React.FC = () => {
         moyen_paiement: paymentMethod,
         client_id: order?.client_id || undefined,
       });
-      if (res && res.success) {
-        try {
-          const tablesRes = await restaurantService.getTables();
-          if (tablesRes.success) setTables(buildRestaurantTables(Array.isArray(tablesRes.data) ? tablesRes.data : []));
-        } catch (tableError) {
-          console.warn('Rafraîchissement des tables après paiement échoué:', tableError);
-        }
-      } else {
+      if (!res?.success) {
         throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
       }
     } catch (err) {
-      console.warn('API payment échoué, bascule vers mode local:', err);
-      if ((err as any)?.response?.status === 404) {
-        await fetchOrders();
-      }
       throw err;
     }
-
-    // Mise à jour locale uniquement après le succès confirmé ci-dessus.
-    setOrders(prev => prev.map(o => Number(o.id) === numericId ? { ...o, statut: 'PAYEE' } : o));
-    if (order?.table) {
-      setTables(prev => prev.map(t => t.id === order.table!.id ? { ...t, statut: 'LIBRE' } : t));
-    }
-
-    // Enregistrement dans le HDAContext (Caisse)
-    if (order || calculatedMontant > 0) {
-      dispatch({
-        type: 'ADD_TRANSACTION',
-        payload: {
-          type: 'entree',
-          montant: calculatedMontant,
-          description: `Encaissement Commande #${numericId} ${order?.table?.numero ? '(Table ' + order.table.numero + ')' : ''}`,
-          categorie: 'Ventes Restaurant',
-          userId: String(state.currentUser?.id || 'caisse'),
-          module: 'restaurant',
-          userName: state.currentUser ? `${state.currentUser.prenom} ${state.currentUser.nom}` : 'Caisse',
-        }
-      });
-    }
+    await Promise.all([fetchOrders(), fetchTables()]);
   };
 
   const handleCancelOrder = async (orderId: number | string) => {
     if (!window.confirm('Annuler cette commande ?')) return;
     const numericId = Number(orderId);
-    try {
-      const res = await restaurantService.updateOrderStatus(numericId, 'ANNULEE');
-      if (res && res.success) {
-        await fetchOrders();
-        return;
-      }
-    } catch (err) {
-      console.warn('API cancel échoué, bascule vers mode local:', err);
-    }
-    setOrders(prev => prev.map(o => o.id === numericId ? { ...o, statut: 'ANNULEE' } : o));
-    const order = orders.find(o => o.id === numericId);
-    if (order?.table) {
-      setTables(prev => prev.map(t => t.id === order.table!.id ? { ...t, statut: 'LIBRE' } : t));
-    }
+    const res = await restaurantService.updateOrderStatus(numericId, 'ANNULEE');
+    if (!res?.success) throw new Error(res?.message || 'L’annulation de la commande a échoué.');
+    await Promise.all([fetchOrders(), fetchTables()]);
   };
 
   const handleRequestDeleteOrder = (orderId: number | string) => {
@@ -506,14 +465,7 @@ export const RestaurantPage: React.FC = () => {
       alert('Client créé avec succès !');
     } catch (err) {
       console.error('Erreur création client', err);
-      alert('Impossible de créer le client sur le serveur. Le client a été conservé localement.');
-      const newClient: Client = {
-        id: clients.length + 1,
-        code_client: `CL${String(clients.length + 1).padStart(3, '0')}`,
-        ...formData,
-      };
-      setClients([...clients, newClient]);
-      setShowClientModal(false);
+      throw new Error('Impossible de créer le client sur le serveur. Aucune donnée n’a été enregistrée.');
     }
   };
 
@@ -529,6 +481,11 @@ export const RestaurantPage: React.FC = () => {
     <div className="w-full max-w-full space-y-6 overflow-x-hidden">
       {/* Header avec statistiques */}
       <RestaurantHeader stats={stats} />
+      {Object.entries(loadErrors).map(([source, message]) => (
+        <div key={source} role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {message}
+        </div>
+      ))}
 
       {/* Barre de recherche et filtres - Masquée uniquement sur l'onglet menu */}
       {activeTab !== 'menu' && activeTab !== 'conference' && (

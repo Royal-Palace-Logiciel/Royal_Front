@@ -112,7 +112,7 @@ export const useRooms = () => {
 
   // Recharger les données
   const refresh = useCallback(() => {
-    loadRooms();
+    return loadRooms();
   }, [loadRooms]);
 
   useEffect(() => {

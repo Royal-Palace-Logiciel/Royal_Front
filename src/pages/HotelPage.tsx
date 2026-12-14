@@ -271,7 +271,7 @@ const HotelPage: React.FC = () => {
   const handleCheckIn = async (res: Reservation) => {
     try {
       setIsLoading(true);
-      await reservationService.updateReservationStatus(res.id, 'CHECKED_IN');
+      await reservationService.checkIn(res.id);
       setDataRefreshKey((prev) => prev + 1);
     } catch (error: any) {
       console.error("Erreur lors du check-in", error);
@@ -387,12 +387,13 @@ const HotelPage: React.FC = () => {
     );
   }
 
-  if (error) {
+  const loadError = error || roomsError || reservationsError;
+  if (loadError) {
     return (
       <div className="flex items-center justify-center min-h-[50vh] p-4">
         <div className="text-center max-w-md">
           <div className="text-5xl mb-4">⚠️</div>
-          <p className="text-danger font-medium text-base md:text-lg">{error}</p>
+          <p className="text-danger font-medium text-base md:text-lg">{loadError}</p>
           <button
             onClick={() => window.location.reload()}
             className="mt-4 px-6 py-2.5 rounded-xl font-medium text-white bg-accent hover:bg-accent/90 transition-colors"

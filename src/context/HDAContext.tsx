@@ -11,12 +11,6 @@ import {
   Chambre
 } from '../types';
 import {
-  initialUsers,
-  initialStockItems,
-  initialTransactions,
-  reservations,
-  commandes,
-  stockMovements,
   generateId
 } from '../utils/data';
 import AuthService from '../services/authService';
@@ -26,7 +20,7 @@ import AuthService from '../services/authService';
 interface HDAState {
   orders: Commande[];
   users: User[];
-  currentUser: User;
+  currentUser: User | null;
   stockItems: StockItem[];
   transactions: CaisseTransaction[];
   reservations: Reservation[];
@@ -46,56 +40,6 @@ interface Notification {
   source?: string;
   actionUrl?: string;
 }
-
-// ==================== DONNÉES INITIALES POUR LES CHAMBRES ====================
-
-const initialChambres: Chambre[] = [
-  {
-    id: 'ch1',
-    numero: '101',
-    type: 'simple',
-    prix: 120,
-    status: 'libre',
-    etage: 1,
-    capacite: 2,
-  },
-  {
-    id: 'ch2',
-    numero: '102',
-    type: 'double',
-    prix: 180,
-    status: 'occupee',
-    etage: 1,
-    capacite: 2,
-  },
-  {
-    id: 'ch3',
-    numero: '201',
-    type: 'suite',
-    prix: 350,
-    status: 'libre',
-    etage: 2,
-    capacite: 4,
-  },
-  {
-    id: 'ch4',
-    numero: '202',
-    type: 'vip',
-    prix: 250,
-    status: 'reservee',
-    etage: 2,
-    capacite: 2,
-  },
-  {
-    id: 'ch5',
-    numero: '301',
-    type: 'vip',
-    prix: 500,
-    status: 'libre',
-    etage: 3,
-    capacite: 4,
-  }
-];
 
 // ==================== ACTIONS ====================
 
@@ -328,15 +272,15 @@ const normalizeAuthUser = (u: ReturnType<typeof AuthService.getCurrentUser>): Us
 };
 
 const initialState: HDAState = {
-  users: initialUsers,
-  currentUser: normalizeAuthUser(AuthService.getCurrentUser()) || initialUsers[0], // ⬅️ Récupération dynamique de la session active
-  stockItems: initialStockItems,
-  transactions: initialTransactions,
-  reservations: reservations,
-  commandes: commandes,
-  orders: commandes,
-  stockMovements: stockMovements,
-  chambres: initialChambres,
+  users: [],
+  currentUser: normalizeAuthUser(AuthService.getCurrentUser()),
+  stockItems: [],
+  transactions: [],
+  reservations: [],
+  commandes: [],
+  orders: [],
+  stockMovements: [],
+  chambres: [],
   activeModule: 'dashboard',
   sidebarCollapsed: false,
   notifications: []

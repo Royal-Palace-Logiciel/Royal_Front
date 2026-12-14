@@ -40,6 +40,8 @@ export const BarPage: React.FC = () => {
   const [stockMap, setStockMap] = useState<Record<number, { quantite: number; unite: string }>>({});
   const [commandes, setCommandes] = useState<BarCommande[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [dataReady, setDataReady] = useState(false);
 
   const orderStatusLabels: Record<string, BarCommande['statut']> = {
     EN_ATTENTE: 'En attente',
@@ -101,11 +103,13 @@ export const BarPage: React.FC = () => {
       setCommandes(nextOrders);
     } catch (error) {
       console.error('Erreur chargement commandes bar:', error);
+      setError('Impossible de charger les commandes du bar. Les opérations sont temporairement indisponibles.');
     }
   };
 
   const handleCreateCommande = async ({ client, table, nombre_personnes, moyen_paiement, observation, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
     try {
+      if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       const normalizedItems = items
         .map((item) => ({
           product_id: Number(item.product_id ?? 0),
@@ -139,6 +143,7 @@ export const BarPage: React.FC = () => {
 
   const handleUpdateCommande = async ({ id, client, table, nombre_personnes, moyen_paiement, observation, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { id: number; client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
     try {
+      if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       const normalizedItems = items
         .map((item) => ({
           product_id: Number(item.product_id ?? 0),
@@ -198,6 +203,7 @@ export const BarPage: React.FC = () => {
     };
 
     try {
+      if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       await barService.updateBarOrderStatus(id, statuses[statut], moyenPaiement);
       await loadOrders();
     } catch (error) {
@@ -211,10 +217,9 @@ export const BarPage: React.FC = () => {
     setCocktails((prev) => [...prev, newProduct]);
   };
 
-  const [loading, setLoading] = useState(true);
-
   const fetchData = async () => {
     setLoading(true);
+    setDataReady(false);
     setError(null);
     try {
       const [cocktailsRes, stockRes] = await Promise.all([
@@ -232,8 +237,10 @@ export const BarPage: React.FC = () => {
         });
         setStockMap(map);
       }
+      setDataReady(true);
     } catch (err) {
       console.error('Erreur chargement bar:', err);
+      setError('Impossible de charger les produits ou le stock du bar. Les opérations sont temporairement indisponibles.');
     } finally {
       setLoading(false);
     }

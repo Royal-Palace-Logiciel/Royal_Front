@@ -13,6 +13,7 @@ import { printSpaClosure, printSpaVente } from './spaPrint';
 
 interface Props {
   tarifs: SpaTarif[];
+  canCancelSale: boolean;
   onChanged: () => void;
   notify: (message: string, type?: 'success' | 'error') => void;
 }
@@ -23,7 +24,7 @@ const CATEGORIES: SpaCategorie[] = ['ENTREE', 'LOCATION', 'ABONNEMENT'];
 const PAYMENTS: SpaPaymentMethod[] = ['ESPECES', 'TPE', 'ORANGE_MONEY', 'MVOLA', 'CHAMBRE', 'OFFERT'];
 const errorMessage = (error: any, fallback: string) => error?.response?.data?.error?.message || error?.message || fallback;
 
-export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
+export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, onChanged, notify }) => {
   const [caisse, setCaisse] = useState<SpaCaisseData | null>(null);
   const [panier, setPanier] = useState<Record<number, number>>({});
   const [moyenPaiement, setMoyenPaiement] = useState<SpaPaymentMethod>('ESPECES');
@@ -260,7 +261,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <button type="button" title="Réimprimer" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-primary" onClick={() => printSpaVente(vente)}><Printer size={15} /></button>
-                  <button type="button" title="Annuler la vente" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleCancel(vente.id)}><Trash2 size={15} /></button>
+                  {canCancelSale && <button type="button" title="Annuler la vente" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleCancel(vente.id)}><Trash2 size={15} /></button>}
                 </div>
               </div>
               <p className="mt-1 text-[11px] text-subtle">{new Date(vente.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>

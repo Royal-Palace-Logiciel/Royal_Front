@@ -3,6 +3,7 @@ import type { BarProduct, BestSeller } from '../types/bar.type';
 export const BAR_TABS = [
   { id: 'commandes', label: 'Commandes' },
   { id: 'bar', label: 'Bar & Cocktails' },
+  { id: 'stock', label: 'Stock' },
   { id: 'equipement', label: 'Équipement' },
  
   { id: 'rapports', label: 'Rapports' },
