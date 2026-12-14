@@ -13,6 +13,8 @@ import { printSpaClosure, printSpaVente } from './spaPrint';
 
 interface Props {
   tarifs: SpaTarif[];
+  canCancelSale: boolean;
+  canCloseCaisse: boolean;
   onChanged: () => void;
   notify: (message: string, type?: 'success' | 'error') => void;
 }
@@ -23,7 +25,7 @@ const CATEGORIES: SpaCategorie[] = ['ENTREE', 'LOCATION', 'ABONNEMENT'];
 const PAYMENTS: SpaPaymentMethod[] = ['ESPECES', 'TPE', 'ORANGE_MONEY', 'MVOLA', 'CHAMBRE', 'OFFERT'];
 const errorMessage = (error: any, fallback: string) => error?.response?.data?.error?.message || error?.message || fallback;
 
-export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
+export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCaisse, onChanged, notify }) => {
   const [caisse, setCaisse] = useState<SpaCaisseData | null>(null);
   const [panier, setPanier] = useState<Record<number, number>>({});
   const [moyenPaiement, setMoyenPaiement] = useState<SpaPaymentMethod>('ESPECES');
@@ -126,6 +128,10 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
   };
 
   const handleClose = async () => {
+    if (!canCloseCaisse) {
+      notify('Votre rôle ne permet pas de clôturer la caisse.', 'error');
+      return;
+    }
     const printWindow = openPrintWindow();
     setSaving(true);
     try {
@@ -236,7 +242,9 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
             <h3 className="text-primary font-semibold">Caisse en cours</h3>
             {caisse && <p className="text-xs text-muted">Ouverte le {new Date(caisse.session.ouvertAt).toLocaleString('fr-FR')}</p>}
           </div>
-          <Button variant="danger" size="sm" icon={<Lock size={14} />} onClick={() => setConfirmClose(true)} disabled={!summary}>Clôturer</Button>
+          {canCloseCaisse && (
+            <Button variant="danger" size="sm" icon={<Lock size={14} />} onClick={() => setConfirmClose(true)} disabled={!summary}>Clôturer</Button>
+          )}
         </div>
         {summary && (
           <div className="grid grid-cols-3 gap-2 text-center">
@@ -260,7 +268,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <button type="button" title="Réimprimer" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-primary" onClick={() => printSpaVente(vente)}><Printer size={15} /></button>
-                  <button type="button" title="Annuler la vente" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleCancel(vente.id)}><Trash2 size={15} /></button>
+                  {canCancelSale && <button type="button" title="Annuler la vente" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleCancel(vente.id)}><Trash2 size={15} /></button>}
                 </div>
               </div>
               <p className="mt-1 text-[11px] text-subtle">{new Date(vente.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
@@ -269,7 +277,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
         </div>
       </section>
 
-      <Modal isOpen={confirmClose} onClose={() => setConfirmClose(false)} title="Clôturer la caisse piscine" size="sm">
+      <Modal isOpen={canCloseCaisse && confirmClose} onClose={() => setConfirmClose(false)} title="Clôturer la caisse piscine" size="sm">
         <div className="space-y-4">
           <p className="text-sm text-secondary">
             {summary?.nombreVentes || 0} vente(s), {formatCurrency(summary?.totalEncaisse || 0)} encaissés. Le ticket de clôture sera imprimé et une nouvelle caisse s’ouvrira.

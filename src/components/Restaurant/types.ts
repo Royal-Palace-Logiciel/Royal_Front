@@ -1,3 +1,5 @@
+import type { RestaurantPaymentAllocation } from '../../types/restaurant';
+
 export interface TableRestaurant {
   id: number;
   numero: string;
@@ -11,9 +13,17 @@ export interface Order {
   table_id: number | null;
   source_module: 'RESTAURANT' | 'BAR' | 'HOTEL';
   montant_total: number;
+  total?: number;
   statut: 'EN_ATTENTE' | 'EN_COURS' | 'SERVIE' | 'PAYE' | 'PAYEE' | 'ANNULEE';
   created_at: string;
   moyen_paiement?: string | null;
+  modes_paiement?: RestaurantPaymentAllocation[];
+  paiements?: Array<{
+    payment_id: number;
+    invoice_id: number | null;
+    montant: number;
+    moyen_paiement: string;
+  }>;
   table_numero?: string;
   table?: TableRestaurant;
   items?: OrderItem[];

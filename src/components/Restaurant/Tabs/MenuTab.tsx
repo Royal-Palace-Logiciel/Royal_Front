@@ -11,7 +11,7 @@ import * as restaurantService from '../../../services/restaurantService';
 interface MenuTabProps {
   products: Product[];
   categories: Category[];
-  userIsAdmin: boolean;
+  canManageMenu: boolean;
   onAddProduct: () => void;
   onEditProduct: (product: Product) => void;
   onDeleteProduct: (id: number) => void;
@@ -20,7 +20,7 @@ interface MenuTabProps {
 export const MenuTab: React.FC<MenuTabProps> = ({
   products,
   categories,
-  userIsAdmin,
+  canManageMenu,
   onAddProduct,
   onEditProduct,
   onDeleteProduct,
@@ -88,7 +88,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
             Gestion du Menu & Carte
           </h3>
           <p className="text-sm text-subtle mt-0.5">
-            {userIsAdmin
+            {canManageMenu
               ? "Gérez vos plats, boissons et spécialités par catégorie."
               : "Consultez la carte et les menus disponibles."}
           </p>
@@ -112,8 +112,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
             />
           </div>
 
-          {/* Bouton d'ajout visible uniquement pour l'admin */}
-          {userIsAdmin && (
+          {canManageMenu && (
             <RestaurantActionButton styled icon={<Plus size={16} />} onClick={onAddProduct} className="text-sm h-10 whitespace-nowrap">
               Ajouter un plat
             </RestaurantActionButton>
@@ -251,7 +250,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                         </div>
 
                         {/* Boutons Modifier/Supprimer affichés uniquement si l'utilisateur est admin */}
-                        {userIsAdmin && (
+                        {canManageMenu && (
                           <div className="flex items-center gap-1.5">
                             <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => handleViewIngredients(p)} title="Voir les ingrédients">
                               <Eye size={14} />

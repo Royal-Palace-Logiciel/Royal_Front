@@ -3,9 +3,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { reservationService } from '../services/reservation.service';
 import { Reservation } from '../types/hotel.types';
 
-export const useReservations = () => {
+export const useReservations = (enabled = true) => {
   const [reservations, setReservations] = useState<Reservation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
   // Charger toutes les réservations
@@ -104,8 +104,15 @@ export const useReservations = () => {
   }, []);
 
   useEffect(() => {
-    loadReservations();
-  }, [loadReservations]);
+    if (!enabled) {
+      setReservations([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    void loadReservations();
+  }, [enabled, loadReservations]);
 
   return {
     reservations,

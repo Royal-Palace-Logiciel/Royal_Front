@@ -11,8 +11,14 @@ interface Props {
 
 export const BarTabs: React.FC<Props> = ({ activeTab, onTabChange }) => {
   const currentUser = AuthService.getCurrentUser();
-  const visibleTabs = filterTabsByRole([...BAR_TABS], currentUser?.role)
-    .filter((tab) => tab.id !== 'equipement' || currentUser?.role?.toLowerCase() === 'admin');
+  const role = String(currentUser?.role || '').toLowerCase();
+  const managerTabs = [...BAR_TABS].filter((tab) =>
+    !['equipement', 'historique', 'historique-produits'].includes(tab.id)
+  );
+  const visibleTabs = role === 'manager'
+    ? managerTabs
+    : filterTabsByRole([...BAR_TABS], role)
+      .filter((tab) => tab.id !== 'equipement' || role === 'admin');
 
   return (
     <div className="flex gap-1 bg-surface border border-base rounded-2xl p-1 overflow-x-auto scrollbar-hide">

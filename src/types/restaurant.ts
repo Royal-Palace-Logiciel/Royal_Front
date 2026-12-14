@@ -44,11 +44,19 @@ export interface OrderItem {
   cuisson?: string;
 }
 
+export interface RestaurantPaymentAllocation {
+  moyen_paiement: string;
+  montant: number;
+  payment_id?: number;
+  invoice_id?: number | null;
+}
+
 export interface Order {
   id: number;
   client_id: number;
   source_module: string;
   montant_total: number;
+  total?: number;
   statut: string;
   created_at: string;
   client_nom?: string;
@@ -57,11 +65,21 @@ export interface Order {
   notes?: string;
   location_type?: string;
   special_person_name?: string;
+  moyen_paiement?: string | null;
+  modes_paiement?: RestaurantPaymentAllocation[];
+  paiements?: Array<{
+    payment_id: number;
+    invoice_id: number | null;
+    montant: number;
+    moyen_paiement: string;
+  }>;
 }
 
 export interface RestaurantHistoryPayment {
   payment_id: number | string;
+  invoice_id?: number | null;
   order_id: number | null;
+  order_total?: number;
   reservation_id?: number;
   origine?: 'RESTAURANT' | 'HEBERGEMENT';
   chambre?: string | null;
@@ -69,6 +87,7 @@ export interface RestaurantHistoryPayment {
   date_paiement: string;
   montant: number;
   moyen_paiement: string | null;
+  modes_paiement?: RestaurantPaymentAllocation[];
   table_numero: string | null;
   items: Array<{
     id: number | string;

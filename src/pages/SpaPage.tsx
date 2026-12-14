@@ -1,6 +1,6 @@
 // src/pages/SpaPage.tsx — module SPA : réservations, masseurs et tarifs.
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, History, UserRoundCog, Waves } from 'lucide-react';
+import { CalendarDays, CreditCard, History, Tags, UserRoundCog, Waves } from 'lucide-react';
 import AuthService from '../services/authService';
 import spaService, { SpaTarif } from '../services/spa.service';
 import { isAdmin, isManager } from '../utils/permissions';
@@ -9,16 +9,21 @@ import { SpaHistorique } from '../components/Spa/SpaHistorique';
 import { SpaReservations } from '../components/Spa/SpaReservations';
 import { SpaMasseurs } from '../components/Spa/SpaMasseurs';
 import { SpaPiscine } from '../components/Spa/SpaPiscine';
+import { SpaCaisse } from '../components/Spa/SpaCaisse';
+import { SpaAbonnements } from '../components/Spa/SpaAbonnements';
+import { SpaTarifs } from '../components/Spa/SpaTarifs';
 
-type SpaTab = 'reservations' | 'piscine' | 'masseurs' | 'historique';
+type SpaTab = 'reservations' | 'piscine' | 'caisse' | 'abonnements' | 'tarifs' | 'masseurs' | 'historique';
 
 export const SpaPage: React.FC = () => {
   const { showToast } = useToast();
   const currentUser = AuthService.getCurrentUser();
   const admin = isAdmin(currentUser);
+  const canCloseCaisse = admin || isManager(currentUser) || ['caisse', 'caissier'].includes(String(currentUser?.role || '').toLowerCase());
   const canSeeHistory = admin || isManager(currentUser);
   const [tab, setTab] = useState<SpaTab>('reservations');
   const [tarifs, setTarifs] = useState<SpaTarif[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const notify = (message: string, type: 'success' | 'error' = 'success') => showToast(message, type);
 
@@ -32,10 +37,18 @@ export const SpaPage: React.FC = () => {
 
   useEffect(() => { void loadTarifs(); }, []);
 
+  const refreshSpaData = () => {
+    void loadTarifs();
+    setRefreshKey((value) => value + 1);
+  };
+
   const tabs: Array<{ id: SpaTab; label: string; icon: React.ReactNode; visible: boolean }> = [
     { id: 'reservations', label: 'Réservations massage', icon: <CalendarDays size={16} />, visible: true },
+    { id: 'caisse', label: 'Caisse', icon: <CreditCard size={16} />, visible: true },
     { id: 'masseurs', label: 'Masseurs', icon: <UserRoundCog size={16} />, visible: admin },
     { id: 'piscine', label: 'Piscine', icon: <Waves size={16} />, visible: true },
+    { id: 'abonnements', label: 'Abonnements', icon: <Tags size={16} />, visible: true },
+    { id: 'tarifs', label: 'Tarifs', icon: <Tags size={16} />, visible: admin },
     { id: 'historique', label: 'Historique', icon: <History size={16} />, visible: canSeeHistory },
   ];
 
@@ -66,8 +79,11 @@ export const SpaPage: React.FC = () => {
 
       {tab === 'reservations' && <SpaReservations isAdmin={admin} notify={notify} />}
       {tab === 'piscine' && <SpaPiscine tarifs={tarifs.filter((tarif) => tarif.actif)} notify={notify} />}
+      {tab === 'caisse' && <SpaCaisse tarifs={tarifs.filter((tarif) => tarif.actif)} canCancelSale={admin} canCloseCaisse={canCloseCaisse} onChanged={refreshSpaData} notify={notify} />}
+      {tab === 'abonnements' && <SpaAbonnements refreshKey={refreshKey} canCancel={admin} notify={notify} />}
+      {tab === 'tarifs' && admin && <SpaTarifs tarifs={tarifs} onChanged={refreshSpaData} notify={notify} />}
       {tab === 'masseurs' && admin && <SpaMasseurs notify={notify} />}
-      {tab === 'historique' && canSeeHistory && <SpaHistorique refreshKey={0} isAdmin={admin} notify={notify} />}
+      {tab === 'historique' && canSeeHistory && <SpaHistorique refreshKey={refreshKey} isAdmin={admin} notify={notify} />}
     </div>
   );
 };

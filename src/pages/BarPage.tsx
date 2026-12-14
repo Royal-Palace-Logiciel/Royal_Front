@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { StockManager, CaisseManager } from '../components/StockManager';
 import barService from '../services/bar.service';
-import { BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
+import { BarPaymentAllocation, BarPaymentMethod, BarProduct, BarStockItem } from '../types/bar.type';
 
 // ─── Layout ───────────────────────────────────────────────
 import { BarHeader } from '../components/Bar/BarHeader';
@@ -22,13 +22,14 @@ import type { BarCommande } from '../types/bar.type';
 import type { BarOrderStatus } from '../services/bar.service';
 
 import AuthService from '../services/authService';
-import { isAdmin, isCashier, isBarman, isHostess } from '../utils/permissions';
+import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../utils/permissions';
 import { useToast } from '../context/ToastContext';
 
 export const BarPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsCashier = isCashier(currentUser);
+  const userIsManager = isManager(currentUser);
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
   const { showToast } = useToast();
@@ -40,6 +41,8 @@ export const BarPage: React.FC = () => {
   const [stockMap, setStockMap] = useState<Record<number, { quantite: number; unite: string }>>({});
   const [commandes, setCommandes] = useState<BarCommande[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [dataReady, setDataReady] = useState(false);
 
   const orderStatusLabels: Record<string, BarCommande['statut']> = {
     EN_ATTENTE: 'En attente',
@@ -81,6 +84,7 @@ export const BarPage: React.FC = () => {
         table: order.table,
         nombre_personnes: order.nombre_personnes,
         moyen_paiement: order.moyen_paiement,
+        paiements: order.paiements || [],
         observation: order.observation,
         statut: orderStatusLabels[order.statut] || (order.statut as BarCommande['statut']),
         total: Number(order.total || 0),
@@ -101,11 +105,13 @@ export const BarPage: React.FC = () => {
       setCommandes(nextOrders);
     } catch (error) {
       console.error('Erreur chargement commandes bar:', error);
+      setError('Impossible de charger les commandes du bar. Les opérations sont temporairement indisponibles.');
     }
   };
 
   const handleCreateCommande = async ({ client, table, nombre_personnes, moyen_paiement, observation, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
     try {
+      if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       const normalizedItems = items
         .map((item) => ({
           product_id: Number(item.product_id ?? 0),
@@ -139,6 +145,7 @@ export const BarPage: React.FC = () => {
 
   const handleUpdateCommande = async ({ id, client, table, nombre_personnes, moyen_paiement, observation, items, hotel_reservation_id, room_id, room_guest_name, room_account_paid }: { id: number; client: string; table: number; nombre_personnes: number; moyen_paiement: BarPaymentMethod; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => {
     try {
+      if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       const normalizedItems = items
         .map((item) => ({
           product_id: Number(item.product_id ?? 0),
@@ -198,6 +205,7 @@ export const BarPage: React.FC = () => {
     };
 
     try {
+      if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       await barService.updateBarOrderStatus(id, statuses[statut], moyenPaiement);
       await loadOrders();
     } catch (error) {
@@ -207,14 +215,20 @@ export const BarPage: React.FC = () => {
     }
   };
 
+  const handleProcessBarPayment = async (id: number, methods: BarPaymentAllocation[]) => {
+    if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
+    const result = await barService.processBarOrderPayment(id, methods);
+    await loadOrders();
+    return result;
+  };
+
   const handleProductAdded = (newProduct: BarProduct) => {
     setCocktails((prev) => [...prev, newProduct]);
   };
 
-  const [loading, setLoading] = useState(true);
-
   const fetchData = async () => {
     setLoading(true);
+    setDataReady(false);
     setError(null);
     try {
       const [cocktailsRes, stockRes] = await Promise.all([
@@ -232,8 +246,10 @@ export const BarPage: React.FC = () => {
         });
         setStockMap(map);
       }
+      setDataReady(true);
     } catch (err) {
       console.error('Erreur chargement bar:', err);
+      setError('Impossible de charger les produits ou le stock du bar. Les opérations sont temporairement indisponibles.');
     } finally {
       setLoading(false);
     }
@@ -276,7 +292,7 @@ export const BarPage: React.FC = () => {
             stockMap={stockMap}
             onStockUpdate={fetchData}
             onProductAdded={handleProductAdded}
-            userIsAdmin={userIsAdmin}
+            canManageProducts={userIsAdmin || userIsManager}
           />
           <BestSellers commandes={commandes} />
         </div>
@@ -291,6 +307,7 @@ export const BarPage: React.FC = () => {
           onUpdateCommande={handleUpdateCommande}
           onDeleteCommande={handleDeleteCommande}
           onUpdateStatut={handleUpdateStatut}
+          onPayment={handleProcessBarPayment}
           cocktails={cocktails}
           stockMap={stockMap}
         />
@@ -309,7 +326,7 @@ export const BarPage: React.FC = () => {
 
       {userIsAdmin && activeTab === 'historique-produits' && <ProductHistory />}
 
-      {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
+      {(userIsAdmin || userIsCashier || userIsManager) && activeTab === 'caisse' && (
         <CaisseManager
           module="bar"
           categories={['Ventes Bar', 'Stock', 'Personnel', 'Événement', 'Autre']}

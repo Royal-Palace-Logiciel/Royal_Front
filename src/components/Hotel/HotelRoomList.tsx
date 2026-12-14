@@ -44,9 +44,18 @@ interface RoomListProps {
   onViewEquipment?: (room: Room) => void;
   onViewHousekeeping?: (room: Room) => void;
   onViewMaintenance?: (room: Room) => void;
+  allowedRoomActions?: ReadonlyArray<'equipment' | 'maintenance' | 'housekeeping'>;
 }
 
-export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTrigger, onViewEquipment, onViewHousekeeping, onViewMaintenance }) => {
+export const RoomList: React.FC<RoomListProps> = ({
+  onEdit,
+  onDelete,
+  refreshTrigger,
+  onViewEquipment,
+  onViewHousekeeping,
+  onViewMaintenance,
+  allowedRoomActions = ['equipment', 'maintenance', 'housekeeping'],
+}) => {
   const {
     rooms,
     loading,
@@ -319,13 +328,14 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
 
   // Gestion du clic sur une chambre - ouvrir le modal de navigation
   const handleRoomClick = (room: Room) => {
+    if (allowedRoomActions.length === 0) return;
     setNavigationRoom(room);
     setIsNavigationModalOpen(true);
   };
 
   // Gestion de la navigation vers les différentes sections
   const handleNavigation = (destination: 'equipment' | 'maintenance' | 'housekeeping') => {
-    if (!navigationRoom) return;
+    if (!navigationRoom || !allowedRoomActions.includes(destination)) return;
 
     switch (destination) {
       case 'equipment':
@@ -505,16 +515,16 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
               return (
                 <div
                   key={room.id}
-                  className="card card-gold-hover p-5 cursor-pointer"
-                  onClick={() => handleRoomClick(room)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(event) => {
+                  className={`card card-gold-hover p-5 ${allowedRoomActions.length ? 'cursor-pointer' : ''}`}
+                  onClick={allowedRoomActions.length ? () => handleRoomClick(room) : undefined}
+                  role={allowedRoomActions.length ? 'button' : undefined}
+                  tabIndex={allowedRoomActions.length ? 0 : undefined}
+                  onKeyDown={allowedRoomActions.length ? (event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
                       handleRoomClick(room);
                     }
-                  }}
+                  } : undefined}
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
@@ -687,29 +697,35 @@ export const RoomList: React.FC<RoomListProps> = ({ onEdit, onDelete, refreshTri
               </p>
 
               <div className="space-y-3">
-                <button
-                  onClick={() => handleNavigation('equipment')}
-                  className="w-full px-4 py-3 rounded-lg border border-base hover:bg-accent/10 transition-colors flex items-center gap-3"
-                >
-                  <Settings size={20} className="text-accent" />
-                  <span className="text-primary font-medium">Équipement</span>
-                </button>
+                {allowedRoomActions.includes('equipment') && (
+                  <button
+                    onClick={() => handleNavigation('equipment')}
+                    className="w-full px-4 py-3 rounded-lg border border-base hover:bg-accent/10 transition-colors flex items-center gap-3"
+                  >
+                    <Settings size={20} className="text-accent" />
+                    <span className="text-primary font-medium">Équipement</span>
+                  </button>
+                )}
 
-                <button
-                  onClick={() => handleNavigation('maintenance')}
-                  className="w-full px-4 py-3 rounded-lg border border-base hover:bg-danger/10 transition-colors flex items-center gap-3"
-                >
-                  <Wrench size={20} className="text-danger" />
-                  <span className="text-primary font-medium">Maintenance</span>
-                </button>
+                {allowedRoomActions.includes('maintenance') && (
+                  <button
+                    onClick={() => handleNavigation('maintenance')}
+                    className="w-full px-4 py-3 rounded-lg border border-base hover:bg-danger/10 transition-colors flex items-center gap-3"
+                  >
+                    <Wrench size={20} className="text-danger" />
+                    <span className="text-primary font-medium">Maintenance</span>
+                  </button>
+                )}
 
-                <button
-                  onClick={() => handleNavigation('housekeeping')}
-                  className="w-full px-4 py-3 rounded-lg border border-base hover:bg-info/10 transition-colors flex items-center gap-3"
-                >
-                  <Brush size={20} className="text-info" />
-                  <span className="text-primary font-medium">Ménage</span>
-                </button>
+                {allowedRoomActions.includes('housekeeping') && (
+                  <button
+                    onClick={() => handleNavigation('housekeeping')}
+                    className="w-full px-4 py-3 rounded-lg border border-base hover:bg-info/10 transition-colors flex items-center gap-3"
+                  >
+                    <Brush size={20} className="text-info" />
+                    <span className="text-primary font-medium">Ménage</span>
+                  </button>
+                )}
               </div>
 
               <div className="mt-6">

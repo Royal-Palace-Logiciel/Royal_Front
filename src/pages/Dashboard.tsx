@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useHDA } from '../context/HDAContext';
 import { StatCard } from '../components/UI';
 import { formatCurrency } from '../utils/data';
-import { StockItem } from '../types';
-import financeService, { FinancialStats, FinancialTransaction, isFinancialInflow } from '../services/finance.service';
+import financeService, { FinancialStats, FinancialTransaction, MonthlyDepartmentReport, isFinancialInflow } from '../services/finance.service';
 import api from '../lib/api';
 import {
   DollarSign, TrendingUp, TrendingDown, Package,
@@ -42,23 +40,13 @@ const normalizeModule = (module?: string) => {
   return normalized;
 };
 
-// Revenue data for dashboard charts - hébergement removed from display as module is disabled
-// Historical hébergement data is preserved in backend but not shown in UI
-const revenueData = [
-  { mois: 'Jan', hotel: 38000, restaurant: 28000, bar: 18000 },
-  { mois: 'Fév', hotel: 42000, restaurant: 31000, bar: 22000 },
-  { mois: 'Mar', hotel: 48000, restaurant: 35000, bar: 25000 },
-  { mois: 'Avr', hotel: 55000, restaurant: 40000, bar: 28000 },
-  { mois: 'Mai', hotel: 52000, restaurant: 38000, bar: 26000 },
-  { mois: 'Jun', hotel: 68000, restaurant: 48000, bar: 34000 },
-];
-
 const COLORS = ['#d4a847', '#c4953a', '#e8c86a', '#f5e4a0'];
 
 export const Dashboard: React.FC = () => {
-  const { state } = useHDA();
   const [financialStats, setFinancialStats] = useState<FinancialStats>(EMPTY_FINANCIAL_STATS);
   const [recentTransactions, setRecentTransactions] = useState<FinancialTransaction[]>([]);
+  const [revenueData, setRevenueData] = useState<Array<Record<string, string | number>>>([]);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [liveStocks, setLiveStocks] = useState<{
     bar: ModuleStockItem[];
     restaurant: ModuleStockItem[];
@@ -71,15 +59,48 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     const loadDashboardData = async () => {
+      const currentYear = new Date().getFullYear();
       try {
-        const [summary, transactions] = await Promise.all([
-          financeService.getFinancialStats(),
+        const [summaryResponse, transactions, currentYearResponse, previousYearResponse] = await Promise.all([
+          api.get('/api/finance/summary'),
           financeService.getTransactions({ include_closed: true }),
+          api.get('/api/finance/reports/monthly', { params: { year: currentYear } }),
+          api.get('/api/finance/reports/monthly', { params: { year: currentYear - 1 } }),
         ]);
+        const summary = summaryResponse.data?.data as FinancialStats | undefined;
+        const currentYearReports = currentYearResponse.data?.data as MonthlyDepartmentReport[] | undefined;
+        const previousYearReports = previousYearResponse.data?.data as MonthlyDepartmentReport[] | undefined;
+        if (!summary || !Array.isArray(currentYearReports) || !Array.isArray(previousYearReports)) {
+          throw new Error('Réponse financière invalide.');
+        }
+
         setFinancialStats(summary);
         setRecentTransactions(transactions.slice(0, 6));
+        const reports = [...previousYearReports, ...currentYearReports];
+        const months = Array.from({ length: 6 }, (_, index) => {
+          const date = new Date(currentYear, new Date().getMonth() - 5 + index, 1);
+          const entry: Record<string, string | number> = {
+            mois: date.toLocaleDateString('fr-FR', { month: 'short' }),
+            hotel: 0,
+            restaurant: 0,
+            bar: 0,
+            spa: 0,
+          };
+          reports
+            .filter((report) => Number(report.year) === date.getFullYear() && Number(report.month) === date.getMonth() + 1)
+            .forEach((report) => {
+              const department = normalizeModule(report.department);
+              if (department in entry && department !== 'mois') {
+                entry[department] = Number(entry[department]) + Number(report.ca || 0);
+              }
+            });
+          return entry;
+        });
+        setRevenueData(months);
+        setDashboardError(null);
       } catch (err) {
         console.error('Erreur chargement finances dashboard:', err);
+        setDashboardError('Les données financières du tableau de bord n’ont pas pu être chargées.');
       }
 
       // Récupérer dynamiquement les stocks depuis les APIs backend si disponibles
@@ -93,6 +114,9 @@ export const Dashboard: React.FC = () => {
         const barData = barRes.status === 'fulfilled' ? (barRes.value.data?.data || barRes.value.data || []) : [];
         const restData = restRes.status === 'fulfilled' ? (restRes.value.data?.data || restRes.value.data || []) : [];
         const hotelData = hotelRes.status === 'fulfilled' ? (hotelRes.value.data?.data || hotelRes.value.data || []) : [];
+        if ([barRes, restRes, hotelRes].some((result) => result.status === 'rejected')) {
+          setDashboardError((current) => current || 'Certains stocks n’ont pas pu être chargés depuis le serveur.');
+        }
 
         setLiveStocks({
           bar: Array.isArray(barData) && barData.length > 0
@@ -140,9 +164,10 @@ export const Dashboard: React.FC = () => {
         });
       } catch (err) {
         console.error('Erreur chargement stocks live:', err);
+        setDashboardError((current) => current || 'Les stocks n’ont pas pu être chargés depuis le serveur.');
       }
     };
-    loadDashboardData();
+    void loadDashboardData();
   }, []);
 
   const moduleSummary = (module: string) => financialStats.modules
@@ -162,14 +187,9 @@ export const Dashboard: React.FC = () => {
   const bar = moduleSummary('bar');
   const spa = moduleSummary('spa');
 
-  // ==================== SOURCES DE DONNÉES PAR MODULE ====================
-  const contextBarItems = state.stockItems.filter(s => s.module === 'bar');
-  const contextRestaurantItems = state.stockItems.filter(s => s.module === 'restaurant');
-  const contextHotelItems = state.stockItems.filter(s => s.module === 'hotel' || s.module === 'hebergement');
-
-  const barItems: (ModuleStockItem | StockItem)[] = liveStocks.bar.length > 0 ? liveStocks.bar : contextBarItems;
-  const restaurantItems: (ModuleStockItem | StockItem)[] = liveStocks.restaurant.length > 0 ? liveStocks.restaurant : contextRestaurantItems;
-  const hotelItems: (ModuleStockItem | StockItem)[] = liveStocks.hotel.length > 0 ? liveStocks.hotel : contextHotelItems;
+  const barItems = liveStocks.bar;
+  const restaurantItems = liveStocks.restaurant;
+  const hotelItems = liveStocks.hotel;
 
   // ==================== FORMULE DE CALCUL DE LA VALEUR DU STOCK ====================
   // Pour chaque article : quantité restante (stock) * prix unitaire
@@ -191,7 +211,7 @@ export const Dashboard: React.FC = () => {
   const totalStockValue = barStockValue + restaurantStockValue + hotelStockValue;
 
   // Liste consolidée pour les alertes de stock
-  const allStockItems: (ModuleStockItem | StockItem)[] = [...barItems, ...restaurantItems, ...hotelItems];
+  const allStockItems: ModuleStockItem[] = [...barItems, ...restaurantItems, ...hotelItems];
   const stockAlerts = allStockItems.filter(s => s.status && s.status !== 'disponible').length;
   const displayAlertItems = allStockItems.filter(s => s.status && s.status !== 'disponible').slice(0, 6);
 
@@ -237,6 +257,11 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="w-full space-y-8">
+      {dashboardError && (
+        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          {dashboardError}
+        </div>
+      )}
       {/* Hero Stats */}
       <div className="w-full">
         <div className="mb-6">
@@ -294,8 +319,8 @@ export const Dashboard: React.FC = () => {
         >
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-primary font-semibold">Entrées et sorties par module</h3>
-              <p className="text-muted text-sm">Données issues du grand livre financier</p>
+              <h3 className="text-primary font-semibold">Revenus mensuels par module</h3>
+              <p className="text-muted text-sm">Données issues des rapports financiers</p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-accent)', fontSize: '14px', fontWeight: 600 }}>
               <TrendingUp size={16} />
@@ -304,13 +329,15 @@ export const Dashboard: React.FC = () => {
           </div>
           <div className="w-full h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={moduleCards}>
+              <BarChart data={revenueData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="label" tick={{ fill: 'var(--color-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="mois" tick={{ fill: 'var(--color-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: 'var(--color-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v/1000).toFixed(0)}k MGA`} />
                 <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="entrees" name="Entrées" fill="#4ade80" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="sorties" name="Sorties" fill="#f87171" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="hotel" name="Hôtel" fill="#d4a847" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="restaurant" name="Restaurant" fill="#c4953a" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="bar" name="Bar" fill="#e8c86a" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="spa" name="SPA" fill="#f5e4a0" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

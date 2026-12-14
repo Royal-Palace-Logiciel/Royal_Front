@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BarActionButton } from './BarActionButton';
-import type { BarCommande, BarTable, BarProduct } from '../../types/bar.type';
+import type { BarCommande, BarTable, BarProduct, BarPaymentAllocation, BarPaymentMethod, BarOrderPayment } from '../../types/bar.type';
 import { formatCurrency } from '../../utils/data';
 import { escapeHtml, printThermal, thermalHeader } from '../../utils/thermalPrint';
 import api from '../../lib/api';
@@ -20,9 +20,47 @@ interface Props {
   onUpdateCommande?: (commande: { id: number; client: string; table: number; nombre_personnes: number; moyen_paiement: NonNullable<BarCommande['moyen_paiement']>; observation?: string; items: BarCommande['items']; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean }) => Promise<void> | void;
   onDeleteCommande?: (id: number) => Promise<void> | void;
   onUpdateStatut?: (id: number, statut: BarCommande['statut'], moyenPaiement?: NonNullable<BarCommande['moyen_paiement']>) => Promise<void> | void;
+  onPayment?: (id: number, methods: BarPaymentAllocation[]) => Promise<{ paiements: BarOrderPayment[] }> | { paiements: BarOrderPayment[] };
   cocktails?: BarProduct[];
   stockMap?: Record<number, { quantite: number; unite: string }>;
 }
+
+interface BarPaymentDraft {
+  moyen_paiement: Exclude<BarPaymentMethod, 'MULTI'>;
+  montant: string;
+  autoFill?: boolean;
+}
+
+const BAR_PAYMENT_OPTIONS: Array<{ value: BarPaymentDraft['moyen_paiement']; label: string }> = [
+  { value: 'ESPECES', label: 'Espèces' },
+  { value: 'CREDIT', label: 'Crédit' },
+  { value: 'TPE', label: 'TPE' },
+  { value: 'ORANGE_MONEY', label: 'Orange Money' },
+  { value: 'MVOLA', label: 'MVola' },
+  { value: 'GRATUIT', label: 'Gratuit' },
+];
+
+const amountToCents = (amount: string | number) => Math.round((Number(amount) + Number.EPSILON) * 100);
+
+const getBarOrderTotal = (order: BarCommande) => {
+  const total = Number(order.total);
+  if (Number.isFinite(total) && total > 0) return total;
+  return (order.items || []).reduce((sum, item) => sum + Number(item.prix || 0) * Number(item.quantite || 0), 0);
+};
+
+const updateAutoFilledBarAmount = (allocations: BarPaymentDraft[], totalCents: number) => {
+  const autoIndex = allocations.findIndex((allocation) => allocation.autoFill);
+  if (autoIndex < 0) return allocations;
+  const allocatedElsewhere = allocations.reduce((sum, allocation, index) => {
+    if (index === autoIndex) return sum;
+    const cents = amountToCents(allocation.montant);
+    return sum + (Number.isFinite(cents) ? cents : 0);
+  }, 0);
+  const remainingCents = Math.max(0, totalCents - allocatedElsewhere);
+  return allocations.map((allocation, index) => (
+    index === autoIndex ? { ...allocation, montant: String(remainingCents / 100) } : allocation
+  ));
+};
 
 const statusClasses: Record<string, { label: string; variant: string }> = {
   'En attente': { label: 'En attente', variant: 'warning' },
@@ -54,6 +92,7 @@ export const BarCommandeView: React.FC<Props> = ({
   onUpdateCommande,
   onDeleteCommande,
   onUpdateStatut,
+  onPayment,
   cocktails = [],
   stockMap = {}
 }) => {
@@ -86,7 +125,8 @@ export const BarCommandeView: React.FC<Props> = ({
   const [selectedLocation, setSelectedLocation] = useState<OrderLocationOption | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentOrder, setPaymentOrder] = useState<BarCommande | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<NonNullable<BarCommande['moyen_paiement']>>('ESPECES');
+  const [paymentAllocations, setPaymentAllocations] = useState<BarPaymentDraft[]>([]);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isEditingOrder, setIsEditingOrder] = useState(false);
   const [editingOrderId, setEditingOrderId] = useState<number | null>(null);
   const [selectedItems, setSelectedItems] = useState<BarCommande['items']>([]);
@@ -99,6 +139,31 @@ export const BarCommandeView: React.FC<Props> = ({
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<BarCommande | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const paymentTotal = paymentOrder ? getBarOrderTotal(paymentOrder) : 0;
+  const paymentTotalCents = amountToCents(paymentTotal);
+  const paymentAllocatedCents = paymentAllocations.reduce((sum, allocation) => {
+    const cents = amountToCents(allocation.montant);
+    return sum + (Number.isFinite(cents) ? cents : 0);
+  }, 0);
+  const paymentRemainingCents = paymentTotalCents - paymentAllocatedCents;
+  const getMaxPaymentAllocationCents = (allocationIndex: number) => {
+    const allocatedElsewhere = paymentAllocations.reduce((sum, allocation, index) => {
+      if (index === allocationIndex) return sum;
+      const cents = amountToCents(allocation.montant);
+      return sum + (Number.isFinite(cents) ? cents : 0);
+    }, 0);
+    return Math.max(0, paymentTotalCents - allocatedElsewhere);
+  };
+  const paymentAllocationsValid = paymentAllocations.length > 0
+    && paymentTotalCents > 0
+    && paymentAllocatedCents > 0
+    && paymentAllocations.every((allocation) => (
+      BAR_PAYMENT_OPTIONS.some((option) => option.value === allocation.moyen_paiement)
+      && Number.isFinite(Number(allocation.montant))
+      && amountToCents(allocation.montant) > 0
+    ))
+    && new Set(paymentAllocations.map((allocation) => allocation.moyen_paiement)).size === paymentAllocations.length
+    && paymentAllocatedCents === paymentTotalCents;
 
   const resolveReservationClientLabel = (reservation: any) => {
     const firstName = String(reservation?.client?.prenom ?? reservation?.client_prenom ?? reservation?.prenom ?? '').trim();
@@ -544,30 +609,42 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleOpenPaymentModal = (commande: BarCommande) => {
     if (isChambreOrder(commande)) return;
     setPaymentOrder(commande);
-    setPaymentMethod(commande.moyen_paiement || 'ESPECES');
+    const initialMethod = BAR_PAYMENT_OPTIONS.some((option) => option.value === commande.moyen_paiement)
+      ? commande.moyen_paiement as BarPaymentDraft['moyen_paiement']
+      : 'ESPECES';
+    setPaymentAllocations([{ moyen_paiement: initialMethod, montant: '' }]);
+    setPaymentError(null);
     setIsPaymentModalOpen(true);
   };
 
   const handleConfirmPayment = async () => {
     if (!paymentOrder || isChambreOrder(paymentOrder)) return;
 
-    setIsPaymentModalOpen(false);
+    if (!paymentAllocationsValid) return;
     try {
       setUpdatingId(paymentOrder.id);
-      if (onUpdateStatut) {
-        await onUpdateStatut(paymentOrder.id, 'Encaissée', paymentMethod);
-      } else {
-        await barService.updateBarOrderStatus(paymentOrder.id, 'ENCAISSEE', paymentMethod);
-      }
-      setLocalCommandes((prev) => prev.map((cmd) => cmd.id === paymentOrder.id ? { ...cmd, statut: 'Encaissée', moyen_paiement: paymentMethod } : cmd));
+      setPaymentError(null);
+      const methods = paymentAllocations.map((allocation) => ({
+        moyen_paiement: allocation.moyen_paiement,
+        montant: Number(allocation.montant),
+      }));
+      const result = onPayment
+        ? await onPayment(paymentOrder.id, methods)
+        : await barService.processBarOrderPayment(paymentOrder.id, methods);
+      const paymentMethod = methods.length > 1 ? 'MULTI' : methods[0].moyen_paiement;
+      setLocalCommandes((prev) => prev.map((cmd) => cmd.id === paymentOrder.id
+        ? { ...cmd, statut: 'Encaissée', moyen_paiement: paymentMethod, paiements: result.paiements }
+        : cmd));
       setFeedback({ type: 'success', message: 'Commande encaissée avec succès.' });
+      setIsPaymentModalOpen(false);
+      setPaymentOrder(null);
+      setPaymentAllocations([]);
     } catch (error: any) {
       console.error('Erreur encaissement commande bar:', error);
-      const errorMsg = error?.response?.data?.message || error?.response?.data?.error || error?.message || "La commande n'a pas pu être encaissée.";
-      setFeedback({ type: 'error', message: errorMsg });
+      const errorMsg = error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || "La commande n'a pas pu être encaissée.";
+      setPaymentError(errorMsg);
     } finally {
       setUpdatingId(null);
-      setPaymentOrder(null);
     }
   };
 
@@ -578,6 +655,24 @@ export const BarCommandeView: React.FC<Props> = ({
 
     const printed = printThermal(`Commande #${commande.id}`, `${thermalHeader(`Commande Bar #${commande.id}`)}<p><strong>Client :</strong> ${escapeHtml(commande.client)}</p><p><strong>Table :</strong> ${escapeHtml(tableName)}</p><div class="sep"></div>${items}<div class="row total"><span>TOTAL</span><span>${escapeHtml(formatCurrency(commande.total))}</span></div><div class="footer"><p>Merci de votre visite</p></div>`);
     if (!printed) setFeedback({ type: 'error', message: 'Autorisez les fenetres pop-up pour imprimer la commande.' });
+  };
+
+  const handlePrintPaymentInvoice = (commande: BarCommande, payment: BarOrderPayment) => {
+    const tableName = tables.find((tableItem) => tableItem.id === commande.table)?.numero || `Table ${commande.table}`;
+    const issuedAt = payment.created_at ? new Date(payment.created_at).toLocaleString('fr-FR') : '—';
+    const printed = printThermal(`Facture Bar #${payment.invoice_id}`, `
+      ${thermalHeader(`Facture #${payment.invoice_id}`, ['Royal Palace — Bar & Lounge'])}
+      <p>Commande : #${escapeHtml(commande.id)}</p>
+      <p>Date : ${escapeHtml(issuedAt)}</p>
+      <p>Table : ${escapeHtml(tableName)}</p>
+      ${commande.client ? `<p>Client : ${escapeHtml(commande.client)}</p>` : ''}
+      <div class="sep"></div>
+      <div class="row"><span>Total commande</span><span>${escapeHtml(formatCurrency(getBarOrderTotal(commande)))}</span></div>
+      <div class="row"><span>Mode de paiement</span><span>${escapeHtml(payment.moyen_paiement.replace(/_/g, ' '))}</span></div>
+      <div class="row total"><span>Montant payé</span><span>${escapeHtml(formatCurrency(payment.montant))}</span></div>
+      <div class="footer"><p>Facture de paiement #${escapeHtml(payment.invoice_id)}</p><p>Merci de votre visite</p></div>
+    `);
+    if (!printed) setFeedback({ type: 'error', message: 'Autorisez les fenêtres pop-up pour imprimer la facture.' });
   };
 
   const formatCommandeDate = (value?: string) => {
@@ -629,7 +724,7 @@ export const BarCommandeView: React.FC<Props> = ({
             <div>
               <p className="font-semibold text-primary">{commande.client}</p>
               <p className="text-xs text-slate-500">{commande.nombre_personnes || 1} pers.</p>
-              <p className="text-[11px] text-accent">{commande.moyen_paiement === 'TPE' ? 'TPE' : commande.moyen_paiement === 'CREDIT' ? 'Crédit' : commande.moyen_paiement === 'ORANGE_MONEY' ? 'Orange Money' : commande.moyen_paiement === 'MVOLA' ? 'MVola' : commande.moyen_paiement === 'GRATUIT' ? 'Gratuit' : 'Espèces'}</p>
+              <p className="text-[11px] text-accent">{commande.moyen_paiement === 'MULTI' ? 'Paiement multiple' : commande.moyen_paiement === 'TPE' ? 'TPE' : commande.moyen_paiement === 'CREDIT' ? 'Crédit' : commande.moyen_paiement === 'ORANGE_MONEY' ? 'Orange Money' : commande.moyen_paiement === 'MVOLA' ? 'MVola' : commande.moyen_paiement === 'GRATUIT' ? 'Gratuit' : 'Espèces'}</p>
             </div>
           </div>
         );
@@ -735,6 +830,18 @@ export const BarCommandeView: React.FC<Props> = ({
                 {isUpdating ? '...' : 'Encaisser'}
               </BarActionButton>
             )}
+            {commande.paiements?.map((payment) => (
+              <BarActionButton
+                key={payment.payment_id}
+                styled
+                size="sm"
+                variant="secondary"
+                icon={<Printer size={14} />}
+                onClick={() => handlePrintPaymentInvoice(commande, payment)}
+              >
+                Facture #{payment.invoice_id}
+              </BarActionButton>
+            ))}
             <BarActionButton styled size="sm" variant="secondary" icon={<Printer size={14} />} onClick={() => handlePrintCommande(commande)}>Imprimer</BarActionButton>
             {canDeleteCommande && (
               <BarActionButton styled size="sm" variant="danger" icon={<XCircle size={14} />} onClick={() => handleRequestDeleteCommande(commande)} disabled={deletingId === commande.id} title="Supprimer la commande">
@@ -1034,25 +1141,157 @@ export const BarCommandeView: React.FC<Props> = ({
         </form>
       </Modal>
 
-      <Modal isOpen={isPaymentModalOpen} onClose={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }} title={`Encaisser la commande #${paymentOrder?.id ?? ''}`} size="sm">
+      <Modal
+        isOpen={isPaymentModalOpen}
+        onClose={() => {
+          if (updatingId !== paymentOrder?.id) {
+            setIsPaymentModalOpen(false);
+            setPaymentOrder(null);
+            setPaymentAllocations([]);
+            setPaymentError(null);
+          }
+        }}
+        title={`Encaisser la commande #${paymentOrder?.id ?? ''}`}
+        size="md"
+      >
         <div className="space-y-4">
-          <p className="text-sm text-secondary">Choisissez le mode de paiement pour confirmer cette commande.</p>
-          <Select
-            label="Mode de paiement"
-            value={paymentMethod}
-            onChange={(event) => setPaymentMethod(event.target.value as NonNullable<BarCommande['moyen_paiement']>)}
-            options={[
-              { value: 'ESPECES', label: 'Espèces' },
-              { value: 'CREDIT', label: 'Crédit' },
-              { value: 'TPE', label: 'TPE' },
-              { value: 'ORANGE_MONEY', label: 'Orange Money' },
-              { value: 'MVOLA', label: 'MVola' },
-              { value: 'GRATUIT', label: 'Gratuit' },
-            ]}
-          />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded-lg border border-base bg-surface-2 px-3 py-2">
+              <p className="text-xs text-secondary">Total de la commande</p>
+              <p className="mt-1 font-semibold text-primary">{formatCurrency(paymentTotal)}</p>
+            </div>
+            <div className="rounded-lg border border-base bg-surface-2 px-3 py-2">
+              <p className="text-xs text-secondary">Réparti</p>
+              <p className="mt-1 font-semibold text-primary">{formatCurrency(paymentAllocatedCents / 100)}</p>
+            </div>
+            <div className={`rounded-lg border px-3 py-2 ${paymentRemainingCents < 0 ? 'border-red-500/30 bg-red-500/10' : 'border-base bg-surface-2'}`}>
+              <p className="text-xs text-secondary">{paymentRemainingCents < 0 ? 'Trop-perçu' : 'Reste à payer'}</p>
+              <p className={`mt-1 font-semibold ${paymentRemainingCents < 0 ? 'text-red-400' : 'text-primary'}`}>
+                {formatCurrency(Math.abs(paymentRemainingCents) / 100)}
+              </p>
+            </div>
+          </div>
+          <p className="text-sm text-secondary">Répartissez le paiement entre un ou plusieurs modes.</p>
+          {paymentTotalCents <= 0 && (
+            <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+              Le total de cette commande est indisponible. L’encaissement est bloqué.
+            </div>
+          )}
+          {paymentError && (
+            <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-300">{paymentError}</div>
+          )}
+          <div className="space-y-3">
+            {paymentAllocations.map((allocation, index) => (
+              <div key={index} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                <Select
+                  label={`Mode ${index + 1}`}
+                  value={allocation.moyen_paiement}
+                  onChange={(event) => {
+                    const value = event.target.value as BarPaymentDraft['moyen_paiement'];
+                    setPaymentAllocations((current) => current.map((item, itemIndex) => (
+                      itemIndex === index ? { ...item, moyen_paiement: value } : item
+                    )));
+                    setPaymentError(null);
+                  }}
+                  options={BAR_PAYMENT_OPTIONS.filter((option) => (
+                    option.value === allocation.moyen_paiement
+                    || !paymentAllocations.some((item, itemIndex) => (
+                      itemIndex !== index && item.moyen_paiement === option.value
+                    ))
+                  ))}
+                />
+                <Input
+                  label="Montant"
+                  type="number"
+                  min="0"
+                  max={getMaxPaymentAllocationCents(index) / 100}
+                  step="0.01"
+                  value={allocation.montant}
+                  onChange={(event) => {
+                    const rawValue = event.target.value;
+                    const maxAmount = getMaxPaymentAllocationCents(index) / 100;
+                    const value = rawValue === ''
+                      ? ''
+                      : String(Math.min(maxAmount, Math.max(0, Number(rawValue))));
+                    setPaymentAllocations((current) => updateAutoFilledBarAmount(
+                      current.map((item, itemIndex) => (
+                        itemIndex === index ? { ...item, montant: value, autoFill: false } : item
+                      )),
+                      paymentTotalCents
+                    ));
+                    setPaymentError(null);
+                  }}
+                />
+                <BarActionButton
+                  styled
+                  variant="danger"
+                  type="button"
+                  onClick={() => setPaymentAllocations((current) => updateAutoFilledBarAmount(
+                    current.filter((_, itemIndex) => itemIndex !== index),
+                    paymentTotalCents
+                  ))}
+                  disabled={paymentAllocations.length === 1 || updatingId === paymentOrder?.id}
+                  aria-label={`Supprimer le mode de paiement ${index + 1}`}
+                >
+                  <XCircle size={16} />
+                </BarActionButton>
+              </div>
+            ))}
+            {BAR_PAYMENT_OPTIONS.some((option) => !paymentAllocations.some((item) => item.moyen_paiement === option.value)) && (
+              <BarActionButton
+                styled
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  const nextMethod = BAR_PAYMENT_OPTIONS.find((option) => (
+                    !paymentAllocations.some((item) => item.moyen_paiement === option.value)
+                  ));
+                  if (nextMethod) {
+                    setPaymentAllocations((current) => {
+                      const allocatedCents = current.reduce((sum, item) => {
+                        const cents = amountToCents(item.montant);
+                        return sum + (Number.isFinite(cents) ? cents : 0);
+                      }, 0);
+                      const remainingCents = Math.max(0, paymentTotalCents - allocatedCents);
+                      return [
+                        ...current.map((item) => ({ ...item, autoFill: false })),
+                        { moyen_paiement: nextMethod.value, montant: String(remainingCents / 100), autoFill: true },
+                      ];
+                    });
+                  }
+                }}
+                disabled={updatingId === paymentOrder?.id}
+              >
+                <Plus size={16} /> Ajouter un mode
+              </BarActionButton>
+            )}
+          </div>
+          <p className={`text-sm ${paymentTotalCents > 0 && paymentAllocatedCents === paymentTotalCents ? 'text-emerald-400' : paymentAllocatedCents > paymentTotalCents ? 'text-red-400' : 'text-amber-400'}`}>
+            {paymentTotalCents <= 0
+              ? 'Total de commande indisponible.'
+              : paymentAllocatedCents === paymentTotalCents && paymentAllocatedCents > 0
+                ? 'La répartition correspond au total de la commande.'
+                : paymentAllocatedCents > paymentTotalCents
+                  ? `Le montant dépasse le total de ${formatCurrency((paymentAllocatedCents - paymentTotalCents) / 100)}.`
+                  : `Reste à répartir : ${formatCurrency(Math.max(0, paymentRemainingCents) / 100)}.`}
+          </p>
           <div className="flex gap-3 pt-2">
-            <BarActionButton styled variant="secondary" type="button" onClick={() => { setIsPaymentModalOpen(false); setPaymentOrder(null); }} className="flex-1">Annuler</BarActionButton>
-            <BarActionButton styled type="button" onClick={() => void handleConfirmPayment()} disabled={updatingId === paymentOrder?.id} className="flex-1">
+            <BarActionButton
+              styled
+              variant="secondary"
+              type="button"
+              onClick={() => {
+                setIsPaymentModalOpen(false);
+                setPaymentOrder(null);
+                setPaymentAllocations([]);
+                setPaymentError(null);
+              }}
+              disabled={updatingId === paymentOrder?.id}
+              className="flex-1"
+            >
+              Annuler
+            </BarActionButton>
+            <BarActionButton styled type="button" onClick={() => void handleConfirmPayment()} disabled={updatingId === paymentOrder?.id || !paymentAllocationsValid} className="flex-1">
               <CheckCircle2 size={16} />
               {updatingId === paymentOrder?.id ? 'Confirmation...' : 'Confirmer'}
             </BarActionButton>

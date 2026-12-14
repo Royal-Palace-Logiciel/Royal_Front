@@ -6,6 +6,8 @@ import type {
   BarProduct,
   BarStockItem,
   BarPaymentMethod,
+  BarPaymentAllocation,
+  BarOrderPayment,
   ProductHistoryItem,
   BarEquipment,
 } from '../types/bar.type';
@@ -107,7 +109,7 @@ export const getBarLatestTransaction = (productId: number) =>
 export const getBarTransactions = () =>
   get<{ id: number; order_id?: number | null; table_id?: number | null; product_id: number; quantite: number; prix_unitaire: number; montant: number; created_at: string; nom: string; categorie: string }[]>('/transactions');
 
-type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; observation?: string; statut: string; total: number; created_at?: string; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ nom: string; quantite: number; prix: number }> };
+type BarOrderResponse = { id: number; client: string; table: number; nombre_personnes?: number; moyen_paiement?: BarPaymentMethod; paiements?: BarOrderPayment[]; observation?: string; statut: string; total: number; created_at?: string; cloture_at?: string; hotel_reservation_id?: number | null; room_id?: number | null; room_guest_name?: string | null; room_account_paid?: boolean; items: Array<{ nom: string; quantite: number; prix: number }> };
 export type BarOrderStatus = 'EN_ATTENTE' | 'EN_PREPARATION' | 'PRETE' | 'SERVIE' | 'ENCAISSEE';
 
 export const getBarOrders = async () => {
@@ -144,6 +146,18 @@ export const deleteBarOrder = (id: number) => remove<{ message: string }>('/orde
 export const closeAllBarOrders = (order_ids: number[]) => post<{ closed_orders: number; archived: boolean }>('/orders/close-all', { order_ids });
 export const updateBarOrderStatus = (id: number, statut: BarOrderStatus, moyen_paiement?: BarPaymentMethod) =>
   put<BarOrderResponse>('/orders/' + id + '/status', { statut, moyen_paiement });
+export type BarOrderPaymentResult = {
+  id: number;
+  statut: string;
+  montant: number;
+  moyen_paiement: BarPaymentMethod;
+  paiements: BarOrderPayment[];
+  alreadyPaid: boolean;
+};
+export const processBarOrderPayment = async (id: number, modes_paiement: BarPaymentAllocation[]): Promise<BarOrderPaymentResult> => {
+  const response = await post<BarOrderPaymentResult | { data: BarOrderPaymentResult }>(`/orders/${id}/payments`, { modes_paiement });
+  return response && typeof response === 'object' && 'data' in response ? response.data : response;
+};
 
 // ==================== HISTORIQUE PRODUITS ====================
 
@@ -167,7 +181,7 @@ const barService = {
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
   getBarOrders, getBarHistory, getBarDailyReport, saveBarDailyReport,
-  createBarOrder, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus,
+  createBarOrder, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus, processBarOrderPayment,
   getProductHistory,
 };
 

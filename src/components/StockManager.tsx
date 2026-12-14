@@ -640,11 +640,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     heure: o.heure || o.createdAt || new Date().toISOString()
   }));
 
-  // Exclure les données factices/par défaut du state initial
-  const dummyDescriptions = ['Service dîner gala', 'Déjeuner groupe - 15 couverts', 'Approvisionnement fruits de mer'];
-  const manualTransactions = (state.transactions || []).filter((t: any) => 
-    t.module === 'restaurant' && !dummyDescriptions.includes(t.description)
-  );
+  const manualTransactions = (state.transactions || []).filter((t: any) => t.module === 'restaurant');
 
   // Combinaison et tri pour afficher les plus récents en premier (pile/file descendants)
   const allRestaurantTransactions = [...orderTransactions, ...manualTransactions].sort((a: any, b: any) => {
@@ -686,6 +682,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       }
       setShowModal(false);
       setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
+      return;
+    }
+
+    if (!state.currentUser) {
+      setBackendError('Une session utilisateur est nécessaire pour enregistrer cette transaction.');
       return;
     }
 

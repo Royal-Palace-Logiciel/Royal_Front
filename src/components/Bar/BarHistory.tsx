@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import { getBarHistory } from '../../services/bar.service';
 import { formatCurrency } from '../../utils/data';
 import barService from '../../services/bar.service';
+import { escapeHtml, printThermal, thermalHeader } from '../../utils/thermalPrint';
 
 type CashHistoryOrder = {
   id: number;
@@ -13,8 +14,25 @@ type CashHistoryOrder = {
   total: number;
   observation?: string;
   moyen_paiement?: string;
+  paiements?: Array<{ payment_id: number; invoice_id: number; montant: number; moyen_paiement: string; created_at?: string }>;
   created_at?: string;
   cloture_at?: string;
+};
+
+const printHistoryInvoice = (order: CashHistoryOrder, payment: NonNullable<CashHistoryOrder['paiements']>[number]) => {
+  const issuedAt = payment.created_at ? new Date(payment.created_at).toLocaleString('fr-FR') : '—';
+  printThermal(`Facture Bar #${payment.invoice_id}`, `
+    ${thermalHeader(`Facture #${payment.invoice_id}`, ['Royal Palace — Bar & Lounge'])}
+    <p>Commande : #${escapeHtml(order.id)}</p>
+    <p>Date : ${escapeHtml(issuedAt)}</p>
+    <p>Emplacement : ${escapeHtml(cashLocation(order))}</p>
+    ${order.client ? `<p>Client : ${escapeHtml(order.client)}</p>` : ''}
+    <div class="sep"></div>
+    <div class="row"><span>Total commande</span><span>${escapeHtml(formatCurrency(order.total))}</span></div>
+    <div class="row"><span>Mode de paiement</span><span>${escapeHtml(payment.moyen_paiement.replace(/_/g, ' '))}</span></div>
+    <div class="row total"><span>Montant payé</span><span>${escapeHtml(formatCurrency(payment.montant))}</span></div>
+    <div class="footer"><p>Facture de paiement #${escapeHtml(payment.invoice_id)}</p><p>Merci de votre visite</p></div>
+  `);
 };
 
 type RoomChargeHistory = {
@@ -286,7 +304,41 @@ export const BarHistory: React.FC = () => {
         <div className="space-y-4">
           <div className="space-y-3">
             {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div><div><p className="font-semibold text-primary">{cashLocation(order)}</p><p className="mt-0.5 text-sm text-secondary">{order.client || 'Client non renseigné'}</p><p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p></div></div><div className="flex items-center justify-between gap-3 sm:justify-end"><strong className="text-lg text-accent">{formatCurrency(order.total)}</strong><BarActionButton type="button" onClick={() => void deleteArchivedOrder(order)} disabled={deletingOrderId === order.id} aria-label={`Supprimer la commande ${order.id}`} title="Supprimer la commande et corriger le stock et la caisse" className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"><Trash2 size={16} /></BarActionButton></div></div></article>
+              <article key={order.id} className="rounded-xl border border-base bg-surface p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div>
+                    <div>
+                      <p className="font-semibold text-primary">{cashLocation(order)}</p>
+                      <p className="mt-0.5 text-sm text-secondary">{order.client || 'Client non renseigné'}</p>
+                      <p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <strong className="mr-2 text-lg text-accent">{formatCurrency(order.total)}</strong>
+                    {order.paiements?.map((payment) => (
+                      <BarActionButton
+                        key={payment.payment_id}
+                        type="button"
+                        variant="secondary"
+                        onClick={() => printHistoryInvoice(order, payment)}
+                      >
+                        Facture #{payment.invoice_id}
+                      </BarActionButton>
+                    ))}
+                    <BarActionButton
+                      type="button"
+                      onClick={() => void deleteArchivedOrder(order)}
+                      disabled={deletingOrderId === order.id}
+                      aria-label={`Supprimer la commande ${order.id}`}
+                      title="Supprimer la commande et corriger le stock et la caisse"
+                      className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"
+                    >
+                      <Trash2 size={16} />
+                    </BarActionButton>
+                  </div>
+                </div>
+              </article>
             ))}
           </div>
 
