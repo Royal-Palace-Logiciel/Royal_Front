@@ -10,7 +10,6 @@ import { financeService } from '../../../services/finance.service';
 import { DataTable, Modal, Input, Select, Badge } from '../../UI';
 import { useHDA } from '../../../context/HDAContext';
 import AuthService from '../../../services/authService';
-import { isAdmin } from '../../../utils/permissions';
 import { formatCurrency } from '../../../utils/data';
 
 // ==================== TYPES ====================
@@ -318,7 +317,7 @@ const StockPanel: React.FC = () => {
   };
 
   const currentUser = AuthService.getCurrentUser();
-  const userIsAdmin = isAdmin(currentUser);
+  const userCanManageStock = ['admin', 'manager', 'stock_manager'].includes(String(currentUser?.role || '').toLowerCase());
 
   const filteredStocks = stocks.filter(item => {
     const matchSearch = item.product_nom.toLowerCase().includes(search.toLowerCase());
@@ -380,7 +379,7 @@ const StockPanel: React.FC = () => {
     },
   ];
 
-  const columns = userIsAdmin ? [
+  const columns = userCanManageStock ? [
     ...baseColumns,
     {
       key: 'actions', label: '', render: (item: any) => (
@@ -459,7 +458,7 @@ const StockPanel: React.FC = () => {
                 <RestaurantActionButton onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                   <History size={14} /> Historique
                 </RestaurantActionButton>
-                {userIsAdmin && (
+                {userCanManageStock && (
                   <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
                     Ajouter
                   </RestaurantActionButton>

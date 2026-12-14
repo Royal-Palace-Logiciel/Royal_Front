@@ -5,7 +5,7 @@ import { formatCurrency, formatDate } from '../../../utils/data';
 import { Plus, Trash2, XCircle, Pencil, CheckCircle2, Coffee } from 'lucide-react';
 import type { Order } from '../types';
 import AuthService from '../../../services/authService';
-import { isAdmin, isCashier } from '../../../utils/permissions';
+import { isAdmin, isCashier, isManager } from '../../../utils/permissions';
 import * as restaurantService from '../../../services/restaurantService';
 
 const STATUTS_ORDER: Record<string, { label: string; variant: string }> = {
@@ -48,7 +48,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const [isLoadingBreakfast, setIsLoadingBreakfast] = useState(true);
   const [breakfastError, setBreakfastError] = useState(false);
   const currentUser = AuthService.getCurrentUser();
-  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser);
+  const canEncaisser = isAdmin(currentUser) || isCashier(currentUser) || isManager(currentUser);
   const canDeleteCommande = isAdmin(currentUser);
   const today = new Date();
   const serviceDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;

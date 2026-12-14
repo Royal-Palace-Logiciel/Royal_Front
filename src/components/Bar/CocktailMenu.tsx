@@ -49,7 +49,7 @@ interface Props {
   onProductAdded?: (newProduct: BarProduct) => void;
   onProductUpdated?: (updatedProduct: BarProduct) => void;
   onProductDeleted?: (productId: number) => void;
-  userIsAdmin?: boolean; // Ajout de la prop
+  canManageProducts?: boolean;
 }
 
 export const CocktailMenu: React.FC<Props> = ({
@@ -60,7 +60,7 @@ export const CocktailMenu: React.FC<Props> = ({
   onProductAdded,
   onProductUpdated,
   onProductDeleted,
-  userIsAdmin = false
+  canManageProducts = false
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Toutes');
@@ -335,7 +335,7 @@ export const CocktailMenu: React.FC<Props> = ({
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Rechercher un article" className="w-full pl-9 text-xs sm:text-sm" />
           </div>
-          {userIsAdmin && (
+          {canManageProducts && (
             <BarActionButton styled icon={<Plus size={18} />} onClick={handleOpenModal} className="whitespace-nowrap">
               Ajouter une boisson
             </BarActionButton>
@@ -396,7 +396,7 @@ export const CocktailMenu: React.FC<Props> = ({
                         </span>
                       </div>
                     )}
-                    {userIsAdmin && (
+                    {canManageProducts && (
                       <div className="absolute right-1.5 top-1.5 hidden gap-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex" onClick={(event) => event.stopPropagation()}>
                         <BarActionButton type="button" onClick={() => handleOpenEditModal(cocktail)} className="rounded bg-black/20 p-1 text-white" title="Modifier"><Edit3 size={13} /></BarActionButton>
                         <BarActionButton type="button" onClick={() => void handleDeleteProduct(cocktail.id)} className="rounded bg-black/20 p-1 text-white" title="Supprimer"><Trash2 size={13} /></BarActionButton>

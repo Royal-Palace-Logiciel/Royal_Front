@@ -154,6 +154,35 @@ const TabButton: React.FC<{
 // Composant principal
 const HotelPage: React.FC = () => {
   const { showToast } = useToast();
+  const currentUser = AuthService.getCurrentUser();
+  const role = String(currentUser?.role || '').toLowerCase();
+  const userIsAdmin = isAdmin(currentUser);
+  const userIsCashier = isCashier(currentUser);
+  const userCanReadReservations = ['admin', 'manager', 'caisse', 'caissier', 'receptioniste'].includes(role);
+  const userCanManageReservations = ['admin', 'manager', 'receptioniste'].includes(role);
+  const userCanReadMaintenance = ['admin', 'manager', 'receptioniste', 'housekeeping'].includes(role);
+  const userCanAccessCashier = userIsAdmin || userIsCashier || role === 'manager';
+  const roomActions: Array<'equipment' | 'maintenance' | 'housekeeping'> =
+    role === 'admin' || role === 'manager'
+      ? ['equipment', 'maintenance', 'housekeeping']
+      : role === 'housekeeping'
+        ? ['maintenance', 'housekeeping']
+        : role === 'stock_manager'
+          ? ['equipment']
+          : [];
+
+  const roleTabs = role === 'housekeeping'
+    ? tabs.filter((tab) => tab.id === 'maintenance' || tab.id === 'housekeeping')
+    : role === 'receptioniste'
+      ? tabs.filter((tab) => !['equipements', 'maintenance', 'housekeeping'].includes(tab.id))
+      : role === 'caisse' || role === 'caissier'
+        ? tabs.filter((tab) => tab.id === 'caisse')
+        : role === 'stock_manager'
+          ? tabs.filter((tab) => tab.id === 'stock' || tab.id === 'equipements')
+        : tabs;
+  const visibleTabs = role === 'manager' || role === 'stock_manager'
+    ? roleTabs
+    : filterTabsByRole(roleTabs, role);
 
   const {
     rooms,
@@ -167,14 +196,11 @@ const HotelPage: React.FC = () => {
     loading: reservationsLoading,
     error: reservationsError,
     loadReservations,
-  } = useReservations();
+  } = useReservations(userCanReadReservations);
 
-  const currentUser = AuthService.getCurrentUser();
-  const userIsAdmin = isAdmin(currentUser);
-  const userIsCashier = isCashier(currentUser);
-  const visibleTabs = filterTabsByRole(tabs, currentUser?.role);
-
-  const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('chambres', currentUser?.role));
+  const [activeTab, setActiveTab] = useState(() =>
+    role === 'housekeeping' ? 'housekeeping' : getDefaultTabForRole('chambres', role)
+  );
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
   const [isReservationModalOpen, setIsReservationModalOpen] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
@@ -212,35 +238,35 @@ const HotelPage: React.FC = () => {
 
     const loadDashboardMetrics = async () => {
       const [reservationStatsResult, staysResult, maintenanceStatsResult] = await Promise.allSettled([
-        reservationService.getReservationStats(),
-        reservationService.getStays(),
-        maintenanceService.getMaintenanceStats(),
+        userCanReadReservations ? reservationService.getReservationStats() : Promise.resolve(null),
+        userCanManageReservations ? reservationService.getStays() : Promise.resolve(null),
+        userCanReadMaintenance ? maintenanceService.getMaintenanceStats() : Promise.resolve(null),
       ]);
       if (!active) return;
 
-      if (reservationStatsResult.status === 'fulfilled') {
+      if (userCanReadReservations && reservationStatsResult.status === 'fulfilled') {
         setHotelRevenue(Number(reservationStatsResult.value?.montant_encaisse) || 0);
-      } else {
+      } else if (reservationStatsResult.status === 'rejected' && userCanReadReservations) {
         console.error('Erreur lors du chargement des encaissements hôtel:', reservationStatsResult.reason);
         showToast('Impossible de charger le revenu hôtel.', 'error');
       }
 
-      if (staysResult.status === 'fulfilled') {
+      if (userCanManageReservations && staysResult.status === 'fulfilled') {
         setCheckedOutReservationIds(new Set(
-          staysResult.value.filter((stay) => stay.checkout_at).map((stay) => stay.reservation_id)
+          (staysResult.value || []).filter((stay) => stay.checkout_at).map((stay) => stay.reservation_id)
         ));
-      } else {
+      } else if (staysResult.status === 'rejected' && userCanManageReservations) {
         console.error('Erreur lors du chargement des check-out:', staysResult.reason);
         showToast('Impossible de vérifier les check-out des réservations.', 'error');
       }
 
-      if (maintenanceStatsResult.status === 'fulfilled') {
+      if (userCanReadMaintenance && maintenanceStatsResult.status === 'fulfilled') {
         const activeStatuses = new Set(['OUVERT', 'EN_COURS']);
         const count = (maintenanceStatsResult.value?.par_statut || [])
           .filter((status: { statut: string }) => activeStatuses.has(String(status.statut).toUpperCase()))
           .reduce((total: number, status: { total: number }) => total + Number(status.total || 0), 0);
         setActiveMaintenanceCount(count);
-      } else {
+      } else if (maintenanceStatsResult.status === 'rejected' && userCanReadMaintenance) {
         console.error('Erreur lors du chargement des maintenances:', maintenanceStatsResult.reason);
         showToast('Impossible de charger les maintenances en cours.', 'error');
       }
@@ -248,7 +274,7 @@ const HotelPage: React.FC = () => {
 
     void loadDashboardMetrics();
     return () => { active = false; };
-  }, [dataRefreshKey]);
+  }, [dataRefreshKey, userCanManageReservations, userCanReadMaintenance, userCanReadReservations]);
 
   const handleEncaisser = (res: Reservation) => {
     const due = Math.max(0, Number(res.montant_total || 0) - Number(res.montant_paye || 0));
@@ -350,7 +376,10 @@ const HotelPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
       try {
-        await Promise.all([refreshRooms(), loadReservations()]);
+        await Promise.all([
+          refreshRooms(),
+          userCanReadReservations ? loadReservations() : Promise.resolve(),
+        ]);
       } catch (error: any) {
         console.error('Erreur lors du chargement des données:', error);
         setError(error?.response?.data?.message || 'Impossible de charger les données. Veuillez réessayer.');
@@ -359,7 +388,7 @@ const HotelPage: React.FC = () => {
       }
     };
     void loadData();
-  }, [refreshRooms, loadReservations, dataRefreshKey]);
+  }, [refreshRooms, loadReservations, dataRefreshKey, userCanReadReservations]);
 
   // Statistiques sécurisées
   const safeRooms = roomsData;
@@ -417,42 +446,48 @@ const HotelPage: React.FC = () => {
         </div>
 
         {/* Actions - Mobile Friendly */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => {
-              setReservationScheduleLocked(false);
-              setIsReservationModalOpen(true);
-            }}
-            className="flex-1 sm:flex-none px-3 py-2 md:px-4 md:py-2.5 rounded-xl text-xs md:text-sm font-medium text-black bg-accent hover:bg-accent/90 transition-colors flex items-center justify-center gap-1.5"
-          >
-            <Plus size={14} className="md:w-4 md:h-4" />
-            <span>Réservation</span>
-          </button>
-          <button
-            onClick={() => setIsRoomModalOpen(true)}
-            className="flex-1 sm:flex-none px-3 py-2 md:px-4 md:py-2.5 rounded-xl text-xs md:text-sm font-medium text-black bg-accent hover:bg-accent/90 transition-colors flex items-center justify-center gap-1.5"
-          >
-            <Plus size={14} className="md:w-4 md:h-4" />
-            <span>Chambre</span>
-          </button>
-        </div>
+        {userCanManageReservations && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => {
+                setReservationScheduleLocked(false);
+                setIsReservationModalOpen(true);
+              }}
+              className="flex-1 sm:flex-none px-3 py-2 md:px-4 md:py-2.5 rounded-xl text-xs md:text-sm font-medium text-black bg-accent hover:bg-accent/90 transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Plus size={14} className="md:w-4 md:h-4" />
+              <span>Réservation</span>
+            </button>
+            <button
+              onClick={() => setIsRoomModalOpen(true)}
+              className="flex-1 sm:flex-none px-3 py-2 md:px-4 md:py-2.5 rounded-xl text-xs md:text-sm font-medium text-black bg-accent hover:bg-accent/90 transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Plus size={14} className="md:w-4 md:h-4" />
+              <span>Chambre</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Quick Stats - Responsive Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <StatsCard
-          label="Revenu Hôtel"
-          value={hotelRevenue === null ? '—' : formatCurrency(hotelRevenue)}
-          icon={Hotel}
-          color="accent"
-        />
-        <StatsCard
-          label="Réservations"
-          value={activeReservations ?? '—'}
-          subValue="actives"
-          icon={Calendar}
-          color="green"
-        />
+        {userCanReadReservations && (
+          <StatsCard
+            label="Revenu Hôtel"
+            value={hotelRevenue === null ? '—' : formatCurrency(hotelRevenue)}
+            icon={Hotel}
+            color="accent"
+          />
+        )}
+        {userCanManageReservations && (
+          <StatsCard
+            label="Réservations"
+            value={activeReservations ?? '—'}
+            subValue="actives"
+            icon={Calendar}
+            color="green"
+          />
+        )}
         <StatsCard
           label="Chambres"
           value={`${occupiedRooms}/${totalRooms}`}
@@ -460,13 +495,15 @@ const HotelPage: React.FC = () => {
           icon={DoorOpen}
           color="blue"
         />
-        <StatsCard
-          label="Maintenance"
-          value={activeMaintenanceCount ?? '—'}
-          subValue="en cours"
-          icon={Hammer}
-          color="orange"
-        />
+        {userCanReadMaintenance && (
+          <StatsCard
+            label="Maintenance"
+            value={activeMaintenanceCount ?? '—'}
+            subValue="en cours"
+            icon={Hammer}
+            color="orange"
+          />
+        )}
       </div>
 
       {/* Onglets en grille sur mobile, avec retour à la ligne sur écran intermédiaire */}
@@ -488,6 +525,7 @@ const HotelPage: React.FC = () => {
         {activeTab === 'chambres' && (
           <div className="overflow-x-auto">
             <RoomList
+              allowedRoomActions={roomActions}
               onViewEquipment={(room) => {
                 setEquipmentRoomId(room.id);
                 setActiveTab('equipements');
@@ -665,7 +703,7 @@ const HotelPage: React.FC = () => {
             refreshTrigger={dataRefreshKey}
           />
         )}
-        {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
+        {userCanAccessCashier && activeTab === 'caisse' && (
           <div className="overflow-x-auto">
             <CaisseManager
               module="hotel"

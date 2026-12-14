@@ -22,13 +22,14 @@ import type { BarCommande } from '../types/bar.type';
 import type { BarOrderStatus } from '../services/bar.service';
 
 import AuthService from '../services/authService';
-import { isAdmin, isCashier, isBarman, isHostess } from '../utils/permissions';
+import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../utils/permissions';
 import { useToast } from '../context/ToastContext';
 
 export const BarPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsCashier = isCashier(currentUser);
+  const userIsManager = isManager(currentUser);
   const userIsBarman = isBarman(currentUser);
   const userIsHostess = isHostess(currentUser);
   const { showToast } = useToast();
@@ -283,7 +284,7 @@ export const BarPage: React.FC = () => {
             stockMap={stockMap}
             onStockUpdate={fetchData}
             onProductAdded={handleProductAdded}
-            userIsAdmin={userIsAdmin}
+            canManageProducts={userIsAdmin || userIsManager}
           />
           <BestSellers commandes={commandes} />
         </div>
@@ -316,7 +317,7 @@ export const BarPage: React.FC = () => {
 
       {userIsAdmin && activeTab === 'historique-produits' && <ProductHistory />}
 
-      {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
+      {(userIsAdmin || userIsCashier || userIsManager) && activeTab === 'caisse' && (
         <CaisseManager
           module="bar"
           categories={['Ventes Bar', 'Stock', 'Personnel', 'Événement', 'Autre']}

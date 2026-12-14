@@ -19,6 +19,7 @@ export const SpaPage: React.FC = () => {
   const { showToast } = useToast();
   const currentUser = AuthService.getCurrentUser();
   const admin = isAdmin(currentUser);
+  const canCloseCaisse = admin || isManager(currentUser) || ['caisse', 'caissier'].includes(String(currentUser?.role || '').toLowerCase());
   const canSeeHistory = admin || isManager(currentUser);
   const [tab, setTab] = useState<SpaTab>('reservations');
   const [tarifs, setTarifs] = useState<SpaTarif[]>([]);
@@ -78,7 +79,7 @@ export const SpaPage: React.FC = () => {
 
       {tab === 'reservations' && <SpaReservations isAdmin={admin} notify={notify} />}
       {tab === 'piscine' && <SpaPiscine tarifs={tarifs.filter((tarif) => tarif.actif)} notify={notify} />}
-      {tab === 'caisse' && <SpaCaisse tarifs={tarifs.filter((tarif) => tarif.actif)} canCancelSale={admin} onChanged={refreshSpaData} notify={notify} />}
+      {tab === 'caisse' && <SpaCaisse tarifs={tarifs.filter((tarif) => tarif.actif)} canCancelSale={admin} canCloseCaisse={canCloseCaisse} onChanged={refreshSpaData} notify={notify} />}
       {tab === 'abonnements' && <SpaAbonnements refreshKey={refreshKey} canCancel={admin} notify={notify} />}
       {tab === 'tarifs' && admin && <SpaTarifs tarifs={tarifs} onChanged={refreshSpaData} notify={notify} />}
       {tab === 'masseurs' && admin && <SpaMasseurs notify={notify} />}

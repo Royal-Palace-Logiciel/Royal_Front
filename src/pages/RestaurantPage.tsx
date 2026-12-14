@@ -33,7 +33,7 @@ import type {
 
 import AuthService from '../services/authService';
 import { clientService } from '../services/client.service';
-import { getDefaultTabForRole, isAdmin, isCashier } from '../utils/permissions';
+import { getDefaultTabForRole, isAdmin, isCashier, isManager } from '../utils/permissions';
 import { removeRestaurantProductColor } from '../utils/restaurantProductColors';
 
 const normalizeTableNumber = (value: string | number) => String(value).trim().toUpperCase().replace(/^T/, '');
@@ -55,6 +55,8 @@ export const RestaurantPage: React.FC = () => {
   const currentUser = AuthService.getCurrentUser();
   const userIsAdmin = isAdmin(currentUser);
   const userIsCashier = isCashier(currentUser);
+  const userIsManager = isManager(currentUser);
+  const userCanManageCatalog = userIsAdmin || userIsManager || String(currentUser?.role || '').toLowerCase() === 'stock_manager';
 
   // ---------- États ----------
   const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('commandes', currentUser?.role));
@@ -550,7 +552,7 @@ export const RestaurantPage: React.FC = () => {
           <MenuTab
             products={products}
             categories={categories}
-            userIsAdmin={userIsAdmin}
+            canManageMenu={userCanManageCatalog}
             onAddProduct={() => {
               setEditingProduct(null);
               setShowProductModal(true);
@@ -561,7 +563,7 @@ export const RestaurantPage: React.FC = () => {
         )}
         {activeTab === 'conference' && <ConferenceRoomTab />}
         {activeTab === 'stock' && <StockTab />}
-        {(userIsAdmin || userIsCashier) && activeTab === 'caisse' && (
+        {(userIsAdmin || userIsCashier || userIsManager) && activeTab === 'caisse' && (
           <CaisseTab
             orders={orders}
             onPayment={handlePayment}

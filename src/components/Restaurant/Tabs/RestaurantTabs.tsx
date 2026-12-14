@@ -22,7 +22,17 @@ interface RestaurantTabsProps {
 
 export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setActiveTab }) => {
   const currentUser = AuthService.getCurrentUser();
-  const visibleTabs = filterTabsByRole(TABS, currentUser?.role);
+  const role = String(currentUser?.role || '').toLowerCase();
+  const roleTabs = role === 'manager'
+    ? TABS.filter((tab) => tab.id !== 'inventaire')
+    : role === 'stock_manager'
+      ? TABS.filter((tab) => tab.id === 'menu' || tab.id === 'stock')
+      : role === 'receptioniste'
+        ? TABS.filter((tab) => ['commandes', 'menu', 'conference', 'stock', 'historique'].includes(tab.id))
+        : TABS;
+  const visibleTabs = role === 'manager' || role === 'stock_manager'
+    ? roleTabs
+    : filterTabsByRole(roleTabs, role);
 
   return (
     <div 
