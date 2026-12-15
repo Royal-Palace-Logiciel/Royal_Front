@@ -40,7 +40,7 @@ export const BarActionButton: React.FC<BarActionButtonProps> = ({
     <button
       {...props}
       onClick={handleClick}
-      disabled={disabled || (loading && props.type === 'button')}
+      disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={styled
         ? `${size === 'sm' ? 'h-8 px-3 text-xs' : size === 'lg' ? 'h-12 px-6 text-base' : 'h-10 px-4 text-sm'} rounded-xl font-medium transition-colors flex items-center justify-center gap-2 ${variant === 'primary' ? 'bg-accent text-black hover:bg-accent-2 shadow-accent' : variant === 'secondary' ? 'bg-surface-2 text-secondary hover:bg-surface-3 border border-base' : 'bg-danger text-white hover:bg-danger-dark'} ${className}`

@@ -18,6 +18,7 @@ const optionalNumber = (value: string) => (value.trim() === '' ? null : Number(v
 export const SpaTarifs: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
   const [editing, setEditing] = useState<{ id: number | null; form: SpaTarifInput } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [disablingId, setDisablingId] = useState<number | null>(null);
 
   const setForm = (patch: Partial<SpaTarifInput>) => setEditing((current) => (current ? { ...current, form: { ...current.form, ...patch } } : current));
 
@@ -39,12 +40,15 @@ export const SpaTarifs: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
 
   const handleDisable = async (tarif: SpaTarif) => {
     if (!window.confirm(`Désactiver « ${tarif.nom} » ? Il ne sera plus proposé à la vente.`)) return;
+    setDisablingId(tarif.id);
     try {
       await spaService.deleteTarif(tarif.id);
       notify('Tarif désactivé.');
       onChanged();
     } catch (error) {
       notify(errorMessage(error, 'Le tarif n’a pas pu être désactivé.'), 'error');
+    } finally {
+      setDisablingId(null);
     }
   };
 
@@ -74,7 +78,7 @@ export const SpaTarifs: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
                 <td className="p-3">
                   <div className="flex justify-end gap-1">
                     <button type="button" title="Modifier" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-primary" onClick={() => setEditing({ id: tarif.id, form: { nom: tarif.nom, categorie: tarif.categorie, prix: tarif.prix, nbEntrees: tarif.nbEntrees, dureeJours: tarif.dureeJours, actif: tarif.actif, ordre: tarif.ordre } })}><Edit2 size={15} /></button>
-                    {tarif.actif && <button type="button" title="Désactiver" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleDisable(tarif)}><Trash2 size={15} /></button>}
+                    {tarif.actif && <button type="button" title="Désactiver" aria-busy={disablingId === tarif.id || undefined} disabled={disablingId !== null} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-danger disabled:opacity-50" onClick={() => void handleDisable(tarif)}>{disablingId === tarif.id ? '…' : <Trash2 size={15} />}</button>}
                   </div>
                 </td>
               </tr>
@@ -111,7 +115,7 @@ export const SpaTarifs: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
             </div>
             <div className="flex gap-3 pt-2">
               <Button variant="secondary" className="flex-1" onClick={() => setEditing(null)}>Annuler</Button>
-              <Button className="flex-1" onClick={handleSave} disabled={saving || !form.nom.trim()}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
+              <Button className="flex-1" onClick={handleSave} loading={saving} disabled={!form.nom.trim()}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
             </div>
           </div>
         )}

@@ -36,6 +36,7 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [equipmentToDelete, setEquipmentToDelete] = useState<Equipment | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isAssigning, setIsAssigning] = useState(false);
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<number | ''>('');
@@ -124,6 +125,7 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
   const handleAssign = async (roomId: number, quantity: number, zone: 'CHAMBRE' | 'SALLE_DE_BAIN') => {
     if (!selectedEquipment) return;
 
+    setIsAssigning(true);
     try {
       const existing = roomEquipments.find((item) => {
         return item.room_id === roomId && item.equipment_id === selectedEquipment.id && (item.zone || 'CHAMBRE') === zone;
@@ -154,6 +156,8 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
       await loadAll();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur lors de l\'assignation');
+    } finally {
+      setIsAssigning(false);
     }
   };
 
@@ -514,6 +518,7 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
         equipment={selectedEquipment}
         rooms={rooms}
         onAssign={handleAssign}
+        isSubmitting={isAssigning}
       />
 
       {/* Modal de création/modification */}

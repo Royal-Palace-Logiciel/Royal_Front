@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Equipment, Room } from '../../../types/hotel.types';
 
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { Modal } from '../../Modal';
 
 interface AssignEquipmentModalProps {
@@ -10,7 +10,8 @@ interface AssignEquipmentModalProps {
   onClose: () => void;
   equipment: Equipment | null;
   rooms: Room[];
-  onAssign: (roomId: number, quantity: number, zone: 'CHAMBRE' | 'SALLE_DE_BAIN') => void;
+  onAssign: (roomId: number, quantity: number, zone: 'CHAMBRE' | 'SALLE_DE_BAIN') => Promise<void>;
+  isSubmitting: boolean;
 }
 
 export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
@@ -19,15 +20,16 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
   equipment,
   rooms,
   onAssign,
+  isSubmitting,
 }) => {
   const [roomId, setRoomId] = useState<number | ''>('');
   const [quantity, setQuantity] = useState(1);
   const [zone, setZone] = useState<'CHAMBRE' | 'SALLE_DE_BAIN'>('CHAMBRE');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (roomId && equipment) {
-      onAssign(Number(roomId), quantity, zone);
+    if (roomId && equipment && !isSubmitting) {
+      await onAssign(Number(roomId), quantity, zone);
     }
   };
 
@@ -38,7 +40,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
           <h3 className="text-primary font-bold text-xl">
             Assigner {equipment?.nom}
           </h3>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-surface-2 transition-colors">
+          <button onClick={onClose} disabled={isSubmitting} className="p-2 rounded-lg hover:bg-surface-2 transition-colors disabled:opacity-50">
             <X size={20} className="text-muted" />
           </button>
         </div>
@@ -46,7 +48,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="block text-sm font-medium text-primary mb-1.5">Zone *</label>
-            <select value={zone} onChange={(e) => setZone(e.target.value as 'CHAMBRE' | 'SALLE_DE_BAIN')} className="input-field w-full" required>
+            <select value={zone} onChange={(e) => setZone(e.target.value as 'CHAMBRE' | 'SALLE_DE_BAIN')} className="input-field w-full" required disabled={isSubmitting}>
               <option value="CHAMBRE">Chambre</option>
               <option value="SALLE_DE_BAIN">Salle de bain</option>
             </select>
@@ -61,6 +63,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
               onChange={(e) => setRoomId(Number(e.target.value))}
               className="input-field w-full"
               required
+              disabled={isSubmitting}
             >
               <option value="">Sélectionner une chambre</option>
               {rooms.map(room => (
@@ -82,6 +85,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
               className="input-field w-full"
               min="1"
               required
+              disabled={isSubmitting}
             />
           </div>
 
@@ -89,15 +93,18 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              disabled={isSubmitting}
               className="flex-1 px-4 py-2.5 rounded-xl border border-base text-primary font-medium hover:bg-surface-2 transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
-              className="flex-1 px-4 py-2.5 rounded-xl btn-primary font-medium"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+              className="flex-1 px-4 py-2.5 rounded-xl btn-primary font-medium disabled:opacity-50"
             >
-              Assigner
+              {isSubmitting ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Assignation...</span> : 'Assigner'}
             </button>
           </div>
         </form>

@@ -188,7 +188,7 @@ export const adjustStock = (data: {
   quantite: number;
   source_module?: string;
   reference_id?: number;
-  commentaire?: string;
+  motif?: string;
 }) =>
   api.post('/api/restaurant/stock/adjust', data).then(res => res.data);
 
@@ -218,8 +218,12 @@ export const createProduct = (data: {
   subcategory_id?: number;
   portion_size?: number;
   portion_unite?: string;
+  source_module?: 'RESTAURANT';
 }) =>
-  api.post('/api/restaurant/products', data).then(res => res.data);
+  api.post('/api/restaurant/products', {
+    ...data,
+    source_module: data.source_module || 'RESTAURANT',
+  }).then(res => res.data);
 
 export const getNextRestaurantProductCode = () =>
   api.get<ApiResponse<{ code: string }>>('/api/restaurant/products/next-code').then(res => res.data);

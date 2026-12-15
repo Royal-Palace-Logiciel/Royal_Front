@@ -15,6 +15,7 @@ import { CaisseTab } from '../components/Restaurant/Tabs/CaisseTab';
 import { HistoryTab } from '../components/Restaurant/Tabs/HistoryTab';
 import { InventaireTab } from '../components/Restaurant/Tabs/InventaireTab';
 import { RestaurantReports } from '../components/Restaurant/RestaurantReports';
+import { SalesReportTab } from '../components/Restaurant/Tabs/SalesReportTab';
 import { ConferenceRoomTab } from '../components/Restaurant/ConferenceRoomTab';
 import { OrderModal } from '../components/Restaurant/Modals/OrderModal';
 import { ProductModal } from '../components/Restaurant/Modals/ProductModal';
@@ -36,6 +37,7 @@ import AuthService from '../services/authService';
 import { clientService } from '../services/client.service';
 import { getDefaultTabForRole, isAdmin, isCashier, isManager } from '../utils/permissions';
 import { removeRestaurantProductColor } from '../utils/restaurantProductColors';
+import { useToast } from '../context/ToastContext';
 
 const normalizeTableNumber = (value: string | number) => String(value).trim().toUpperCase().replace(/^T/, '');
 type RestaurantLoadSource = 'orders' | 'tables' | 'catalogue';
@@ -48,6 +50,7 @@ const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaura
 );
 
 export const RestaurantPage: React.FC = () => {
+  const { showToast } = useToast();
   useEffect(() => {
     document.body.classList.add('restaurant-theme');
     return () => document.body.classList.remove('restaurant-theme');
@@ -208,6 +211,7 @@ export const RestaurantPage: React.FC = () => {
         await fetchOrders();
         setEditingOrder(null);
         setShowOrderModal(false);
+        showToast('Commande modifiée avec succès.', 'success');
         return;
       } catch (error) {
         console.error('Erreur modification commande restaurant', error);
@@ -240,6 +244,7 @@ export const RestaurantPage: React.FC = () => {
           console.warn('Rafraîchissement du stock du menu échoué:', stockRefreshError);
         }
         setShowOrderModal(false);
+        showToast('Commande créée avec succès.', 'success');
         return;
       }
       throw new Error(res.message || 'Création de la commande impossible.');
@@ -254,6 +259,7 @@ export const RestaurantPage: React.FC = () => {
     const res = await restaurantService.updateOrderStatus(numericId, status);
     if (!res?.success) throw new Error(res?.message || 'La mise à jour de la commande a échoué.');
     await Promise.all([fetchOrders(), fetchTables()]);
+    showToast('Statut de la commande mis à jour.', 'success');
   };
 
   const handlePayment = async (
@@ -294,6 +300,7 @@ export const RestaurantPage: React.FC = () => {
       throw new Error(res?.message || 'Le paiement n’a pas été confirmé.');
     }
     await Promise.all([fetchOrders(), fetchTables()]);
+    showToast('Paiement de la commande enregistré.', 'success');
   };
 
   const handleCancelOrder = async (orderId: number | string) => {
@@ -302,6 +309,7 @@ export const RestaurantPage: React.FC = () => {
     const res = await restaurantService.updateOrderStatus(numericId, 'ANNULEE');
     if (!res?.success) throw new Error(res?.message || 'L’annulation de la commande a échoué.');
     await Promise.all([fetchOrders(), fetchTables()]);
+    showToast('Commande annulée.', 'success');
   };
 
   const handleRequestDeleteOrder = (orderId: number | string) => {
@@ -316,8 +324,10 @@ export const RestaurantPage: React.FC = () => {
       await restaurantService.deleteOrder(Number(pendingDeleteOrder.id));
       setOrders(prev => prev.filter(order => order.id !== Number(pendingDeleteOrder.id)));
       setPendingDeleteOrder(null);
+      showToast('Commande supprimée.', 'success');
     } catch (error) {
       console.error('Erreur suppression commande', error);
+      showToast('La commande n’a pas pu être supprimée.', 'error');
     } finally {
       setIsDeletingOrder(false);
     }
@@ -377,6 +387,7 @@ export const RestaurantPage: React.FC = () => {
         ? productsRes.data as Product[]
         : prev => [...prev, res.data as Product]);
       setShowProductModal(false);
+      showToast('Plat ajouté au menu.', 'success');
     } catch (error) {
       console.error('Erreur création produit', error);
       const apiError = error as { response?: { data?: { message?: string } } };
@@ -423,9 +434,10 @@ export const RestaurantPage: React.FC = () => {
           : p));
       setEditingProduct(null);
       setShowProductModal(false);
+      showToast('Plat modifié avec succès.', 'success');
     } catch (error) {
       console.error('Erreur modification produit', error);
-      alert('Impossible de modifier ce plat. Veuillez réessayer.');
+      showToast('Impossible de modifier ce plat. Veuillez réessayer.', 'error');
     }
   };
 
@@ -443,9 +455,10 @@ export const RestaurantPage: React.FC = () => {
       removeRestaurantProductColor(pendingDeleteProduct);
       setProducts(prev => prev.filter(p => p.id !== pendingDeleteProduct.id));
       setPendingDeleteProduct(null);
+      showToast('Plat supprimé du menu.', 'success');
     } catch (error) {
       console.error('Erreur suppression produit', error);
-      alert('Impossible de supprimer ce plat car il est peut-être déjà utilisé.');
+      showToast('Impossible de supprimer ce plat car il est peut-être déjà utilisé.', 'error');
     } finally {
       setIsDeletingProduct(false);
     }
@@ -470,7 +483,7 @@ export const RestaurantPage: React.FC = () => {
       };
       setClients(prev => [...prev, normalizedClient]);
       setShowClientModal(false);
-      alert('Client créé avec succès !');
+      showToast('Client créé avec succès.', 'success');
     } catch (err) {
       console.error('Erreur création client', err);
       throw new Error('Impossible de créer le client sur le serveur. Aucune donnée n’a été enregistrée.');
@@ -582,6 +595,7 @@ export const RestaurantPage: React.FC = () => {
         {activeTab === 'historique' && <HistoryTab orders={orders} />}
         {userIsAdmin && activeTab === 'inventaire' && <InventaireTab />}
         {activeTab === 'rapports' && <RestaurantReports orders={orders} stock={restaurantStock} />}
+        {activeTab === 'rapport-vente' && <SalesReportTab />}
       </div>
 
       {/* Modales */}

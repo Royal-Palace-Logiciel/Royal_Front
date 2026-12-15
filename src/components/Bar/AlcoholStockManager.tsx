@@ -9,12 +9,14 @@ import { DataTable, Modal, Input, Select, Badge } from '../UI';
 import { formatCurrency } from '../../utils/data';
 import AuthService from '../../services/authService';
 import { isAdmin } from '../../utils/permissions';
+import { useToast } from '../../context/ToastContext';
 
 interface AlcoholStockManagerProps {
   onStockUpdate?: () => void;
 }
 
 export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStockUpdate }) => {
+  const { showToast } = useToast();
   const [stockItems, setStockItems] = useState<BarStockItem[]>([]);
   const [products, setProducts] = useState<BarProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,11 +98,15 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
     const seuilMinimum = Number(form.seuil_minimum);
 
     if (!productName) {
-      setError('Le nom du produit est requis.');
+      const message = 'Le nom du produit est requis.';
+      setError(message);
+      showToast(message, 'error');
       return;
     }
     if (quantite < 0 || prix < 0 || seuilMinimum < 0) {
-      setError('La quantité, le prix et le seuil doivent être des nombres positifs.');
+      const message = 'La quantité, le prix et le seuil doivent être des nombres positifs.';
+      setError(message);
+      showToast(message, 'error');
       return;
     }
 
@@ -130,8 +136,11 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
       setShowModal(false);
       resetForm();
       if (onStockUpdate) onStockUpdate();
-    } catch (err) {
-      setError('Erreur lors de la sauvegarde du stock');
+      showToast(editItem ? 'Stock d’alcool mis à jour.' : 'Produit ajouté au stock d’alcool.', 'success');
+    } catch (err: any) {
+      const message = err?.response?.data?.message || err?.message || 'Erreur lors de la sauvegarde du stock.';
+      setError(message);
+      showToast(message, 'error');
       console.error(err);
     } finally {
       setLoading(false);
@@ -147,13 +156,15 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
     try {
       // Trouver le produit correspondant
       const product = products.find(p => p.id === item.product_id);
-      if (product) {
-        await alcoholService.deleteAlcoholProduct(product.id);
-      }
+      if (!product) throw new Error('Produit associé introuvable; le stock n’a pas été supprimé.');
+      await alcoholService.deleteAlcoholProduct(product.id);
       await fetchData();
       if (onStockUpdate) onStockUpdate();
-    } catch (err) {
-      setError('Erreur lors de la suppression');
+      showToast('Produit supprimé du stock d’alcool.', 'success');
+    } catch (err: any) {
+      const message = err?.response?.data?.message || err?.message || 'Erreur lors de la suppression du stock.';
+      setError(message);
+      showToast(message, 'error');
       console.error(err);
     } finally {
       setLoading(false);

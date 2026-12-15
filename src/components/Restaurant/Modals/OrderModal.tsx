@@ -5,12 +5,14 @@ import { Modal, Input, Select } from '../../UI';
 import { formatCurrency } from '../../../utils/data';
 import { Plus, Search, XCircle } from 'lucide-react';
 import type { TableRestaurant, Product, Client, Category } from '../types';
+import { useToast } from '../../../context/ToastContext';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
 type SelectedItem = { product_id: number; nom: string; quantite: number; prix: number; cuisson?: string };
 interface OrderModalProps { isOpen: boolean; onClose: () => void; tables: TableRestaurant[]; products: Product[]; categories: Category[]; clients: Client[]; onSubmit: (data: any) => void | Promise<void>; onNewClient: () => void; orderToEdit?: any; initialTableId?: string; initialLocation?: string; }
 
 export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables, products, categories, clients, onSubmit, onNewClient, orderToEdit, initialTableId, initialLocation }) => {
+  const { showToast } = useToast();
   const [table, setTable] = useState('');
   const [client, setClient] = useState('');
   const [nombrePersonnes, setNombrePersonnes] = useState('1');
@@ -21,6 +23,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const [searchTerm, setSearchTerm] = useState('');
   const [menuCategory, setMenuCategory] = useState('Toutes');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCookingModal, setShowCookingModal] = useState(false);
   const [selectedProductForCooking, setSelectedProductForCooking] = useState<Product | null>(null);
 
@@ -53,7 +56,41 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
   const menuItems = products.filter((product) => product.type_produit === 'PRODUIT_FINI' && product.actif && (menuCategory === 'Toutes' || categories.find((category) => category.id === product.category_id)?.nom === menuCategory) && (!searchTerm.trim() || product.nom.toLowerCase().includes(searchTerm.trim().toLowerCase())));
   const locationLabel = initialLocation;
 
-  const handleSubmit = async (event: React.FormEvent) => { event.preventDefault(); if (!table || selectedItems.length === 0) { setFeedback('Sélectionnez une table et au moins un article.'); return; } if (initialLocation && !specialPersonName.trim()) { setFeedback('Saisissez le nom de la personne avant de créer la commande.'); return; } try { await onSubmit({ ...(orderToEdit ? { id: orderToEdit.id } : {}), table_id: Number(table), client_id: client ? Number(client) : 0, special_person_name: specialPersonName.trim() || undefined, location_type: initialLocation, nombre_personnes: Number(nombrePersonnes) || 1, moyen_paiement: moyenPaiement, notes, montant_total: total, items: selectedItems.map((item) => ({ product_id: item.product_id, quantite: item.quantite, prix_unitaire: item.prix, cuisson: item.cuisson })) }); handleClose(); } catch (error) { console.error('Erreur modification commande restaurant:', error); const serverMessage = axios.isAxiosError(error) ? (error.response?.data?.message || error.response?.data?.error?.message || error.response?.data?.error) : undefined; setFeedback(typeof serverMessage === 'string' && serverMessage.trim() ? serverMessage : 'La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.'); } };
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    if (!table || selectedItems.length === 0) { setFeedback('Sélectionnez une table et au moins un article.'); return; }
+    if (initialLocation && !specialPersonName.trim()) { setFeedback('Saisissez le nom de la personne avant de créer la commande.'); return; }
+    setIsSubmitting(true);
+    try {
+      await onSubmit({
+        ...(orderToEdit ? { id: orderToEdit.id } : {}),
+        table_id: Number(table),
+        client_id: client ? Number(client) : 0,
+        special_person_name: specialPersonName.trim() || undefined,
+        location_type: initialLocation,
+        nombre_personnes: Number(nombrePersonnes) || 1,
+        moyen_paiement: moyenPaiement,
+        notes,
+        montant_total: total,
+        items: selectedItems.map((item) => ({
+          product_id: item.product_id,
+          quantite: item.quantite,
+          prix_unitaire: item.prix,
+          cuisson: item.cuisson,
+        })),
+      });
+      handleClose();
+    } catch (error) {
+      console.error('Erreur modification commande restaurant:', error);
+      const serverMessage = axios.isAxiosError(error) ? (error.response?.data?.message || error.response?.data?.error?.message || error.response?.data?.error) : undefined;
+      const message = typeof serverMessage === 'string' && serverMessage.trim() ? serverMessage : 'La commande n’a pas pu être enregistrée. Vérifiez les données puis réessayez.';
+      setFeedback(message);
+      showToast(message, 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return <Modal isOpen={isOpen} onClose={handleClose} title={<span style={{ fontSize: '20px', fontWeight: 700 }}>{orderToEdit ? 'Modifier la commande · Restaurant' : 'Nouvelle commande · Restaurant'}</span>} headerExtra={locationLabel && <span className="restaurant-location-led mr-6">{locationLabel}</span>} size="full">
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -85,7 +122,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
             <div className="mt-4 border-t border-base pt-3"><label className="mb-1 block text-sm font-medium text-secondary">Informations complémentaires</label><textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ex. Allergie aux noix, sans sauce…" className="h-20 w-full resize-none rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary outline-none focus:border-accent" /></div>
             <div className="mt-4 flex items-center justify-between border-t border-base pt-4"><span className="font-semibold text-primary">Total</span><span className="text-lg font-bold text-accent">{formatCurrency(total)}</span></div>
           </section>
-          <div className="sticky bottom-0 z-20 flex gap-3 border-t border-base bg-surface p-2"><RestaurantActionButton styled variant="secondary" type="button" onClick={handleClose} className="flex-1">Annuler</RestaurantActionButton><RestaurantActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0}><Plus size={16} />{orderToEdit ? 'Enregistrer' : 'Créer la commande'}</RestaurantActionButton></div>
+          <div className="sticky bottom-0 z-20 flex gap-3 border-t border-base bg-surface p-2"><RestaurantActionButton styled variant="secondary" type="button" onClick={handleClose} className="flex-1" disabled={isSubmitting}>Annuler</RestaurantActionButton><RestaurantActionButton styled type="submit" className="flex-1" disabled={selectedItems.length === 0 || isSubmitting}>{isSubmitting ? 'Enregistrement…' : orderToEdit ? 'Enregistrer' : 'Créer la commande'}</RestaurantActionButton></div>
         </aside>
       </div>
     </form>

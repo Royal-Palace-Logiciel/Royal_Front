@@ -133,12 +133,14 @@ export const BarPage: React.FC = () => {
       const createdOrder = await barService.createBarOrder({ client, table: safeTable, nombre_personnes: safeGuestCount, moyen_paiement: safePayment, observation, items: normalizedItems, hotel_reservation_id, room_id, room_guest_name, room_account_paid });
       if (createdOrder) {
         await Promise.all([loadOrders(), fetchData()]);
+        showToast('Commande du bar créée avec succès.', 'success');
       }
     } catch (error) {
       console.error('Erreur création commande bar:', error);
       const apiError = error as { response?: { data?: { error?: { message?: string } } }; message?: string };
       const message = apiError.response?.data?.error?.message || apiError.message || "La commande bar n'a pas pu être créée.";
       setError(message);
+      showToast(message, 'error');
       throw error;
     }
   };
@@ -177,9 +179,11 @@ export const BarPage: React.FC = () => {
         room_account_paid,
       });
       await Promise.all([loadOrders(), fetchData()]);
+      showToast('Commande du bar modifiée avec succès.', 'success');
     } catch (error) {
       console.error('Erreur modification commande bar:', error);
       setError("La commande bar n'a pas pu être modifiée.");
+      showToast("La commande bar n'a pas pu être modifiée.", 'error');
       throw error;
     }
   };
@@ -188,9 +192,11 @@ export const BarPage: React.FC = () => {
     try {
       await barService.deleteBarOrder(id);
       await loadOrders();
+      showToast('Commande du bar supprimée.', 'success');
     } catch (error) {
       console.error('Erreur suppression commande bar:', error);
       setError("La commande bar n'a pas pu être supprimée.");
+      showToast("La commande bar n'a pas pu être supprimée.", 'error');
       throw error;
     }
   };
@@ -208,18 +214,26 @@ export const BarPage: React.FC = () => {
       if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
       await barService.updateBarOrderStatus(id, statuses[statut], moyenPaiement);
       await loadOrders();
+      showToast(`Statut de la commande mis à jour : ${statut}.`, 'success');
     } catch (error) {
       console.error('Erreur mise à jour statut commande bar:', error);
       setError("Le statut de la commande bar n'a pas pu être mis à jour.");
+      showToast("Le statut de la commande bar n'a pas pu être mis à jour.", 'error');
       throw error;
     }
   };
 
   const handleProcessBarPayment = async (id: number, methods: BarPaymentAllocation[]) => {
     if (!dataReady) throw new Error('Les données du bar ne sont pas encore disponibles. Réessayez après le rechargement.');
-    const result = await barService.processBarOrderPayment(id, methods);
-    await loadOrders();
-    return result;
+    try {
+      const result = await barService.processBarOrderPayment(id, methods);
+      await loadOrders();
+      showToast('Paiement de la commande enregistré.', 'success');
+      return result;
+    } catch (error) {
+      showToast("Le paiement de la commande n'a pas pu être enregistré.", 'error');
+      throw error;
+    }
   };
 
   const handleProductAdded = (newProduct: BarProduct) => {
@@ -361,7 +375,13 @@ export const BarPage: React.FC = () => {
             await handleUpdateStatut(orderId, 'Encaissée');
           }}
           onCloseAllOrders={async (orderIds) => {
-            await barService.closeAllBarOrders(orderIds);
+            try {
+              await barService.closeAllBarOrders(orderIds);
+              showToast('Les commandes sélectionnées ont été clôturées.', 'success');
+            } catch (error) {
+              showToast('La clôture des commandes a échoué.', 'error');
+              throw error;
+            }
           }}
           onRefresh={async () => {
             await Promise.all([loadOrders(), fetchData()]);

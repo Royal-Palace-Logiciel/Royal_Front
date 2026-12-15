@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Minus, Plus, Printer, Waves } from 'lucide-react';
+import { Loader2, Minus, Plus, Printer, Waves } from 'lucide-react';
 import { formatCurrency } from '../../utils/data';
 import { openPrintWindow } from '../../utils/thermalPrint';
 import spaService, { SPA_PAYMENT_LABELS, SpaPaymentMethod, SpaTarif } from '../../services/spa.service';
@@ -94,7 +94,7 @@ export const SpaPiscine: React.FC<Props> = ({ tarifs, notify }) => {
         <label className="mt-4 block text-xs font-medium text-muted">Mode de paiement<select value={payment} onChange={(event) => setPayment(event.target.value as SpaPaymentMethod)} className="mt-1 block w-full rounded-lg border border-base bg-[#FAF9F6] px-3 py-2.5 text-sm text-primary">{PAYMENT_METHODS.map((method) => <option key={method} value={method}>{SPA_PAYMENT_LABELS[method]}</option>)}</select></label>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-1"><label className="block text-xs font-medium text-muted">Nom du client (facultatif)<input value={clientName} onChange={(event) => setClientName(event.target.value)} placeholder="Nom et prénom" className="mt-1 block w-full rounded-lg border border-base bg-[#FAF9F6] px-3 py-2.5 text-sm text-primary" /></label><label className="block text-xs font-medium text-muted">Téléphone (facultatif)<input value={clientPhone} onChange={(event) => setClientPhone(event.target.value)} placeholder="034 00 000 00" className="mt-1 block w-full rounded-lg border border-base bg-[#FAF9F6] px-3 py-2.5 text-sm text-primary" /></label></div>
         <div className="mt-4 flex items-center justify-between border-t border-base pt-4"><span className="font-semibold text-primary">Total</span><strong className="text-xl text-primary">{formatCurrency(total)}</strong></div>
-        <button type="button" onClick={() => void submitSale()} disabled={!cart.length || saving} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-50"><Printer size={16} />{saving ? 'Enregistrement…' : 'Encaisser et imprimer le ticket'}</button>
+        <button type="button" onClick={() => void submitSale()} disabled={!cart.length || saving} aria-busy={saving || undefined} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-black hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-50">{saving ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}{saving ? 'Enregistrement…' : 'Encaisser et imprimer le ticket'}</button>
       </aside>
     </div>
   );
