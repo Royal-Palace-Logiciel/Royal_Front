@@ -35,6 +35,21 @@ interface StockItem {
 interface StockLocation { id: number; nom: string; }
 interface Category { id: number; nom: string; }
 interface Subcategory { id: number; category_id: number; nom: string; }
+interface StockMovement {
+  id: number;
+  created_at: string;
+  product_nom: string;
+  type_mouvement: 'ENTREE' | 'SORTIE' | 'AJUSTEMENT';
+  source_module?: string | null;
+  reference_id?: number | null;
+  motif?: string | null;
+  user_nom?: string | null;
+  location_nom?: string | null;
+  quantite: number;
+  unite?: string | null;
+  stock_before?: number | null;
+  stock_after_calculated?: number | null;
+}
 
 // ==================== HELPERS ====================
 
@@ -52,6 +67,15 @@ const ingredientUnits = [
   { value: 'G', label: 'Grammes' },
   { value: 'KG', label: 'Kilogrammes' },
 ];
+const formatStockQuantity = (quantity: number | null | undefined, unit?: string | null) =>
+  `${Number(quantity || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`;
+const stockMovementSource = (source?: string | null) => ({
+  ACHAT: 'Achat fournisseur',
+  INVENTAIRE: 'Inventaire',
+  MANUEL: 'Ajustement manuel',
+  STOCK_MANUEL: 'Gestion de stock',
+  RESTAURANT: 'Restaurant',
+} as Record<string, string>)[String(source || '').toUpperCase()] || source || 'Mouvement de stock';
 
 const ModalShell: React.FC<{
   title: string; onClose: () => void; wide?: boolean; children: React.ReactNode;
@@ -98,9 +122,14 @@ const StockPanel: React.FC = () => {
   const [stocks, setStocks] = useState<StockItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [movements, setMovements] = useState<any[]>([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [histLoading, setHistLoading] = useState(false);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyType, setHistoryType] = useState('');
+  const [historyError, setHistoryError] = useState('');
+  const [movementMotif, setMovementMotif] = useState('');
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -190,13 +219,28 @@ const StockPanel: React.FC = () => {
 
   useEffect(() => { loadStocks(); }, [loadStocks]);
 
-  const loadHistory = () => {
+  const loadHistory = async (append = false) => {
     if (!selectedLoc) return;
     setHistLoading(true);
-    restaurantService.getStockMovements({ location_id: selectedLoc })
-      .then(res => { if (res.success) { setMovements(res.data); setShowHistory(true); } })
-      .catch(console.error)
-      .finally(() => setHistLoading(false));
+    setHistoryError('');
+    try {
+      const offset = append ? movements.length : 0;
+      const res = await restaurantService.getStockMovements({
+        location_id: selectedLoc,
+        limit: 100,
+        offset,
+        q: historySearch.trim() || undefined,
+        type: historyType || undefined,
+      });
+      if (!res.success) throw new Error(res.message || 'Impossible de charger l’historique des mouvements.');
+      setMovements(prev => append ? [...prev, ...res.data] : res.data);
+      setHistoryTotal(Number(res.meta?.total ?? res.data.length));
+      setShowHistory(true);
+    } catch (err) {
+      setHistoryError(getErrorMessage(err));
+    } finally {
+      setHistLoading(false);
+    }
   };
 
   const quickAdjust = async (productId: number, delta: number) => {
@@ -207,9 +251,11 @@ const StockPanel: React.FC = () => {
         location_id: selectedLoc,
         type_mouvement: delta > 0 ? 'ENTREE' : 'SORTIE',
         quantite: Math.abs(delta),
-        source_module: 'MANUEL',
+        source_module: 'INVENTAIRE',
+        motif: 'Ajustement rapide du stock',
       });
       if (res.success) {
+        if (showHistory) await loadHistory();
         setStocks(prev => {
           const updated = prev.map(s =>
             s.product_id === productId ? { ...s, quantite: res.data.newQty } : s
@@ -249,6 +295,7 @@ const StockPanel: React.FC = () => {
         type_mouvement: 'ENTREE',
         quantite: form.quantite,
         source_module: 'INVENTAIRE',
+        motif: movementMotif.trim() || 'Stock initial - création de l’ingrédient',
       });
       if (!stockRes.success) throw new Error(stockRes.message || 'Le produit a été créé, mais son stock n’a pas été mis à jour.');
 
@@ -267,6 +314,7 @@ const StockPanel: React.FC = () => {
       }
 
       await loadStocks();
+      if (showHistory) await loadHistory();
       setShowAddModal(false);
       setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 });
       notifyStockLevel(form.nom.trim(), form.quantite, finalUnite);
@@ -277,6 +325,7 @@ const StockPanel: React.FC = () => {
 
   const openEdit = (item: StockItem) => {
     setEditItem(item);
+    setMovementMotif('Ajustement manuel du stock');
     setForm({
       nom: item.product_nom || '',
       category_id: item.category_id ? String(item.category_id) : '',
@@ -298,6 +347,7 @@ const StockPanel: React.FC = () => {
       const res = await restaurantService.deleteProduct(deleteTarget.product_id);
       if (res.success) {
         setStocks(prev => prev.filter(s => s.product_id !== deleteTarget.product_id));
+        if (showHistory) await loadHistory();
         setShowDeleteModal(false);
         setDeleteTarget(null);
         addNotification(
@@ -455,11 +505,11 @@ const StockPanel: React.FC = () => {
                 <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all">
                   <RefreshCw size={14} />
                 </RestaurantActionButton>
-                <RestaurantActionButton onClick={loadHistory} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
+                <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                   <History size={14} /> Historique
                 </RestaurantActionButton>
                 {userCanManageStock && (
-                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setShowAddModal(true); }}>
+                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setMovementMotif('Stock initial - création de l’ingrédient'); setShowAddModal(true); }}>
                     Ajouter
                   </RestaurantActionButton>
                 )}
@@ -489,6 +539,7 @@ const StockPanel: React.FC = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <Input label="Quantité initiale" type="number" min="0.01" value={form.quantite} onChange={e => setForm({ ...form, quantite: Number(e.target.value) })} required className="!text-black" />
                 </div>
+                  <Input label="Motif de l’entrée de stock" value={movementMotif} onChange={e => setMovementMotif(e.target.value)} placeholder="Ex. Stock initial, livraison fournisseur..." className="!text-black" />
                 {addErr && <p className="text-red-400 text-sm">{addErr}</p>}
                 <div className="flex gap-3 pt-2">
                   <RestaurantActionButton
@@ -512,6 +563,7 @@ const StockPanel: React.FC = () => {
                 <Input label="Quantité" type="number" value={form.quantite} onChange={e => setForm({ ...form, quantite: Number(e.target.value) })} />
                 <Input label="Unité" value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value })} placeholder="kg, pièce, l..." />
               </div>
+              <Input label="Motif de l’ajustement" value={movementMotif} onChange={e => setMovementMotif(e.target.value)} placeholder="Ex. Correction après inventaire" />
               <div className="flex gap-3 pt-2">
                 <RestaurantActionButton
                   onClick={() => { setShowEditModal(false); setEditItem(null); }}
@@ -536,10 +588,12 @@ const StockPanel: React.FC = () => {
                         location_id: selectedLoc,
                         type_mouvement: delta > 0 ? 'ENTREE' : 'SORTIE',
                         quantite: Math.abs(delta),
-                        source_module: 'MANUEL',
+                        source_module: 'INVENTAIRE',
+                        motif: movementMotif.trim() || 'Ajustement manuel du stock',
                       });
                     }
                     await loadStocks();
+                    if (showHistory) await loadHistory();
                     setShowEditModal(false);
                     setEditItem(null);
                     notifyStockLevel(form.nom, form.quantite, form.unite);
@@ -582,41 +636,82 @@ const StockPanel: React.FC = () => {
               <div className="flex justify-between items-center px-6 py-4 border-b border-slate-800/50">
                 <h3 className="text-white font-semibold flex items-center gap-2">
                   <History size={18} className="text-accent" />
-                  Mouvements de stock récents
+                  Historique des mouvements ({historyTotal})
                 </h3>
                 <RestaurantActionButton onClick={() => setShowHistory(false)} className="text-slate-400 hover:text-white text-sm">Fermer</RestaurantActionButton>
               </div>
+              <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-slate-800/50">
+                <input
+                  value={historySearch}
+                  onChange={e => setHistorySearch(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') void loadHistory(); }}
+                  placeholder="Filtrer par ingrédient..."
+                  className="h-9 flex-1 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm"
+                />
+                <select value={historyType} onChange={e => setHistoryType(e.target.value)} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm">
+                  <option value="">Tous les mouvements</option>
+                  <option value="ENTREE">Entrées</option>
+                  <option value="SORTIE">Sorties</option>
+                </select>
+                <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 px-4 bg-slate-800 rounded-xl text-slate-300 text-sm">
+                  Filtrer
+                </RestaurantActionButton>
+              </div>
+              {historyError && <p className="m-4 p-3 rounded-lg bg-red-500/10 text-red-400 text-sm">{historyError}</p>}
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-slate-500 border-b border-slate-800/50">
                       <th className="text-left p-4">Date</th>
-                      <th className="text-left p-4">Produit</th>
-                      <th className="text-left p-4">Type</th>
-                      <th className="text-left p-4">Source</th>
-                      <th className="text-right p-4">Quantité</th>
+                      <th className="text-left p-4">Ingrédient</th>
+                      <th className="text-left p-4">Mouvement</th>
+                      <th className="text-left p-4">Motif / référence</th>
+                      <th className="text-left p-4">Effectué par</th>
+                      <th className="text-right p-4">Avant</th>
+                      <th className="text-right p-4">Variation</th>
+                      <th className="text-right p-4">Après</th>
                     </tr>
                   </thead>
                   <tbody>
                     {movements.map(m => (
                       <tr key={m.id} className="border-b border-slate-800/30 hover:bg-slate-800/30">
-                        <td className="p-4 text-slate-300">{new Date(m.created_at).toLocaleString('fr-FR')}</td>
-                        <td className="p-4 text-white font-medium">{m.product_nom}</td>
+                        <td className="p-4 text-slate-300 whitespace-nowrap">{m.created_at ? new Date(m.created_at).toLocaleString('fr-FR') : '—'}</td>
+                        <td className="p-4 text-white font-medium">{m.product_nom}<span className="block text-xs text-slate-500">{m.location_nom || ''}</span></td>
                         <td className="p-4">
                           <span className={`px-2 py-1 rounded text-xs font-medium ${m.type_mouvement === 'ENTREE' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-                            {m.type_mouvement}
+                            {m.type_mouvement === 'ENTREE' ? 'Entrée' : m.type_mouvement === 'SORTIE' ? 'Sortie' : 'Ajustement'}
                           </span>
                         </td>
-                        <td className="p-4 text-slate-400">{m.source_module || '—'}</td>
-                        <td className="p-4 text-right text-white font-medium">{Number(m.quantite).toFixed(2)} {m.unite}</td>
+                        <td className="p-4 text-slate-300 min-w-56">
+                          <span>{m.motif || stockMovementSource(m.source_module)}</span>
+                          <span className="block text-xs text-slate-500">
+                            {stockMovementSource(m.source_module)}{m.reference_id ? ` • Réf. #${m.reference_id}` : ''}
+                          </span>
+                        </td>
+                        <td className="p-4 text-slate-400">{m.user_nom || 'Système'}</td>
+                        <td className="p-4 text-right text-slate-300 whitespace-nowrap">{formatStockQuantity(m.stock_before, m.unite)}</td>
+                        <td className={`p-4 text-right font-medium whitespace-nowrap ${m.type_mouvement === 'ENTREE' ? 'text-emerald-400' : 'text-red-400'}`}>
+                          {m.type_mouvement === 'SORTIE' ? '−' : '+'}{formatStockQuantity(m.quantite, m.unite)}
+                        </td>
+                        <td className="p-4 text-right text-white font-medium whitespace-nowrap">{formatStockQuantity(m.stock_after_calculated, m.unite)}</td>
                       </tr>
                     ))}
-                    {movements.length === 0 && (
-                      <tr><td colSpan={5} className="p-8 text-center text-slate-500">Aucun mouvement de stock</td></tr>
+                    {histLoading && (
+                      <tr><td colSpan={8} className="p-8 text-center text-slate-400">Chargement des mouvements...</td></tr>
+                    )}
+                    {!histLoading && movements.length === 0 && (
+                      <tr><td colSpan={8} className="p-8 text-center text-slate-500">Aucun mouvement de stock</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              {movements.length < historyTotal && (
+                <div className="p-4 text-center">
+                  <RestaurantActionButton disabled={histLoading} onClick={() => void loadHistory(true)} className="px-4 py-2 bg-slate-800 rounded-xl text-slate-300 text-sm disabled:opacity-50">
+                    {histLoading ? 'Chargement...' : `Charger la suite (${movements.length}/${historyTotal})`}
+                  </RestaurantActionButton>
+                </div>
+              )}
             </div>
           )}
         </>
