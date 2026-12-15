@@ -34,6 +34,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCais
   const [guests, setGuests] = useState<HotelGuest[]>([]);
   const [reservationId, setReservationId] = useState('');
   const [saving, setSaving] = useState(false);
+  const [cancellingSaleId, setCancellingSaleId] = useState<number | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
 
   const loadCaisse = async () => {
@@ -117,6 +118,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCais
 
   const handleCancel = async (id: number) => {
     if (!window.confirm(`Annuler la vente n° ${id} ? Les abonnements qu’elle a créés seront supprimés.`)) return;
+    setCancellingSaleId(id);
     try {
       await spaService.cancelVente(id);
       notify('Vente annulée.');
@@ -124,6 +126,8 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCais
       onChanged();
     } catch (error) {
       notify(errorMessage(error, 'La vente n’a pas pu être annulée.'), 'error');
+    } finally {
+      setCancellingSaleId(null);
     }
   };
 
@@ -229,7 +233,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCais
           </div>
           <div className="flex gap-2">
             {lignes.length > 0 && <Button variant="secondary" icon={<X size={16} />} onClick={resetVente}>Vider</Button>}
-            <Button icon={<Printer size={16} />} onClick={handleVente} disabled={saving || lignes.length === 0}>
+            <Button icon={<Printer size={16} />} onClick={handleVente} loading={saving} disabled={lignes.length === 0}>
               {saving ? 'Enregistrement…' : 'Encaisser et imprimer'}
             </Button>
           </div>
@@ -268,7 +272,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCais
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <button type="button" title="Réimprimer" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-primary" onClick={() => printSpaVente(vente)}><Printer size={15} /></button>
-                  {canCancelSale && <button type="button" title="Annuler la vente" className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleCancel(vente.id)}><Trash2 size={15} /></button>}
+                  {canCancelSale && <button type="button" title="Annuler la vente" aria-busy={cancellingSaleId === vente.id || undefined} disabled={cancellingSaleId !== null || saving} className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger disabled:opacity-50" onClick={() => void handleCancel(vente.id)}>{cancellingSaleId === vente.id ? '…' : <Trash2 size={15} />}</button>}
                 </div>
               </div>
               <p className="mt-1 text-[11px] text-subtle">{new Date(vente.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
@@ -284,7 +288,7 @@ export const SpaCaisse: React.FC<Props> = ({ tarifs, canCancelSale, canCloseCais
           </p>
           <div className="flex gap-3">
             <Button variant="secondary" className="flex-1" onClick={() => setConfirmClose(false)}>Annuler</Button>
-            <Button className="flex-1" onClick={handleClose} disabled={saving}>{saving ? 'Clôture…' : 'Clôturer'}</Button>
+            <Button className="flex-1" onClick={handleClose} loading={saving}>{saving ? 'Clôture…' : 'Clôturer'}</Button>
           </div>
         </div>
       </Modal>

@@ -1,5 +1,6 @@
 // src/context/ToastContext.tsx
 import React, { createContext, useContext, useState, ReactNode } from 'react';
+import { Toaster } from 'react-hot-toast';
 import { ToastContainer } from '../components/Toast';
 import { ToastType } from '../components/Toast';
 
@@ -45,6 +46,7 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({ children }) => {
     <ToastContext.Provider value={{ showToast, removeToast }}>
       {children}
       <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <Toaster position="top-right" toastOptions={{ duration: 5000 }} />
     </ToastContext.Provider>
   );
 };

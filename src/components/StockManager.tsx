@@ -9,6 +9,7 @@ import { formatCurrency } from '../utils/data';
 import AuthService from '../services/authService';
 import { isAdmin } from '../utils/permissions';
 import { useHDA } from '../context/HDAContext';
+import { useToast } from '../context/ToastContext';
 import { ModuleType } from '../types';
 import { financeService, FinancialTransaction, isFinancialInflow, isFinancialOutflow } from '../services/finance.service';
 import barService from '../services/bar.service';
@@ -33,8 +34,11 @@ interface StockManagerProps {
 }
 
 export const StockManager: React.FC<StockManagerProps> = ({ module, categories, refreshTrigger }) => {
+  const { showToast } = useToast();
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [savingStock, setSavingStock] = useState(false);
+  const [deletingStockId, setDeletingStockId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editItem, setEditItem] = useState<StockItem | null>(null);
@@ -115,7 +119,7 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
       return;
     }
 
-    setLoading(true);
+    setSavingStock(true);
     setError(null);
 
     try {
@@ -153,11 +157,14 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
       await fetchData();
       setShowModal(false);
       resetForm();
+      showToast(editItem ? 'Stock modifié avec succès.' : 'Produit ajouté au stock avec succès.', 'success');
     } catch (err: any) {
-      setError(err.response?.data?.message || err.response?.data?.error || 'Erreur lors de la sauvegarde du stock');
+      const message = err.response?.data?.error?.message || err.response?.data?.message || 'Erreur lors de la sauvegarde du stock.';
+      setError(message);
+      showToast(message, 'error');
       console.error(err);
     } finally {
-      setLoading(false);
+      setSavingStock(false);
     }
   };
 
@@ -165,16 +172,19 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
     const productName = item.nom || `l'article #${item.product_id}`;
     if (!confirm(`Voulez-vous vraiment supprimer ${productName} du stock ?`)) return;
     
-    setLoading(true);
+    setDeletingStockId(item.id);
     setError(null);
     try {
       await api.delete(`/api/stock/stocks/${item.id}`);
       await fetchData();
+      showToast('Produit supprimé du stock.', 'success');
     } catch (err) {
-      setError('Erreur lors de la suppression');
+      const message = (err as any)?.response?.data?.error?.message || (err as any)?.response?.data?.message || 'Erreur lors de la suppression du stock.';
+      setError(message);
+      showToast(message, 'error');
       console.error(err);
     } finally {
-      setLoading(false);
+      setDeletingStockId(null);
     }
   };
 
@@ -294,10 +304,12 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
           </button>
           <button 
             onClick={() => handleDelete(item)} 
-            className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all"
+            disabled={deletingStockId !== null || savingStock}
+            aria-busy={deletingStockId === item.id || undefined}
+            className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all disabled:opacity-50"
             title="Supprimer"
           >
-            <Trash2 size={14} />
+            {deletingStockId === item.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
           </button>
         </div>
       )
@@ -450,8 +462,8 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
             <Button variant="secondary" onClick={() => { setShowModal(false); resetForm(); }} className="flex-1">
               Annuler
             </Button>
-            <Button onClick={handleSubmit} className="flex-1" disabled={loading}>
-              {loading ? 'Enregistrement...' : (editItem ? 'Mettre à jour' : 'Ajouter')}
+            <Button onClick={handleSubmit} className="flex-1" loading={savingStock} disabled={loading}>
+              {savingStock ? 'Enregistrement...' : (editItem ? 'Mettre à jour' : 'Ajouter')}
             </Button>
           </div>
         </div>
@@ -517,8 +529,10 @@ const getHotelCashRegisterSnapshot = (transactions: FinancialTransaction[]) => {
 
 export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories, title, gradient = 'from-amber-500 to-orange-500', pendingOrders = [], allOrders = [], onEncaisserCommande, onCloseAllOrders, onRefresh }) => {
   const { state, dispatch, getModuleStock, getModuleCaisseSolde } = useHDA();
+  const { showToast } = useToast();
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
+  const [isSavingTransaction, setIsSavingTransaction] = useState(false);
   const [backendTransactions, setBackendTransactions] = useState<FinancialTransaction[]>([]);
   const [hotelLedgerTransactions, setHotelLedgerTransactions] = useState<FinancialTransaction[]>([]);
   const [hotelTransactionsAreClosed, setHotelTransactionsAreClosed] = useState(false);
@@ -650,9 +664,13 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
   });
 
   const handleSubmit = async () => {
-    if (!form.description || !form.montant) return;
+    if (!form.description.trim() || !form.montant || form.montant < 0) {
+      showToast('Veuillez saisir une description et un montant valide.', 'error');
+      return;
+    }
 
     if (isBackendCaisse) {
+      setIsSavingTransaction(true);
       try {
         const transaction = await financeService.createTransaction({
           module: module.toUpperCase(),
@@ -660,33 +678,49 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           montant: form.montant,
           description: `${form.categorie} - ${form.description}`,
         });
-        const [transactions, stats] = await Promise.all([
-          financeService.getTransactions({ module: module.toUpperCase(), include_closed: isHotel || isRestaurant }),
-          financeService.getFinancialStats(),
-        ]);
-        if (isHotel || isRestaurant) {
-          setHotelLedgerTransactions(transactions);
-          const snapshot = getHotelCashRegisterSnapshot(transactions);
-          setBackendTransactions(snapshot.transactions.length ? snapshot.transactions : [transaction]);
-          if (isHotel) setHotelTransactionsAreClosed(snapshot.isClosed);
-          if (isRestaurant) setRestaurantTransactionsAreClosed(snapshot.isClosed);
-        } else {
-          setBackendTransactions(transactions.length ? transactions : [transaction]);
-        }
-        const summary = stats.modules.find((item) => item.module.toLowerCase() === module.toLowerCase());
-        setModuleStockSummary(summary || null);
+        setBackendTransactions((current) => [transaction, ...current]);
+        if (isHotel || isRestaurant) setHotelLedgerTransactions((current) => [transaction, ...current]);
+        setShowModal(false);
+        setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
         setBackendError(null);
+        showToast('Transaction enregistrée avec succès.', 'success');
+
+        try {
+          const [transactions, stats] = await Promise.all([
+            financeService.getTransactions({ module: module.toUpperCase(), include_closed: isHotel || isRestaurant }),
+            financeService.getFinancialStats(),
+          ]);
+          if (isHotel || isRestaurant) {
+            setHotelLedgerTransactions(transactions);
+            const snapshot = getHotelCashRegisterSnapshot(transactions);
+            setBackendTransactions(snapshot.transactions.length ? snapshot.transactions : [transaction]);
+            if (isHotel) setHotelTransactionsAreClosed(snapshot.isClosed);
+            if (isRestaurant) setRestaurantTransactionsAreClosed(snapshot.isClosed);
+          } else {
+            setBackendTransactions(transactions.length ? transactions : [transaction]);
+          }
+          const summary = stats.modules.find((item) => item.module.toLowerCase() === module.toLowerCase());
+          setModuleStockSummary(summary || null);
+        } catch {
+          const message = 'Transaction enregistrée, mais l’actualisation de la caisse a échoué.';
+          setBackendError(message);
+          showToast(message, 'error');
+        }
       } catch {
-        setBackendError('Impossible d’enregistrer la transaction.');
+        const message = 'Impossible d’enregistrer la transaction.';
+        setBackendError(message);
+        showToast(message, 'error');
         return;
+      } finally {
+        setIsSavingTransaction(false);
       }
-      setShowModal(false);
-      setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
       return;
     }
 
     if (!state.currentUser) {
-      setBackendError('Une session utilisateur est nécessaire pour enregistrer cette transaction.');
+      const message = 'Une session utilisateur est nécessaire pour enregistrer cette transaction.';
+      setBackendError(message);
+      showToast(message, 'error');
       return;
     }
 
@@ -702,6 +736,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
     });
     setShowModal(false);
     setForm({ type: 'entree', montant: 0, description: '', categorie: categories[0] });
+    showToast('Transaction ajoutée à la session.', 'success');
   };
 
   const transactions = isBackendCaisse
@@ -889,9 +924,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       setCurrentBarSession(null);
       setTransactionsRefreshTrigger((trigger) => trigger + 1);
       setBackendError(null);
-      window.alert('La caisse Bar & Lounge a été clôturée.');
+      showToast('La caisse Bar & Lounge a été clôturée.', 'success');
     } catch (error: any) {
-      setBackendError(error?.response?.data?.message || error?.message || 'Impossible de clôturer la caisse.');
+      const message = error?.response?.data?.message || error?.message || 'Impossible de clôturer la caisse.';
+      setBackendError(message);
+      showToast(message, 'error');
     } finally {
       setIsClosingBarSession(false);
     }
@@ -1007,8 +1044,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       setTransactionsRefreshTrigger((value) => value + 1);
       await onRefresh?.();
       setShowCloseOrdersModal(false);
+      showToast('La caisse a été clôturée avec succès.', 'success');
     } catch (error) {
-      setBackendError(error instanceof Error ? error.message : 'Impossible de clôturer les commandes.');
+      const message = error instanceof Error ? error.message : 'Impossible de clôturer les commandes.';
+      setBackendError(message);
+      showToast(message, 'error');
     } finally {
       setIsClosingOrders(false);
     }
@@ -1102,8 +1142,11 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
       setTransactionsRefreshTrigger((value) => value + 1);
       setBackendError(null);
       setShowCloseHotelModal(false);
+      showToast('La caisse Hôtel a été clôturée avec succès.', 'success');
     } catch (error: any) {
-      setBackendError(error?.response?.data?.message || 'Impossible de clôturer la caisse hôtel.');
+      const message = error?.response?.data?.message || 'Impossible de clôturer la caisse hôtel.';
+      setBackendError(message);
+      showToast(message, 'error');
     } finally {
       setIsClosingHotel(false);
     }
@@ -1410,7 +1453,9 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
           <Select label="Catégorie" value={form.categorie} onChange={e => setForm({...form, categorie: e.target.value})} options={categories.map(c => ({ value: c, label: c }))} />
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => setShowModal(false)} className="flex-1">Annuler</Button>
-            <Button onClick={handleSubmit} className="flex-1">Enregistrer</Button>
+            <Button onClick={handleSubmit} className="flex-1" loading={isSavingTransaction} disabled={isSavingTransaction}>
+              {isSavingTransaction ? 'Enregistrement...' : 'Enregistrer'}
+            </Button>
           </div>
         </div>
       </Modal>

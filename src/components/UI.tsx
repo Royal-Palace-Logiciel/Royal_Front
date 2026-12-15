@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatCurrency } from '../utils/data';
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import { Loader2, TrendingUp, TrendingDown } from 'lucide-react';
 
 interface StatCardProps {
   title: string;
@@ -195,10 +195,11 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   icon?: React.ReactNode;
+  loading?: boolean;
 }
 
 export const Button: React.FC<ButtonProps> = ({ 
-  children, variant = 'primary', size = 'md', icon, className = '', ...props 
+  children, variant = 'primary', size = 'md', icon, loading = false, className = '', disabled, ...props
 }) => {
   const variants = {
     primary: 'app-button-primary font-semibold',
@@ -216,9 +217,11 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       {...props}
+      disabled={disabled || loading}
+      aria-busy={loading || props['aria-busy']}
       className={`flex items-center gap-2 rounded-xl transition-all duration-200 ${variants[variant]} ${sizes[size]} ${className}`}
     >
-      {icon && <span>{icon}</span>}
+      {(loading || icon) && <span>{loading ? <Loader2 size={16} className="animate-spin" /> : icon}</span>}
       {children}
     </button>
   );

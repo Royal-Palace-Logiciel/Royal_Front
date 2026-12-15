@@ -25,6 +25,7 @@ export const SpaAbonnements: React.FC<Props> = ({ refreshKey, canCancel, notify 
   const [onlyActive, setOnlyActive] = useState(true);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [history, setHistory] = useState<{ abonnement: SpaAbonnement; passages: Array<{ id: number; date: string; enregistrePar: string }> } | null>(null);
 
   const load = async (q = search) => {
@@ -59,12 +60,15 @@ export const SpaAbonnements: React.FC<Props> = ({ refreshKey, canCancel, notify 
 
   const handleCancel = async (abonnement: SpaAbonnement) => {
     if (!window.confirm(`Annuler l’abonnement ${abonnement.numero} de ${abonnement.clientNom} ? Il ne pourra plus être utilisé.`)) return;
+    setCancellingId(abonnement.id);
     try {
       await spaService.cancelAbonnement(abonnement.id);
       notify('Abonnement annulé.');
       await load();
     } catch (error) {
       notify(errorMessage(error, 'L’abonnement n’a pas pu être annulé.'), 'error');
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -120,10 +124,10 @@ export const SpaAbonnements: React.FC<Props> = ({ refreshKey, canCancel, notify 
                 <td><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUT_STYLES[abonnement.statut].className}`}>{STATUT_STYLES[abonnement.statut].label}</span></td>
                 <td className="p-3">
                   <div className="flex justify-end gap-1">
-                    <Button size="sm" icon={<LogIn size={14} />} disabled={abonnement.statut !== 'ACTIF' || busyId === abonnement.id} onClick={() => void handlePassage(abonnement)}>Entrée</Button>
+                    <Button size="sm" icon={<LogIn size={14} />} loading={busyId === abonnement.id} disabled={abonnement.statut !== 'ACTIF'} onClick={() => void handlePassage(abonnement)}>Entrée</Button>
                     <button type="button" title="Historique des passages" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-primary" onClick={() => void openHistory(abonnement)}><History size={15} /></button>
                     {canCancel && abonnement.statut === 'ACTIF' && (
-                      <button type="button" title="Annuler l’abonnement" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-danger" onClick={() => void handleCancel(abonnement)}><XCircle size={15} /></button>
+                      <button type="button" title="Annuler l’abonnement" aria-busy={cancellingId === abonnement.id || undefined} disabled={cancellingId !== null} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-danger disabled:opacity-50" onClick={() => void handleCancel(abonnement)}>{cancellingId === abonnement.id ? '…' : <XCircle size={15} />}</button>
                     )}
                   </div>
                 </td>

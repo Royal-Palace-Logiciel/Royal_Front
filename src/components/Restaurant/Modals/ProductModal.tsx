@@ -119,6 +119,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 }) => {
   const { showToast } = useToast();
   const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [categoryName, setCategoryName] = useState('');
   const [stockIngredients, setStockIngredients] = useState<StockIngredient[]>([]);
   const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredientDraft[]>([]);
@@ -234,7 +235,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   }, [isOpen, editingProduct]);
 
   const handleSubmit = async () => {
-    if (!form.nom.trim()) return;
+    if (!form.nom.trim() || isSubmitting) return;
     if (recipeIngredients.some((ingredient) =>
       !ingredient.ingredient_id || !Number.isFinite(Number(ingredient.quantite)) || Number(ingredient.quantite) <= 0 || !ingredient.unite
     )) {
@@ -252,6 +253,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       }
     }
     setSubmissionError(null);
+    setIsSubmitting(true);
 
     try {
       let categoryId: number | null = null;
@@ -292,6 +294,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         return;
       }
       setSubmissionError(error instanceof Error ? error.message : 'Impossible d’ajouter ce produit. Veuillez réessayer.');
+      showToast(error instanceof Error ? error.message : 'Impossible d’enregistrer le plat.', 'error');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -448,9 +453,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <RestaurantActionButton styled
             onClick={handleSubmit}
             className="flex-1"
-            disabled={!form.nom.trim() || ingredientsLoading || Boolean(ingredientsError)}
+            disabled={!form.nom.trim() || ingredientsLoading || Boolean(ingredientsError) || isSubmitting}
           >
-            {editingProduct ? 'Modifier' : 'Ajouter'}
+            {isSubmitting ? 'Enregistrement…' : editingProduct ? 'Modifier' : 'Ajouter'}
           </RestaurantActionButton>
         </div>
       </div>

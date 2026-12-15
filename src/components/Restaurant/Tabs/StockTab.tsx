@@ -11,6 +11,7 @@ import { DataTable, Modal, Input, Select, Badge } from '../../UI';
 import { useHDA } from '../../../context/HDAContext';
 import AuthService from '../../../services/authService';
 import { formatCurrency } from '../../../utils/data';
+import { useToast } from '../../../context/ToastContext';
 
 // ==================== TYPES ====================
 
@@ -115,6 +116,7 @@ export const StockTab: React.FC = () => {
 
 const StockPanel: React.FC = () => {
   const { addNotification } = useHDA();
+  const { showToast } = useToast();
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<number | null>(null);
   const [search, setSearch] = useState('');
@@ -138,6 +140,7 @@ const StockPanel: React.FC = () => {
   const [editItem, setEditItem] = useState<StockItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StockItem | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [editLoading, setEditLoading] = useState(false);
 
   // Ajout produit
   const [categories, setCategories] = useState<Category[]>([]);
@@ -254,31 +257,33 @@ const StockPanel: React.FC = () => {
         source_module: 'INVENTAIRE',
         motif: 'Ajustement rapide du stock',
       });
-      if (res.success) {
-        if (showHistory) await loadHistory();
-        setStocks(prev => {
-          const updated = prev.map(s =>
-            s.product_id === productId ? { ...s, quantite: res.data.newQty } : s
-          );
+      if (!res.success) throw new Error(res.message || 'Impossible de modifier le stock.');
+      if (showHistory) await loadHistory();
+      setStocks(prev => {
+        const updated = prev.map(s =>
+          s.product_id === productId ? { ...s, quantite: res.data.newQty } : s
+        );
 
-          const updatedItem = updated.find(s => s.product_id === productId);
-          if (updatedItem && updatedItem.quantite <= 5) {
-            notifyStockLevel(updatedItem.product_nom, updatedItem.quantite, updatedItem.unite);
-          }
+        const updatedItem = updated.find(s => s.product_id === productId);
+        if (updatedItem && updatedItem.quantite <= 5) {
+          notifyStockLevel(updatedItem.product_nom, updatedItem.quantite, updatedItem.unite);
+        }
 
-          return updated;
-        });
-      }
-    } catch (e: any) { alert(e.message); }
+        return updated;
+      });
+      showToast(delta > 0 ? 'Entrée de stock enregistrée.' : 'Sortie de stock enregistrée.', 'success');
+    } catch (e: any) {
+      showToast(getErrorMessage(e), 'error');
+    }
   };
 
   const handleAddProduct = async () => {
     if (!selectedLoc) return;
     const finalUnite = form.unite.trim();
-    if (!form.nom.trim()) { setAddErr('Nom requis.'); return; }
-    if (!finalUnite) { setAddErr('Unité requise.'); return; }
-    if (form.prix_achat <= 0) { setAddErr("Prix d'achat requis et supérieur à 0."); return; }
-    if (form.quantite <= 0) { setAddErr('Quantité initiale > 0.'); return; }
+    if (!form.nom.trim()) { setAddErr('Nom requis.'); showToast('Le nom de l’ingrédient est requis.', 'error'); return; }
+    if (!finalUnite) { setAddErr('Unité requise.'); showToast('L’unité est requise.', 'error'); return; }
+    if (form.prix_achat <= 0) { setAddErr("Prix d'achat requis et supérieur à 0."); showToast("Le prix d'achat doit être supérieur à 0.", 'error'); return; }
+    if (form.quantite <= 0) { setAddErr('Quantité initiale > 0.'); showToast('La quantité initiale doit être supérieure à 0.', 'error'); return; }
     setAddLoading(true); setAddErr('');
     try {
       const prodRes = await restaurantService.createProduct({
@@ -319,7 +324,11 @@ const StockPanel: React.FC = () => {
       setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 });
       notifyStockLevel(form.nom.trim(), form.quantite, finalUnite);
       addNotification('success', `Produit ${form.nom.trim()} ajouté avec succès`, 'Restaurant');
-    } catch (e: any) { setAddErr(e.message); }
+      showToast('Ingrédient ajouté au stock avec succès.', 'success');
+    } catch (e: any) {
+      setAddErr(getErrorMessage(e));
+      showToast(getErrorMessage(e), 'error');
+    }
     finally { setAddLoading(false); }
   };
 
@@ -357,10 +366,14 @@ const StockPanel: React.FC = () => {
             : 'Produit archivé car il est lié à un historique; son nom peut être ajouté de nouveau',
           'Restaurant'
         );
+        showToast(res.data.deleted ? 'Produit et stocks supprimés.' : 'Produit archivé pour préserver l’historique.', 'success');
+      } else {
+        throw new Error(res.message || 'Impossible de supprimer le produit.');
       }
     } catch (e: any) {
       console.error('Delete error:', e);
       addNotification('error', e.message || 'Erreur lors de la suppression', 'Restaurant');
+      showToast(getErrorMessage(e), 'error');
     } finally {
       setDeleteLoading(false);
     }
@@ -568,11 +581,13 @@ const StockPanel: React.FC = () => {
                 <RestaurantActionButton
                   onClick={() => { setShowEditModal(false); setEditItem(null); }}
                   className="flex-1 h-10 px-4 rounded-xl text-sm font-medium transition-all bg-red-500 text-white hover:bg-red-400"
+                  disabled={editLoading}
                 >
                   Annuler
                 </RestaurantActionButton>
                 <RestaurantActionButton styled onClick={async () => {
                   if (!editItem || !selectedLoc) return;
+                  setEditLoading(true);
                   try {
                     await restaurantService.updateProduct(editItem.product_id, {
                       nom: form.nom,
@@ -598,10 +613,17 @@ const StockPanel: React.FC = () => {
                     setEditItem(null);
                     notifyStockLevel(form.nom, form.quantite, form.unite);
                     addNotification('success', 'Article de stock mis à jour', 'Restaurant');
+                    showToast('Article de stock mis à jour avec succès.', 'success');
                   } catch (e: any) {
-                    setError(e.message);
+                    const message = getErrorMessage(e);
+                    setError(message);
+                    showToast(message, 'error');
+                  } finally {
+                    setEditLoading(false);
                   }
-                }} className="flex-1">Mettre à jour</RestaurantActionButton>
+                }} className="flex-1" disabled={editLoading}>
+                  {editLoading ? 'Mise à jour...' : 'Mettre à jour'}
+                </RestaurantActionButton>
               </div>
             </div>
           </Modal>

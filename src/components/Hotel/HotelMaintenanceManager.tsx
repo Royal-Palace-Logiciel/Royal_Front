@@ -57,6 +57,7 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [maintenanceToDelete, setMaintenanceToDelete] = useState<RoomMaintenance | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [updatingMaintenanceId, setUpdatingMaintenanceId] = useState<number | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('TOUS');
   const [filterType, setFilterType] = useState<string>('TOUS');
   const [historyFrom, setHistoryFrom] = useState('');
@@ -111,6 +112,8 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
 
   // Gestion du statut
   const handleStatusChange = async (id: number, statut: string) => {
+    if (updatingMaintenanceId !== null) return;
+    setUpdatingMaintenanceId(id);
     try {
       const maintenance = maintenances.find(m => m.id === id);
       if (!maintenance) return;
@@ -124,6 +127,8 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
       await loadAll();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erreur lors de la mise à jour');
+    } finally {
+      setUpdatingMaintenanceId(null);
     }
   };
 
@@ -342,26 +347,32 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
                     {/* Boutons d'action rapide */}
                     {task.statut === 'OUVERT' && (
                       <button
+                        type="button"
                         onClick={() => handleStatusChange(task.id, 'EN_COURS')}
-                        className="px-3 py-1.5 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-400 rounded-lg text-xs font-medium transition"
+                        disabled={updatingMaintenanceId !== null}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-400 rounded-lg text-xs font-medium transition disabled:opacity-50"
                       >
-                        Démarrer
+                        {updatingMaintenanceId === task.id ? <><Loader size={13} className="animate-spin" /> Mise à jour...</> : 'Démarrer'}
                       </button>
                     )}
                     {task.statut === 'EN_COURS' && (
                       <button
+                        type="button"
                         onClick={() => handleStatusChange(task.id, 'TERMINE')}
-                        className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg text-xs font-medium transition"
+                        disabled={updatingMaintenanceId !== null}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg text-xs font-medium transition disabled:opacity-50"
                       >
-                        Terminer
+                        {updatingMaintenanceId === task.id ? <><Loader size={13} className="animate-spin" /> Mise à jour...</> : 'Terminer'}
                       </button>
                     )}
                     {(task.statut === 'OUVERT' || task.statut === 'EN_COURS') && (
                       <button
+                        type="button"
                         onClick={() => handleStatusChange(task.id, 'ANNULE')}
-                        className="px-3 py-1.5 bg-gray-500/10 hover:bg-gray-500/20 text-gray-400 rounded-lg text-xs font-medium transition"
+                        disabled={updatingMaintenanceId !== null}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-500/10 hover:bg-gray-500/20 text-gray-400 rounded-lg text-xs font-medium transition disabled:opacity-50"
                       >
-                        Annuler
+                        {updatingMaintenanceId === task.id ? <><Loader size={13} className="animate-spin" /> Mise à jour...</> : 'Annuler'}
                       </button>
                     )}
                     <button

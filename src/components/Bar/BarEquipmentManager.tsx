@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BarActionButton } from './BarActionButton';
-import { Boxes, PackagePlus, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Boxes, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import barService, { BarEquipmentPayload } from '../../services/bar.service';
 import type { BarEquipment } from '../../types/bar.type';
 import { apiMessage } from '../../lib/api';
@@ -26,6 +26,7 @@ export const BarEquipmentManager: React.FC = () => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingEquipmentId, setDeletingEquipmentId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEquipment, setEditingEquipment] = useState<BarEquipment | null>(null);
@@ -99,7 +100,9 @@ export const BarEquipmentManager: React.FC = () => {
       await loadEquipments();
     } catch (err) {
       const detail = err instanceof Error ? err.message : '';
-      setError(apiMessage(err) || (detail ? `L'équipement n'a pas pu être enregistré. (${detail})` : "L'équipement n'a pas pu être enregistré."));
+      const message = apiMessage(err) || (detail ? `L'équipement n'a pas pu être enregistré. (${detail})` : "L'équipement n'a pas pu être enregistré.");
+      setError(message);
+      showToast(message, 'error');
     } finally {
       setSaving(false);
     }
@@ -107,13 +110,18 @@ export const BarEquipmentManager: React.FC = () => {
 
   const handleDelete = async (equipment: BarEquipment) => {
     if (!window.confirm(`Supprimer l’équipement « ${equipment.nom} » ?`)) return;
+    setDeletingEquipmentId(equipment.id);
     try {
       await barService.deleteBarEquipment(equipment.id);
       showToast('Équipement supprimé', 'success');
       await loadEquipments();
     } catch (err) {
       const detail = err instanceof Error ? err.message : '';
-      setError(apiMessage(err) || (detail ? `L'équipement n'a pas pu être supprimé. (${detail})` : "L'équipement n'a pas pu être supprimé."));
+      const message = apiMessage(err) || (detail ? `L'équipement n'a pas pu être supprimé. (${detail})` : "L'équipement n'a pas pu être supprimé.");
+      setError(message);
+      showToast(message, 'error');
+    } finally {
+      setDeletingEquipmentId(null);
     }
   };
 
@@ -181,8 +189,8 @@ export const BarEquipmentManager: React.FC = () => {
                   <BarActionButton type="button" onClick={() => openEditModal(equipment)} title="Modifier" aria-label={`Modifier ${equipment.nom}`} className="rounded-lg p-2 text-muted transition hover:bg-surface-2 hover:text-primary">
                     <Pencil size={16} />
                   </BarActionButton>
-                  <BarActionButton type="button" onClick={() => void handleDelete(equipment)} title="Supprimer" aria-label={`Supprimer ${equipment.nom}`} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400">
-                    <Trash2 size={16} />
+                  <BarActionButton type="button" onClick={() => void handleDelete(equipment)} disabled={deletingEquipmentId !== null || saving} title="Supprimer" aria-label={`Supprimer ${equipment.nom}`} aria-busy={deletingEquipmentId === equipment.id || undefined} className="rounded-lg p-2 text-muted transition hover:bg-red-500/10 hover:text-red-400">
+                    {deletingEquipmentId === equipment.id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                   </BarActionButton>
                 </div>
               </article>

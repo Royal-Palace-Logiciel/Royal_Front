@@ -49,7 +49,7 @@ export const RestaurantActionButton: React.FC<RestaurantActionButtonProps> = ({
     <button
       {...props}
       onClick={handleClick}
-      disabled={disabled || (loading && props.type === 'button')}
+      disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={styled
         ? `flex items-center gap-2 rounded-xl transition-all duration-200 ${variants[variant]} ${sizes[size]} ${className}`

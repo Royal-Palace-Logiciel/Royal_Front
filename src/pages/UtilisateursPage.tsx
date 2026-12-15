@@ -4,9 +4,10 @@ import { useHDA } from '../context/HDAContext';
 import { User, UserRole, ModuleType } from '../types';
 import { formatDate } from '../utils/data';
 import { Modal, Input, Select, Button, Badge } from '../components/UI';
-import { Users, Plus, Edit2, Trash2, Shield, Eye, EyeOff, Key } from 'lucide-react';
+import { Users, Plus, Edit2, Loader2, Trash2, Shield, Eye, EyeOff, Key } from 'lucide-react';
 import api from '../lib/api';
 import { parseUserModules } from '../utils/permissions';
+import { useToast } from '../context/ToastContext';
 // import { clientService, Client } from '../services/client.service';
 
 const roleLabels: Record<string, string> = {
@@ -79,6 +80,7 @@ const formatRelative = (iso: string | null) => {
 };
 
 export const UtilisateursPage: React.FC = () => {
+  const { showToast } = useToast();
   const { state, dispatch } = useHDA();
   const [showModal, setShowModal] = useState(false);
   const [editUser, setEditUser] = useState<User | null>(null);
@@ -243,8 +245,11 @@ export const UtilisateursPage: React.FC = () => {
       setShowModal(false);
       setEditUser(null);
       setForm({ nom: '', prenom: '', email: '', role: 'manager', module: [], actif: true, password: '' });
+      showToast(editUser ? 'Utilisateur modifié avec succès.' : 'Utilisateur créé avec succès.', 'success');
     } catch (err: any) {
-      setErrorMessage(getApiErrorMessage(err, 'Une erreur est survenue.'));
+      const message = getApiErrorMessage(err, 'Une erreur est survenue.');
+      setErrorMessage(message);
+      showToast(message, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -258,8 +263,11 @@ export const UtilisateursPage: React.FC = () => {
       setErrorMessage('');
       await api.delete(`/api/admin/users/${id}`);
       await fetchRealUsers();
+      showToast('Utilisateur supprimé avec succès.', 'success');
     } catch (err: any) {
-      setErrorMessage(getApiErrorMessage(err, 'Impossible de supprimer cet utilisateur.'));
+      const message = getApiErrorMessage(err, 'Impossible de supprimer cet utilisateur.');
+      setErrorMessage(message);
+      showToast(message, 'error');
     } finally {
       setDeletingUserId(null);
     }
@@ -438,7 +446,7 @@ export const UtilisateursPage: React.FC = () => {
                         title="Supprimer l'utilisateur"
                         className="w-8 h-8 rounded-lg bg-danger-bg hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center text-danger transition-all"
                       >
-                        <Trash2 size={14} className={deletingUserId === user.id ? 'animate-pulse' : ''} />
+                        {deletingUserId === user.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                       </button>
                     )}
                   </div>
@@ -541,7 +549,7 @@ export const UtilisateursPage: React.FC = () => {
 
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => { setShowModal(false); setEditUser(null); }} className="flex-1">Annuler</Button>
-            <Button onClick={handleSubmit} disabled={isSubmitting} className="flex-1">
+            <Button onClick={handleSubmit} loading={isSubmitting} className="flex-1">
               {isSubmitting ? 'Enregistrement…' : editUser ? 'Mettre à jour' : 'Créer le compte'}
             </Button>
           </div>
