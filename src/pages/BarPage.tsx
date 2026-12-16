@@ -16,6 +16,7 @@ import { BestSellers } from '../components/Bar/BestSellers';
 import { BarCommandeView } from '../components/Bar/BarCommande';
 import { BarReports } from '../components/Bar/BarReports';
 import { BarHistory } from '../components/Bar/BarHistory';
+import { BarSalesReport } from '../components/Bar/BarSalesReport';
 import { ProductHistory } from '../components/Bar/ProductHistory';
 import { BarEquipmentManager } from '../components/Bar/BarEquipmentManager';
 import type { BarCommande } from '../types/bar.type';
@@ -335,6 +336,8 @@ export const BarPage: React.FC = () => {
       )}
 
       {activeTab === 'rapports' && <BarReports commandes={commandes} stock={Object.entries(stockMap).map(([product_id, value]) => ({ id: Number(product_id), product_id: Number(product_id), location_id: 0, quantite: value.quantite, unite: value.unite, product_nom: cocktails.find((cocktail) => cocktail.id === Number(product_id))?.nom || '', product_categorie: cocktails.find((cocktail) => cocktail.id === Number(product_id))?.categorie || '', location_nom: 'Bar' }))} />}
+
+      {activeTab === 'rapport-vente' && <BarSalesReport />}
 
       {userIsAdmin && activeTab === 'historique' && <BarHistory />}
 

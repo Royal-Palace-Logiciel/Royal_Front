@@ -71,6 +71,15 @@ export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
     params: { date_debut: dateDebut, date_fin: dateFin },
   }).then(res => res.data);
 
+export const getRestaurantSalesQuantities = (year: number) =>
+  api.get<ApiResponse<Array<{
+    date_vente: string;
+    product_id: number;
+    produit: string;
+    categorie: string;
+    quantite_totale: number;
+  }>>>('/api/restaurant/orders/sales-quantities', { params: { year } }).then(res => res.data);
+
 export const getHotelBreakfast = (date: string) =>
   api.get<ApiResponse<{
     items: Array<{ article: string; quantite: number; montant: number }>;
