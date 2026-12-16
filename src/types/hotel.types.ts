@@ -128,6 +128,13 @@ export interface Reservation {
   client_nom?: string;
   client_prenom?: string;
   client_type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR' | 'ONG' | 'PNUD' | 'OMS' | 'OIT';
+  client_telephone?: string | null;
+  client_email?: string | null;
+  client_adresse?: string | null;
+  client_nom_societe?: string | null;
+  client_nif?: string | null;
+  client_stat?: string | null;
+  client_rcs?: string | null;
   room_numero?: string;
   created_by?: number | null;
   modified_by?: number | null;
