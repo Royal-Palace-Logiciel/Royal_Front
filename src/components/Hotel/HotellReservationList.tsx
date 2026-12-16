@@ -55,6 +55,12 @@ const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> 
   DEMI_PENSION: 'Demi-pension',
   PENSION_COMPLETE: 'Pension complète',
 };
+const decorationLabels: Record<NonNullable<Reservation['decoration_type']>, string> = {
+  NUIT_DE_NOCES: 'Nuit de noces',
+  ANNIVERSAIRE_MARIAGE: 'Anniversaire de mariage',
+  SAINT_VALENTIN: 'Saint-Valentin',
+  ANNIVERSAIRE: 'Anniversaire',
+};
 const HOTEL_STAY_TAX_PER_NIGHT = 5000;
 const HOTEL_VAT_RATE = 0.2;
 const localDateInputValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -1251,6 +1257,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                           {mealPlanLabels[res.formule_repas || (res.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')]}
                         </span>
                         {res.lit_bebe && <span className="text-cyan-300">Lit bébé</span>}
+                        {res.lit_supplementaire && <span className="text-cyan-300">Lit supplémentaire</span>}
+                        {res.decoration_type && (
+                          <span className="text-pink-300">Décoration : {decorationLabels[res.decoration_type]}</span>
+                        )}
                         {(() => {
                           const barSpend = Number(barSpendByReservation[res.id] ?? barSpendByReservation[res.room_id] ?? 0);
                           return barSpend > 0 ? (
@@ -1519,6 +1529,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       <p><strong>Formule :</strong> {mealPlanLabels[mealPlan] || mealPlan}</p>
                       <p><strong>Petit-déjeuner :</strong> {Number(item.reservation.pdj_tarif || 0) > 0 ? `Inclus · ${item.reservation.pdj_article_nom || 'Article non précisé'} · ${formatCurrency(item.reservation.pdj_tarif || 0)}` : (item.reservation.pdj_inclus ? 'Inclus' : 'Non inclus')}</p>
                       <p><strong>Lit bébé :</strong> {item.reservation.lit_bebe ? 'Oui' : 'Non'} · <strong>Tarif chambre :</strong> {formatCurrency(item.reservation.montant_total || 0)}</p>
+                      <p><strong>Lit supplémentaire :</strong> {item.reservation.lit_supplementaire ? 'Oui' : 'Non'}</p>
+                      {item.reservation.decoration_type && (
+                        <p><strong>Décoration :</strong> {decorationLabels[item.reservation.decoration_type]}</p>
+                      )}
                     </div>
                   </div>
                 );

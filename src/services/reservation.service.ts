@@ -22,6 +22,7 @@ export interface ReservationFormData {
   formule_repas?: Reservation['formule_repas'];
   pdj_article_nom?: string;
   pdj_tarif?: number;
+  decoration_type?: Reservation['decoration_type'];
   lit_bebe?: boolean;
   lit_supplementaire?: boolean;
   moyen_paiement?: HotelPaymentMethod;

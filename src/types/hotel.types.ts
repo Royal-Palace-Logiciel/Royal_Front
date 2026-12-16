@@ -91,6 +91,7 @@ export interface Reservation {
   formule_repas?: 'SANS_PENSION' | 'PETIT_DEJEUNER' | 'BED_AND_BREAKFAST' | 'BED_EN_LIT' | 'DEMI_PENSION' | 'PENSION_COMPLETE';
   pdj_article_nom?: string;
   pdj_tarif?: number;
+  decoration_type?: 'NUIT_DE_NOCES' | 'ANNIVERSAIRE_MARIAGE' | 'SAINT_VALENTIN' | 'ANNIVERSAIRE' | null;
   lit_bebe?: boolean;
   lit_supplementaire?: boolean;
   is_danger?: boolean | number;
