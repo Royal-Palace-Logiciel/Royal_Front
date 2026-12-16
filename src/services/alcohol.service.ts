@@ -86,6 +86,8 @@ type AlcoholOrderResponse = {
   id: number;
   client: string;
   table: number;
+  nombre_personnes?: number;
+  moyen_paiement?: string;
   statut: string;
   total: number;
   created_at?: string;

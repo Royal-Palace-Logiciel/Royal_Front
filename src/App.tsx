@@ -17,6 +17,7 @@ import { ToastProvider } from "./context/ToastContext";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
 import PlanningPage from "./pages/PlanningPage";
+import { GlobalSalesReportPage } from "./pages/GlobalSalesReportPage";
 
 function App() {
   return (
@@ -118,6 +119,10 @@ function App() {
                 }
               >
                 <Route path="/finances" element={<FinancesPage />} />
+              </Route>
+
+              <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+                <Route path="/rapport-global" element={<GlobalSalesReportPage />} />
               </Route>
 
               <Route element={<ProtectedRoute moduleId="planning" allowedRoles={['admin', 'manager']} />}>
