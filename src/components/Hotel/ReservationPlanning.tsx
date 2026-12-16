@@ -86,7 +86,7 @@ const clientName = (reservation: Reservation) => [
   || `Réservation #${reservation.id}`;
 const isDangerReservation = (reservation: Reservation) => reservation.is_danger === true || Number(reservation.is_danger) === 1;
 const mealPlanLabel: Record<NonNullable<Reservation['formule_repas']>, string> = {
-  SANS_PENSION: 'Sans pension',
+  SANS_PENSION: 'Petit-déjeuner non inclus',
   PETIT_DEJEUNER: 'Petit-déjeuner',
   BED_AND_BREAKFAST: 'Bed & Breakfast',
   BED_EN_LIT: 'Bed en lit',
@@ -135,6 +135,8 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [reservationPayments, setReservationPayments] = useState<ReservationPayment[]>([]);
   const [loadingReservationPayments, setLoadingReservationPayments] = useState(false);
   const [reservationPaymentsError, setReservationPaymentsError] = useState<string | null>(null);
+  const [loadingReservationDetail, setLoadingReservationDetail] = useState(false);
+  const [reservationDetailError, setReservationDetailError] = useState<string | null>(null);
   const [deleteReservationTarget, setDeleteReservationTarget] = useState<Reservation | null>(null);
   const [deletingReservation, setDeletingReservation] = useState(false);
   const [deleteHistoryTarget, setDeleteHistoryTarget] = useState<HotelPlanningHistoryRecord | null>(null);
@@ -208,6 +210,32 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
       window.removeEventListener('scroll', close, true);
     };
   }, []);
+
+  useEffect(() => {
+    if (!detailReservation) {
+      setReservationDetailError(null);
+      return;
+    }
+
+    const reservationId = detailReservation.id;
+    let active = true;
+    setLoadingReservationDetail(true);
+    setReservationDetailError(null);
+    reservationService.getReservationById(reservationId)
+      .then((reservation) => {
+        if (active) setDetailReservation(reservation);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setReservationDetailError(error instanceof Error ? error.message : 'Détails complémentaires indisponibles.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingReservationDetail(false);
+      });
+
+    return () => { active = false; };
+  }, [detailReservation?.id]);
 
   useEffect(() => {
     if (!detailReservation) {
@@ -594,6 +622,12 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
               <button type="button" aria-label="Fermer" onClick={() => setDetailReservation(null)} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-primary"><X size={18} /></button>
             </header>
             <div className="max-h-[calc(90vh-150px)] space-y-4 overflow-y-auto p-5">
+              {loadingReservationDetail && <p className="text-sm text-muted">Chargement des informations client…</p>}
+              {reservationDetailError && (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                  Impossible de charger les coordonnées complètes du client : {reservationDetailError}
+                </p>
+              )}
               <DetailGroup title="Séjour" items={[
                 ['Chambre', detailReservation.room?.numero || detailReservation.room_numero || rooms.find((room) => room.id === detailReservation.room_id)?.numero || `#${detailReservation.room_id}`],
                 ['Type de chambre', detailReservation.room?.room_type?.nom || rooms.find((room) => room.id === detailReservation.room_id)?.room_type?.nom || '—'],
@@ -691,11 +725,19 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
                 )}
               </div>
               <DetailGroup title="Traçabilité" items={[
+                ...(detailReservation.reservation_group_id ? [['Groupe de réservations', detailReservation.reservation_group_id] as [string, string]] : []),
                 ['Créée le', displayDateTime(detailReservation.created_at)],
                 ['Créée par', [detailReservation.created_by_prenom, detailReservation.created_by_nom].filter(Boolean).join(' ') || '—'],
                 ['Modifiée le', displayDateTime(detailReservation.updated_at)],
                 ['Modifiée par', [detailReservation.modified_by_prenom, detailReservation.modified_by_nom].filter(Boolean).join(' ') || '—'],
               ]} />
+              {detailReservation.latest_modification && (
+                <DetailGroup title="Dernière modification" items={[
+                  ['Date', displayDateTime(detailReservation.latest_modification.changed_at)],
+                  ['Avant', reservationSnapshotLabel(detailReservation.latest_modification.previous_data)],
+                  ['Après', reservationSnapshotLabel(detailReservation.latest_modification.new_data)],
+                ]} />
+              )}
               {!!detailReservation.occupants?.length && <div><h3 className="mb-2 text-sm font-semibold text-primary">Occupants</h3><div className="grid gap-2 sm:grid-cols-2">{detailReservation.occupants.map((occupant) => <div key={occupant.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary"><p className="font-medium">{[occupant.prenom, occupant.nom].filter(Boolean).join(' ')}</p><p className="mt-1 text-xs text-muted">{occupant.telephone || 'Téléphone —'} · {occupant.email || 'E-mail —'}</p></div>)}</div></div>}
             </div>
             <footer className="flex justify-end border-t border-base p-4"><button type="button" onClick={() => setDetailReservation(null)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black">Fermer</button></footer>
@@ -723,7 +765,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
 };
 
 const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="rounded-xl bg-surface-2 px-3 py-2.5"><p className="text-xs text-muted">{label}</p><p className="mt-1 whitespace-pre-line text-sm font-medium text-primary">{value}</p></div>
+  <div className="rounded-xl bg-surface-2 px-3 py-2.5"><p className="text-xs text-muted">{label}</p><p className="mt-1 break-words whitespace-pre-line text-sm font-medium text-primary">{value}</p></div>
 );
 
 const DetailGroup: React.FC<{ title: string; items: [string, string][] }> = ({ title, items }) => (
@@ -745,6 +787,8 @@ const stayNights = (reservation: Reservation) => {
     ? Math.max(0, Math.round((departure - arrival) / DAY_MS))
     : 0;
 };
+const reservationSnapshotLabel = (snapshot: NonNullable<Reservation['latest_modification']>['previous_data']) =>
+  `${snapshot.pax} pers. · ${snapshot.room_type} · ${displayDate(snapshot.date_arrivee)} → ${displayDate(snapshot.date_depart)} · ${displayCode(snapshot.formule_repas)}`;
 const paymentDue = (reservation: Reservation) => {
   if (reservation.montant_restant !== null && reservation.montant_restant !== undefined) return Number(reservation.montant_restant);
   const total = Number(reservation.montant_total || 0);
