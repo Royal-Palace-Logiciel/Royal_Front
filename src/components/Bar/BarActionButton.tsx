@@ -11,7 +11,7 @@ interface BarActionButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElem
 const wait = (duration: number) => new Promise((resolve) => window.setTimeout(resolve, duration));
 
 export const BarActionButton: React.FC<BarActionButtonProps> = ({
-  children, styled = false, variant = 'primary', size = 'md', icon, className = '', disabled = false, onClick, ...props
+  children, type = 'button', styled = false, variant = 'primary', size = 'md', icon, className = '', disabled = false, onClick, ...props
 }) => {
   const [loading, setLoading] = useState(false);
 
@@ -39,7 +39,8 @@ export const BarActionButton: React.FC<BarActionButtonProps> = ({
   return (
     <button
       {...props}
-      onClick={handleClick}
+      type={type}
+      onClick={type === 'submit' ? onClick : handleClick}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={styled

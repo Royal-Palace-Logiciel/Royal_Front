@@ -11,7 +11,7 @@ interface RestaurantActionButtonProps extends React.ButtonHTMLAttributes<HTMLBut
 const wait = (duration: number) => new Promise((resolve) => window.setTimeout(resolve, duration));
 
 export const RestaurantActionButton: React.FC<RestaurantActionButtonProps> = ({
-  children, variant = 'primary', size = 'md', icon, styled = false,
+  children, type = 'button', variant = 'primary', size = 'md', icon, styled = false,
   className = '', disabled = false, onClick, ...props
 }) => {
   const [loading, setLoading] = useState(false);
@@ -48,7 +48,8 @@ export const RestaurantActionButton: React.FC<RestaurantActionButtonProps> = ({
   return (
     <button
       {...props}
-      onClick={handleClick}
+      type={type}
+      onClick={type === 'submit' ? onClick : handleClick}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={styled
