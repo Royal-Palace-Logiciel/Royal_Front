@@ -21,7 +21,7 @@ export interface Product {
   unite: string;
   prix_vente: number;
   category_id: number;
-  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
+  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE' | 'MATERIEL';
   actif: boolean;
   couleur?: string;
 }

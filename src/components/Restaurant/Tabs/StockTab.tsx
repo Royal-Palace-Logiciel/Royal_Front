@@ -1,5 +1,5 @@
 import { RestaurantActionButton } from '../RestaurantActionButton';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Package, Plus, History, X,
@@ -10,6 +10,7 @@ import { financeService } from '../../../services/finance.service';
 import { DataTable, Modal, Input, Select, Badge } from '../../UI';
 import { useHDA } from '../../../context/HDAContext';
 import AuthService from '../../../services/authService';
+import { stockService } from '../../../services/stock.service';
 import { formatCurrency } from '../../../utils/data';
 import { useToast } from '../../../context/ToastContext';
 
@@ -25,10 +26,10 @@ interface StockItem {
   code: string;
   location_nom: string;
   type_produit: string;
-  prix_achat?: number;
-  prix_vente?: number;
-  category_id?: number;
-  subcategory_id?: number;
+  prix_achat?: number | null;
+  prix_vente?: number | null;
+  category_id?: number | null;
+  subcategory_id?: number | null;
   category_nom?: string;
   subcategory_nom?: string;
 }
@@ -119,11 +120,14 @@ const StockPanel: React.FC = () => {
   const { showToast } = useToast();
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<number | null>(null);
+  const [stockType, setStockType] = useState<'MATIERE_PREMIERE' | 'MATERIEL'>('MATIERE_PREMIERE');
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [stocks, setStocks] = useState<StockItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stocksLoaded = useRef(false);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [histLoading, setHistLoading] = useState(false);
@@ -132,6 +136,23 @@ const StockPanel: React.FC = () => {
   const [historyType, setHistoryType] = useState('');
   const [historyError, setHistoryError] = useState('');
   const [movementMotif, setMovementMotif] = useState('');
+
+  const visibleLocations = useMemo(() => {
+    const normalizeName = (name: string) => name.trim().toLocaleLowerCase('fr-FR');
+    const primaryRestaurant = locations.find(
+      (location) => location.id === 2 && normalizeName(location.nom) === 'restaurant'
+    ) || locations.find((location) => normalizeName(location.nom) === 'restaurant');
+    return locations.filter((location) => {
+      const name = normalizeName(location.nom);
+      if (name === 'salle de conférence') return true;
+      return name === 'restaurant' && location.id === primaryRestaurant?.id;
+    });
+  }, [locations]);
+  const isConferenceLocation = visibleLocations.some(
+    (location) =>
+      location.id === selectedLoc &&
+      location.nom.trim().toLocaleLowerCase('fr-FR') === 'salle de conférence'
+  );
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -182,7 +203,9 @@ const StockPanel: React.FC = () => {
     ]).then(([loc, cat]) => {
       if (loc.success) {
         setLocations(loc.data);
-        const restaurantLocation = loc.data.find((location: StockLocation) => location.nom.toLowerCase().includes('restaurant'));
+        const restaurantLocation = loc.data.find(
+          (location: StockLocation) => location.id === 2 && location.nom.trim().toLocaleLowerCase('fr-FR') === 'restaurant'
+        ) || loc.data.find((location: StockLocation) => location.nom.toLowerCase().includes('restaurant'));
         if (restaurantLocation) setSelectedLoc(restaurantLocation.id);
         else if (loc.data.length > 0) setSelectedLoc(loc.data[0].id);
       }
@@ -205,20 +228,48 @@ const StockPanel: React.FC = () => {
 
   const loadStocks = useCallback(async () => {
     if (!selectedLoc) return;
-    setLoading(true);
+    if (stocksLoaded.current) setRefreshing(true);
+    else setLoading(true);
     setError(null);
-    const params: Record<string, any> = { location_id: selectedLoc, type_produit: 'MATIERE_PREMIERE' };
     try {
-      const res = await restaurantService.getStocks(params);
-      if (res.success) setStocks(res.data);
-      else setError('Erreur lors du chargement du stock');
+      if (stockType === 'MATERIEL') {
+        const rows = await stockService.getWithProducts(selectedLoc);
+        const locationName = locations.find((location) => location.id === selectedLoc)?.nom || '';
+        setStocks(rows
+          .filter((item) => item.type_produit === 'MATERIEL')
+          .map((item) => ({
+            id: item.id,
+            product_id: item.product_id,
+            location_id: item.location_id,
+            quantite: Number(item.quantite),
+            product_nom: item.product_nom,
+            unite: item.product_unite || '',
+            code: item.product_code || '',
+            location_nom: locationName,
+            type_produit: item.type_produit,
+            prix_achat: item.prix_achat,
+            prix_vente: item.prix_vente,
+            category_id: item.category_id,
+            subcategory_id: item.subcategory_id,
+            category_nom: item.category_name || undefined,
+          })));
+      } else {
+        const res = await restaurantService.getStocks({
+          location_id: selectedLoc,
+          type_produit: stockType,
+        });
+        if (res.success) setStocks(res.data);
+        else setError('Erreur lors du chargement du stock');
+      }
     } catch (err) {
       setError(getErrorMessage(err));
       console.error(err);
     } finally {
+      stocksLoaded.current = true;
       setLoading(false);
+      setRefreshing(false);
     }
-  }, [selectedLoc]);
+  }, [locations, selectedLoc, stockType]);
 
   useEffect(() => { loadStocks(); }, [loadStocks]);
 
@@ -384,7 +435,7 @@ const StockPanel: React.FC = () => {
 
   const filteredStocks = stocks.filter(item => {
     const matchSearch = item.product_nom.toLowerCase().includes(search.toLowerCase());
-    const matchType = item.type_produit === 'MATIERE_PREMIERE';
+    const matchType = item.type_produit === stockType;
     const status = computeStatus(Number(item.quantite));
     const matchStatus = filterStatus === 'all' || status === filterStatus;
     return matchSearch && matchType && matchStatus;
@@ -393,23 +444,23 @@ const StockPanel: React.FC = () => {
   const enrichedStocks = filteredStocks.map(item => ({
     ...item,
     status: computeStatus(Number(item.quantite)),
-    prixUnitaire: Number(item.prix_achat || item.prix_vente || 0),
+    prixUnitaire: item.prix_achat ?? item.prix_vente,
     seuilMinimum: 5,
   }));
 
-  const totalValue = enrichedStocks.reduce((sum, i) => sum + (Number(i.quantite) * i.prixUnitaire), 0);
+  const totalValue = enrichedStocks.reduce((sum, i) => sum + (Number(i.quantite) * Number(i.prixUnitaire || 0)), 0);
   const alerts = enrichedStocks.filter(i => i.status !== 'disponible').length;
 
   const baseColumns = [
     {
-      key: 'product_nom', label: 'Ingrédient', render: (item: any) => (
+      key: 'product_nom', label: stockType === 'MATERIEL' ? 'Matériel' : 'Ingrédient', render: (item: any) => (
         <div>
           <p className="text-white font-medium">{item.product_nom}</p>
           <p className="text-emerald-400 text-xs font-semibold">
             Stock disponible : {Number(item.quantite ?? 0).toLocaleString('fr-FR')} {item.unite || ''}
           </p>
       <p className="text-slate-500 text-xs">
-        Ingrédient • {item.location_nom}
+        {stockType === 'MATERIEL' ? 'Matériel' : 'Ingrédient'} • {item.location_nom}
       </p>
           {item.category_nom && <p className="text-slate-600 text-xs">Catégorie: {item.category_nom}</p>}
           {item.subcategory_nom && <p className="text-slate-600 text-xs">Sous-catégorie: {item.subcategory_nom}</p>}
@@ -425,12 +476,12 @@ const StockPanel: React.FC = () => {
     },
     {
       key: 'prix_achat', label: 'Prix Achat', render: (item: any) => (
-        <span className="text-white">{formatCurrency(item.prixUnitaire || item.prix_achat || 0)}</span>
+        <span className="text-white">{item.prixUnitaire == null ? 'Non renseigné' : formatCurrency(item.prixUnitaire)}</span>
       )
     },
     {
       key: 'valeur', label: 'Valeur', render: (item: any) => (
-        <span className="text-accent font-semibold">{formatCurrency(Number(item.quantite) * (item.prixUnitaire || item.prix_achat || 0))}</span>
+        <span className="text-accent font-semibold">{item.prixUnitaire == null ? '—' : formatCurrency(Number(item.quantite) * item.prixUnitaire)}</span>
       )
     },
     {
@@ -447,7 +498,7 @@ const StockPanel: React.FC = () => {
     {
       key: 'actions', label: '', render: (item: any) => (
         <div className="flex gap-2">
-        <RestaurantActionButton onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title="Modifier l’ingrédient">
+        <RestaurantActionButton onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title={stockType === 'MATERIEL' ? 'Modifier le matériel' : 'Modifier l’ingrédient'}>
           <Edit2 size={14} />
         </RestaurantActionButton>
         <RestaurantActionButton onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
@@ -479,7 +530,7 @@ const StockPanel: React.FC = () => {
           {/* Stats Dashboard */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             {[
-              { label: 'Ingrédients', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
+              { label: stockType === 'MATERIEL' ? 'Matériels' : 'Ingrédients', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
               { label: 'Valeur Totale', value: formatCurrency(totalValue), color: 'text-accent', sub: 'en stock' },
               { label: 'Alertes', value: alerts, color: alerts > 0 ? 'text-amber-400' : 'text-emerald-400', sub: 'à surveiller' },
               { label: 'Épuisés', value: enrichedStocks.filter(i => i.status === 'epuise').length, color: 'text-red-400', sub: 'rupture de stock' },
@@ -496,32 +547,68 @@ const StockPanel: React.FC = () => {
           <div className="bg-slate-900 border border-slate-800/50 rounded-2xl overflow-hidden mb-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 py-4 border-b border-slate-800/50">
               <div className="flex items-center gap-3 w-full sm:w-auto">
-                <select
-                  value={selectedLoc || ''}
-                  onChange={e => setSelectedLoc(Number(e.target.value))}
-                  className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
-                >
-                  {locations.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}
-                </select>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-400">Emplacement</span>
+                  <select
+                    value={selectedLoc || ''}
+                    onChange={e => {
+                      const locationId = Number(e.target.value);
+                      setSelectedLoc(locationId);
+                      const location = visibleLocations.find((item) => item.id === locationId);
+                      if (location?.nom.trim().toLocaleLowerCase('fr-FR') === 'salle de conférence') {
+                        setStockType('MATERIEL');
+                        setShowHistory(false);
+                      }
+                    }}
+                    className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
+                  >
+                    {visibleLocations.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-400">Type de stock</span>
+                  <select
+                    value={stockType}
+                    onChange={e => {
+                      const value = e.target.value;
+                      if (value === 'MATIERE_PREMIERE' || value === 'MATERIEL') {
+                        setStockType(value);
+                        setShowHistory(false);
+                      }
+                    }}
+                    className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
+                  >
+                    <option value="MATIERE_PREMIERE" disabled={isConferenceLocation}>Ingrédients</option>
+                    <option value="MATERIEL">Matériel / divers</option>
+                  </select>
+                </label>
               </div>
               <div className="flex items-center gap-3 w-full sm:w-auto">
-                <div className="relative flex-1 sm:flex-none">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                  <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher..." className="w-full sm:w-48 h-9 pl-9 pr-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 placeholder-slate-500 text-sm focus:outline-none focus:border-[var(--color-accent)]" />
-                </div>
-                <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none">
-                  <option value="all">Tous</option>
-                  <option value="disponible">Disponible</option>
-                  <option value="faible">Faible</option>
-                  <option value="epuise">Épuisé</option>
-                </select>
-                <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all">
-                  <RefreshCw size={14} />
+                <label className="flex flex-col gap-1 flex-1 sm:flex-none">
+                  <span className="text-xs text-slate-400">Recherche</span>
+                  <span className="relative">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Nom du produit" className="w-full sm:w-48 h-9 pl-9 pr-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 placeholder-slate-500 text-sm focus:outline-none focus:border-[var(--color-accent)]" />
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-400">État du stock</span>
+                  <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none">
+                    <option value="all">Tous</option>
+                    <option value="disponible">Disponible</option>
+                    <option value="faible">Faible</option>
+                    <option value="epuise">Épuisé</option>
+                  </select>
+                </label>
+                <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all" title={refreshing ? 'Actualisation du stock…' : 'Actualiser le stock'}>
+                  <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
                 </RestaurantActionButton>
-                <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
-                  <History size={14} /> Historique
-                </RestaurantActionButton>
-                {userCanManageStock && (
+                {stockType === 'MATIERE_PREMIERE' && (
+                  <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
+                    <History size={14} /> Historique
+                  </RestaurantActionButton>
+                )}
+                {userCanManageStock && stockType === 'MATIERE_PREMIERE' && (
                   <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setMovementMotif('Stock initial - création de l’ingrédient'); setShowAddModal(true); }}>
                     Ajouter
                   </RestaurantActionButton>
@@ -568,10 +655,12 @@ const StockPanel: React.FC = () => {
           )}
 
           {/* Edit Stock Modal */}
-          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title="Modifier l’ingrédient et son stock">
+          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title={stockType === 'MATERIEL' ? 'Modifier le matériel et son stock' : 'Modifier l’ingrédient et son stock'}>
             <div className="space-y-4">
               <Input label="Nom du produit" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} />
-              <Input label="Prix d'achat (MGA)" type="number" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
+              {stockType === 'MATIERE_PREMIERE' && (
+                <Input label="Prix d'achat (MGA)" type="number" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <Input label="Quantité" type="number" value={form.quantite} onChange={e => setForm({ ...form, quantite: Number(e.target.value) })} />
                 <Input label="Unité" value={form.unite} onChange={e => setForm({ ...form, unite: e.target.value })} placeholder="kg, pièce, l..." />
@@ -589,12 +678,15 @@ const StockPanel: React.FC = () => {
                   if (!editItem || !selectedLoc) return;
                   setEditLoading(true);
                   try {
-                    await restaurantService.updateProduct(editItem.product_id, {
+                    const productUpdate: { nom: string; unite: string; prix_achat?: number; prix_vente?: number } = {
                       nom: form.nom,
-                      prix_achat: form.prix_achat,
-                      prix_vente: form.prix_vente,
                       unite: form.unite,
-                    });
+                    };
+                    if (stockType === 'MATIERE_PREMIERE') {
+                      productUpdate.prix_achat = form.prix_achat;
+                      productUpdate.prix_vente = form.prix_vente;
+                    }
+                    await restaurantService.updateProduct(editItem.product_id, productUpdate);
 
                     const delta = form.quantite - Number(editItem.quantite);
                     if (delta !== 0) {

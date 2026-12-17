@@ -53,7 +53,7 @@ export interface Product {
   prix_vente: number;
   quantite_stock?: number;
   actif: boolean;
-  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
+  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE' | 'MATERIEL';
   category?: Category;
   couleur?: string; // <-- Propriété de couleur ajoutée ici
 }
