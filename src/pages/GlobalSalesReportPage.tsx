@@ -294,7 +294,9 @@ export const GlobalSalesReportPage: React.FC = () => {
         addFinanceRows(hotelTransactions, 'Hôtel');
         addFinanceRows(accommodationTransactions, 'Hébergement');
 
-        rows.sort((left, right) => dateOnly(right.paymentDate).localeCompare(dateOnly(left.paymentDate)) || right.key.localeCompare(left.key));
+        rows.sort((left, right) => normalize(left.module).localeCompare(normalize(right.module), 'fr-FR')
+          || dateOnly(right.paymentDate).localeCompare(dateOnly(left.paymentDate))
+          || right.key.localeCompare(left.key));
         if (active) setSales(rows);
       })
       .catch((cause: unknown) => {
@@ -321,6 +323,19 @@ export const GlobalSalesReportPage: React.FC = () => {
     () => visibleSales.reduce((sum, row) => sum + row.paymentAmount, 0),
     [visibleSales],
   );
+
+  const visibleSaleGroups = useMemo(() => {
+    const groups: Array<{ module: string; sales: GlobalSale[] }> = [];
+    for (const sale of visibleSales) {
+      let group = groups[groups.length - 1];
+      if (!group || group.module !== sale.module) {
+        group = { module: sale.module, sales: [] };
+        groups.push(group);
+      }
+      group.sales.push(sale);
+    }
+    return groups;
+  }, [visibleSales]);
 
   const exportCsv = () => {
     const headers = [
@@ -384,9 +399,9 @@ export const GlobalSalesReportPage: React.FC = () => {
             <tr>{['Module', 'N°', 'Date', 'N° facture', 'Nb Pax', 'N° chambre', 'Nom du client', 'Boisson', 'Pesto', 'Snack', 'Room', 'Détails de vente', 'Montant', 'Date de paiement', 'Mode de paiement', 'REF Paiement', 'Montant du paiement', 'Caissier / Service', 'Commentaire pour le comptable'].map((heading, index) => <th key={heading} className={`border border-base px-3 py-3 text-left ${index === 0 ? 'sticky left-0 z-20 min-w-[145px] bg-surface-2 shadow-[2px_0_4px_rgba(0,0,0,0.2)]' : ''}`}>{heading}</th>)}</tr>
           </thead>
           <tbody>
-            {visibleSales.map((sale) => (
+            {visibleSaleGroups.map((group) => group.sales.map((sale, index) => (
               <tr key={sale.key} className="text-primary even:bg-surface-2/40">
-                <td className="sticky left-0 z-10 min-w-[145px] border border-base bg-surface px-3 py-2 font-semibold shadow-[2px_0_4px_rgba(0,0,0,0.2)]">{sale.module}</td>
+                {index === 0 && <td rowSpan={group.sales.length} className="sticky left-0 z-10 min-w-[145px] border border-base bg-surface px-3 py-2 align-top font-semibold shadow-[2px_0_4px_rgba(0,0,0,0.2)]">{group.module}</td>}
                 <td className="border border-base px-3 py-2">{sale.key}</td>
                 <td className="whitespace-nowrap border border-base px-3 py-2">{formatDate(sale.date)}</td>
                 <td className="border border-base px-3 py-2">{sale.invoice}</td>
@@ -406,12 +421,12 @@ export const GlobalSalesReportPage: React.FC = () => {
                 <td className="border border-base px-3 py-2">{sale.cashier}</td>
                 <td className="border border-base px-3 py-2">{sale.comment}</td>
               </tr>
-            ))}
+            )))}
             {!loading && !error && visibleSales.length === 0 && <tr><td colSpan={19} className="border border-base px-4 py-10 text-center text-muted">Aucune vente trouvée sur cette période.</td></tr>}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted">Chaque paiement apparaît sur sa propre ligne. Le montant total de la commande n’est affiché qu’une fois. Les informations non enregistrées par un module sont indiquées par un tiret.</p>
+      <p className="text-xs text-muted">Les ventes sont regroupées par module ; chaque paiement et facture conserve sa propre ligne. Le montant total de la commande n’est affiché qu’une fois. Les informations non enregistrées par un module sont indiquées par un tiret.</p>
     </div>
   );
 };
