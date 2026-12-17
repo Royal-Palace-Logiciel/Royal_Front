@@ -4,9 +4,19 @@ import { Reservation, ReservationPayment } from '../types/hotel.types';
 export type HotelPaymentMethod = 'ESPECES' | 'TPE' | 'MVOLA' | 'ORANGE_MONEY' | 'CARTE' | 'VIREMENT' | 'CREDIT' | 'GRATUIT';
 export type ReservationOrigin = 'TELEPHONE' | 'DESK' | 'MAIL';
 
+export const HOTEL_BANK_ACCOUNTS = [
+  { id: 'BMOI_PRINCIPAL', bank: 'BMOI Principal', number: '00004 00006 015104001262 32', holder: 'LE ROYAL PALACE' },
+  { id: 'BMOI_SOUS_COMPTE', bank: 'BMOI Sous-compte', number: '00004 00006 03269520101 02', holder: 'SADROUDINE RICHADE' },
+  { id: 'BMOI_RESTO', bank: 'BMOI Resto', number: '00004 00006 01510400259 32', holder: 'LE ROYAL PALACE' },
+  { id: 'BNI_PRINCIPAL', bank: 'BNI Principal', number: '00005 00015 71767580001 75', holder: 'LE ROYAL PALACE' },
+  { id: 'BNI_SOUS_COMPTE', bank: 'BNI Sous-compte', number: '00005 00015 27158050002 30', holder: 'SADROUDINE RICHADE' },
+] as const;
+export type HotelBankAccountId = typeof HOTEL_BANK_ACCOUNTS[number]['id'];
+
 export interface ReservationPaymentInput {
   montant: number;
   modes_paiement: Array<{ moyen_paiement: HotelPaymentMethod; montant: number }>;
+  compte_bancaire?: HotelBankAccountId;
   idempotency_key: string;
 }
 

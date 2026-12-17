@@ -18,7 +18,7 @@ import {
 import { toast } from 'react-hot-toast';
 import { useRooms } from '../../hooks/useRooms';
 import { useReservations } from '../../hooks/useReservations';
-import { reservationService } from '../../services/reservation.service';
+import { HOTEL_BANK_ACCOUNTS, reservationService } from '../../services/reservation.service';
 import { roomService, type HotelPlanningHistoryRecord } from '../../services/room.service';
 import { Reservation, ReservationExtraService, ReservationPayment, Room } from '../../types/hotel.types';
 import { formatCurrency } from '../../utils/data';
@@ -708,6 +708,8 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
                       const methods = payment.details?.modes_paiement?.length
                         ? payment.details.modes_paiement.map((method) => `${displayCode(method.moyen_paiement)} : ${displayMoney(method.montant)}`).join(' · ')
                         : displayCode(payment.moyen_paiement);
+                      const hasTransfer = payment.details?.modes_paiement?.some((method) => method.moyen_paiement === 'VIREMENT');
+                      const bankAccount = HOTEL_BANK_ACCOUNTS.find((account) => account.id === payment.details?.compte_bancaire);
                       return (
                         <div key={payment.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary">
                           <p className="font-medium">Encaissement du {displayDateTime(payment.created_at)}</p>
@@ -715,6 +717,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
                           <p className="mt-1 text-xs text-muted">
                             Encaissé {displayMoney(payment.montant_encaisse)} · Crédit {displayMoney(payment.montant_credit)} · Gratuit {displayMoney(payment.montant_gratuit)}
                           </p>
+                          {hasTransfer && <p className="mt-1 text-xs text-muted">Compte crédité : {bankAccount ? `${bankAccount.bank} · ${bankAccount.number} · ${bankAccount.holder}` : 'Non renseigné'}</p>}
                           {(payment.created_by_nom || payment.created_by_prenom) && (
                             <p className="mt-1 text-xs text-muted">Enregistré par {[payment.created_by_prenom, payment.created_by_nom].filter(Boolean).join(' ')}</p>
                           )}

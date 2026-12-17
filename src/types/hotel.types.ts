@@ -71,6 +71,7 @@ export interface ReservationPayment {
     laundry_price: number;
     services_extras: ReservationExtraService[];
     modes_paiement?: Array<{ moyen_paiement: string; montant: number }>;
+    compte_bancaire?: string | null;
     montant_cible?: number;
     statut_paiement_apres_operation?: string;
   } | null;
@@ -145,8 +146,8 @@ export interface Reservation {
   created_at?: string;
   updated_at?: string;
   latest_modification?: {
-    previous_data: { pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
-    new_data: { pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
+    previous_data: { room_id?: number; room_number?: string; pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
+    new_data: { room_id?: number; room_number?: string; pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
     changed_at: string;
   };
   occupants?: Array<{
