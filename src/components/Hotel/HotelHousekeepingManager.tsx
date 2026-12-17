@@ -240,26 +240,32 @@ export const HousekeepingManager: React.FC<HousekeepingManagerProps> = ({ initia
 
       {/* Filtres */}
       <div className="flex flex-wrap gap-3">
+        <label className="text-xs font-medium text-gray-400">
+          État de la tâche
         <select
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
-          className="px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
+          className="mt-1 block px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
         >
           <option value="TOUS">Tous les statuts</option>
           <option value="A_FAIRE">À faire</option>
           <option value="EN_COURS">En cours</option>
           <option value="TERMINE">Terminé</option>
         </select>
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Type de tâche
         <select
           value={filterType}
           onChange={(e) => setFilterType(e.target.value)}
-          className="px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
+          className="mt-1 block px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
         >
           <option value="TOUS">Tous les types</option>
           {Object.entries(TYPE_TACHE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
+        </label>
       </div>
 
       {/* Liste des tâches */}

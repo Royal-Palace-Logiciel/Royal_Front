@@ -511,24 +511,27 @@ export const RestaurantPage: React.FC = () => {
       {/* Barre de recherche et filtres - Masquée uniquement sur l'onglet menu */}
       {activeTab !== 'menu' && activeTab !== 'conference' && (
         <div className="flex flex-col sm:flex-row gap-3 w-full">
-          <div className="relative flex-1">
+          <label className="relative flex-1 text-xs font-medium text-muted">
+            Rechercher dans la liste
             <input
               type="text"
               placeholder="Rechercher..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-10 pl-9 pr-4 rounded-xl text-primary placeholder-subtle text-sm"
+              className="mt-1 w-full h-10 pl-9 pr-4 rounded-xl text-primary placeholder-subtle text-sm"
               style={{
                 backgroundColor: 'var(--color-surface-2)',
                 border: '1px solid var(--color-border)',
                 outline: 'none',
               }}
             />
-          </div>
+          </label>
+          <label className="text-xs font-medium text-muted">
+          Statut de la commande
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="w-full sm:w-48 h-10 rounded-xl text-primary text-sm px-4"
+            className="mt-1 block w-full sm:w-48 h-10 rounded-xl text-primary text-sm px-4"
             style={{
               backgroundColor: 'var(--color-surface-2)',
               border: '1px solid var(--color-border)',
@@ -541,6 +544,7 @@ export const RestaurantPage: React.FC = () => {
             <option value="SERVIE">Servie</option>
             <option value="PAYEE">Payée</option>
           </select>
+          </label>
         </div>
       )}
 

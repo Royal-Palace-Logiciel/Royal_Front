@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ContactRound, Download, Pencil, Plus, Save, ShieldCheck, Sparkles, Trash2, UtensilsCrossed, Wine } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
@@ -116,6 +116,8 @@ export default function PlanningPage() {
   const [dirtyDates, setDirtyDates] = useState<string[]>([]);
   const [employees, setEmployees] = useState<PlanningEmployee[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasLoadedRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -147,7 +149,8 @@ export default function PlanningPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
     setError('');
     setDirtyDates([]);
     Promise.all(weekDates.map((date) => planningService.getDaily(date, category)))
@@ -157,9 +160,16 @@ export default function PlanningPage() {
       .catch((requestError) => {
         if (!active) return;
         setError(requestError?.response?.data?.error?.message || 'Impossible de charger cette semaine de planning.');
-        setWeekAssignments(Object.fromEntries(weekDates.map((date) => [date, emptyAssignments(date, category)])));
+        if (!hasLoadedRef.current) {
+          setWeekAssignments(Object.fromEntries(weekDates.map((date) => [date, emptyAssignments(date, category)])));
+        }
       })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => {
+        if (!active) return;
+        hasLoadedRef.current = true;
+        setLoading(false);
+        setRefreshing(false);
+      });
     return () => { active = false; };
   }, [weekDates, category]);
 
@@ -286,7 +296,7 @@ export default function PlanningPage() {
             {categories.map((item) => {
               const Icon = item.icon;
               const selected = category === item.name;
-              return <button key={item.name} type="button" onClick={() => selectCategory(item.name)} disabled={saving} aria-current={selected ? 'page' : undefined} style={selected ? { borderColor: `${item.color}66`, backgroundColor: `${item.color}10`, boxShadow: `0 0 16px ${item.color}18` } : undefined} className={`flex min-h-[66px] items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-50 ${selected ? '' : 'border-transparent bg-surface-2 hover:border-base hover:bg-surface'}`}>
+              return <button key={item.name} type="button" onClick={() => selectCategory(item.name)} disabled={saving || refreshing} aria-current={selected ? 'page' : undefined} style={selected ? { borderColor: `${item.color}66`, backgroundColor: `${item.color}10`, boxShadow: `0 0 16px ${item.color}18` } : undefined} className={`flex min-h-[66px] items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-50 ${selected ? '' : 'border-transparent bg-surface-2 hover:border-base hover:bg-surface'}`}>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ color: item.color, backgroundColor: selected ? `${item.color}24` : 'var(--color-surface)', boxShadow: selected ? `0 0 12px ${item.color}44` : 'none' }}><Icon size={18} /></span>
                 <span className="min-w-0"><strong className={`block truncate text-sm ${selected ? 'text-primary' : 'text-secondary'}`}>{item.name}</strong><span className="hidden text-xs text-muted sm:block">{item.description}</span></span>
               </button>;
@@ -301,13 +311,16 @@ export default function PlanningPage() {
               <div><h2 className="text-xl font-semibold text-primary">{category} <span className="font-normal text-secondary">– Personnel</span></h2><p className="mt-1 text-sm capitalize text-muted">{weekLabel}</p></div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => shiftWeek(-1)} disabled={saving} aria-label="Semaine précédente" className="flex h-10 w-10 items-center justify-center rounded-lg border border-base bg-surface-2 text-secondary hover:text-primary disabled:opacity-50"><ChevronLeft size={18} /></button>
-              <label className="relative flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-base bg-surface-2 px-3 text-secondary sm:flex-none">
-                <CalendarDays size={16} className="shrink-0" />
-                <input aria-label="Date de la semaine" type="date" value={selectedDate} onChange={(event) => event.target.value && selectDate(event.target.value)} disabled={saving} className="w-full min-w-0 bg-transparent text-sm text-primary outline-none sm:w-[135px]" />
+              <button type="button" onClick={() => shiftWeek(-1)} disabled={saving || refreshing} aria-label="Semaine précédente" className="flex h-10 w-10 items-center justify-center rounded-lg border border-base bg-surface-2 text-secondary hover:text-primary disabled:opacity-50"><ChevronLeft size={18} /></button>
+              <label className="flex min-w-0 flex-1 flex-col text-xs font-medium text-secondary sm:flex-none">
+                Semaine du
+                <span className="flex h-10 items-center gap-2 rounded-lg border border-base bg-surface-2 px-3">
+                  <CalendarDays size={16} className="shrink-0" />
+                  <input aria-label="Date de la semaine" type="date" value={selectedDate} onChange={(event) => event.target.value && selectDate(event.target.value)} disabled={saving || refreshing} className="w-full min-w-0 bg-transparent text-sm text-primary outline-none sm:w-[135px]" />
+                </span>
               </label>
-              <button type="button" onClick={() => shiftWeek(1)} disabled={saving} aria-label="Semaine suivante" className="flex h-10 w-10 items-center justify-center rounded-lg border border-base bg-surface-2 text-secondary hover:text-primary disabled:opacity-50"><ChevronRight size={18} /></button>
-              <button type="button" onClick={() => selectDate(today())} disabled={saving} className="h-10 rounded-lg border border-base px-3 text-sm font-medium text-secondary hover:bg-surface-2 hover:text-primary disabled:opacity-50">Cette semaine</button>
+              <button type="button" onClick={() => shiftWeek(1)} disabled={saving || refreshing} aria-label="Semaine suivante" className="flex h-10 w-10 items-center justify-center rounded-lg border border-base bg-surface-2 text-secondary hover:text-primary disabled:opacity-50"><ChevronRight size={18} /></button>
+              <button type="button" onClick={() => selectDate(today())} disabled={saving || refreshing} className="h-10 rounded-lg border border-base px-3 text-sm font-medium text-secondary hover:bg-surface-2 hover:text-primary disabled:opacity-50">Cette semaine</button>
             </div>
           </div>
 
@@ -315,14 +328,15 @@ export default function PlanningPage() {
             <div className="flex flex-col justify-between gap-3 border-b border-base px-4 py-4 sm:px-5 md:flex-row md:items-center">
               <div><h3 className="font-semibold text-primary">Personnel prévu</h3><p className="mt-1 text-xs text-muted">Lundi à dimanche · chaque journée est enregistrée séparément.</p></div>
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center [&>button]:justify-center">
-                <button type="button" onClick={addAssignment} disabled={loading || saving || exporting} className="flex h-10 items-center gap-2 rounded-lg border border-base px-3 text-sm font-medium text-secondary hover:bg-surface-2 hover:text-primary disabled:opacity-50"><Plus size={16} /> Ajouter une ligne</button>
-                <button type="button" onClick={exportPdf} disabled={loading || saving || exporting} className="flex h-10 items-center gap-2 rounded-lg border border-accent/40 bg-accent-4 px-3 text-sm font-medium text-accent hover:bg-accent/15 disabled:opacity-50"><Download size={16} />{exporting ? 'Création…' : 'Exporter PDF'}</button>
-                <button type="button" onClick={exportJpg} disabled={loading || saving || exporting} className="flex h-10 items-center gap-2 rounded-lg border border-accent/40 bg-accent-4 px-3 text-sm font-medium text-accent hover:bg-accent/15 disabled:opacity-50"><Download size={16} />{exporting ? 'Création…' : 'Exporter JPG HD'}</button>
-                <button type="button" onClick={save} disabled={loading || saving || exporting || !dirty} className="flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"><Save size={16} />{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+                <button type="button" onClick={addAssignment} disabled={loading || refreshing || saving || exporting} className="flex h-10 items-center gap-2 rounded-lg border border-base px-3 text-sm font-medium text-secondary hover:bg-surface-2 hover:text-primary disabled:opacity-50"><Plus size={16} /> Ajouter une ligne</button>
+                <button type="button" onClick={exportPdf} disabled={loading || refreshing || saving || exporting} className="flex h-10 items-center gap-2 rounded-lg border border-accent/40 bg-accent-4 px-3 text-sm font-medium text-accent hover:bg-accent/15 disabled:opacity-50"><Download size={16} />{exporting ? 'Création…' : 'Exporter PDF'}</button>
+                <button type="button" onClick={exportJpg} disabled={loading || refreshing || saving || exporting} className="flex h-10 items-center gap-2 rounded-lg border border-accent/40 bg-accent-4 px-3 text-sm font-medium text-accent hover:bg-accent/15 disabled:opacity-50"><Download size={16} />{exporting ? 'Création…' : 'Exporter JPG HD'}</button>
+                <button type="button" onClick={save} disabled={loading || refreshing || saving || exporting || !dirty} className="flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"><Save size={16} />{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
               </div>
             </div>
 
             {error && <div role="alert" className="mx-5 mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
+            {refreshing && <div role="status" className="mx-5 mt-4 rounded-lg border border-base bg-surface-2 px-4 py-2 text-sm text-muted">Actualisation du planning…</div>}
             {loading ? <div className="px-5 py-12 text-center text-sm text-muted">Chargement du planning…</div> : <>
               <datalist id="planning-employees">{employees.map((employee) => <option key={employee.id} value={fullName(employee)} />)}</datalist>
               {/* Grand écran : tableau de la semaine */}
@@ -340,7 +354,7 @@ export default function PlanningPage() {
                       {weekDates.map((date) => {
                         const editingKey = `${date}-${slot}`;
                         return <td key={editingKey} className="min-w-0 px-2 py-3 align-top">
-                          <AssignmentCell assignment={getAssignment(date, slot)} label={displayDate(date)} prefix={`${activeCategory.prefix}${slot}`} isEditing={editingAssignment === editingKey} saving={saving}
+                          <AssignmentCell assignment={getAssignment(date, slot)} label={displayDate(date)} prefix={`${activeCategory.prefix}${slot}`} isEditing={editingAssignment === editingKey} saving={saving || refreshing}
                             onEdit={() => setEditingAssignment(editingKey)} onStopEdit={() => setEditingAssignment((current) => current === editingKey ? null : current)}
                             onEmployeeChange={(name) => updateEmployee(date, slot, name)} onScheduleChange={(schedule) => updateAssignment(date, slot, { schedule })} />
                         </td>;
@@ -370,7 +384,7 @@ export default function PlanningPage() {
                     return <div key={slot} className="flex items-start gap-3 rounded-xl border border-base bg-surface-2/40 p-3">
                       <span className="flex h-9 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold" style={{ color: activeCategory.color, backgroundColor: `${activeCategory.color}18` }}>{activeCategory.prefix}{slot}</span>
                       <div className="min-w-0 flex-1">
-                        <AssignmentCell assignment={getAssignment(mobileDate, slot)} label={displayDate(mobileDate)} prefix={`${activeCategory.prefix}${slot}`} isEditing={editingAssignment === editingKey} saving={saving}
+                        <AssignmentCell assignment={getAssignment(mobileDate, slot)} label={displayDate(mobileDate)} prefix={`${activeCategory.prefix}${slot}`} isEditing={editingAssignment === editingKey} saving={saving || refreshing}
                           onEdit={() => setEditingAssignment(editingKey)} onStopEdit={() => setEditingAssignment((current) => current === editingKey ? null : current)}
                           onEmployeeChange={(name) => updateEmployee(mobileDate, slot, name)} onScheduleChange={(schedule) => updateAssignment(mobileDate, slot, { schedule })} />
                       </div>

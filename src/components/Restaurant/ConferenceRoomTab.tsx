@@ -34,6 +34,8 @@ export const ConferenceRoomTab: React.FC = () => {
   const [payment, setPayment] = useState('ESPECES');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -42,16 +44,22 @@ export const ConferenceRoomTab: React.FC = () => {
 
   const loadBookings = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const response = await api.get('/api/restaurant/conference/bookings', {
         params: { start_date: dateFrom || undefined, end_date: dateTo || undefined },
       });
       const payload = response.data?.data ?? response.data;
       setBookings(Array.isArray(payload) ? payload : []);
+      setLoadError('');
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Impossible de charger l’historique des salles.');
-      setBookings([]);
-    } finally { setLoading(false); }
+      const message = error.response?.data?.message || 'Impossible de charger l’historique des salles.';
+      setLoadError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+      setHasLoaded(true);
+    }
   }, [dateFrom, dateTo]);
 
   useEffect(() => { void loadBookings(); }, [loadBookings]);
@@ -103,7 +111,9 @@ export const ConferenceRoomTab: React.FC = () => {
         <RestaurantActionButton type="button" onClick={loadBookings} disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-black disabled:opacity-50">{loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} {loading ? 'Recherche…' : 'Rechercher'}</RestaurantActionButton>
         <RestaurantActionButton type="button" onClick={() => { setDateFrom(''); setDateTo(''); }} disabled={loading || (!dateFrom && !dateTo)} className="rounded-lg border border-base px-3 py-2 text-sm text-primary disabled:opacity-50">Réinitialiser</RestaurantActionButton>
       </div>
-      {loading ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-accent" /></div> : bookings.length === 0 ? <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Aucune réservation pour cette période.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="text-xs uppercase text-muted"><tr><th className="px-3 py-2">Date réservation</th><th className="px-3 py-2">Salle</th><th className="px-3 py-2">Durée</th><th className="px-3 py-2">Client / société</th><th className="px-3 py-2">Paiement</th><th className="px-3 py-2 text-right">Montant</th></tr></thead><tbody>{bookings.map((booking) => <tr key={booking.id} className="border-t border-base"><td className="px-3 py-3 text-muted">{new Date(`${booking.date_reservation}T00:00:00`).toLocaleDateString('fr-FR')}</td><td className="px-3 py-3 font-medium text-primary">{booking.salle === 'GRANDE' ? 'Grande salle' : 'Petite salle'}</td><td className="px-3 py-3 text-muted">{booking.duree === 'DEMI_JOURNEE' ? '½ journée' : 'Journée entière'}</td><td className="px-3 py-3 text-muted">{booking.client || '—'}</td><td className="px-3 py-3 text-muted">{payments.find(([value]) => value === booking.moyen_paiement)?.[1] || booking.moyen_paiement}</td><td className="px-3 py-3 text-right font-semibold text-emerald-600">{formatCurrency(booking.montant)}</td></tr>)}</tbody></table></div>}
+      {loadError && <p role="alert" className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{loadError}{bookings.length > 0 ? ' Les derniers résultats chargés restent affichés.' : ''}</p>}
+      {loading && hasLoaded && <p role="status" className="mb-3 text-sm text-muted">Actualisation… Les derniers résultats restent affichés.</p>}
+      {!hasLoaded && loading ? <div role="status" className="flex justify-center py-8"><Loader2 className="animate-spin text-accent" /></div> : bookings.length === 0 ? loadError ? null : <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Aucune réservation pour cette période.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="text-xs uppercase text-muted"><tr><th className="px-3 py-2">Date réservation</th><th className="px-3 py-2">Salle</th><th className="px-3 py-2">Durée</th><th className="px-3 py-2">Client / société</th><th className="px-3 py-2">Paiement</th><th className="px-3 py-2 text-right">Montant</th></tr></thead><tbody>{bookings.map((booking) => <tr key={booking.id} className="border-t border-base"><td className="px-3 py-3 text-muted">{new Date(`${booking.date_reservation}T00:00:00`).toLocaleDateString('fr-FR')}</td><td className="px-3 py-3 font-medium text-primary">{booking.salle === 'GRANDE' ? 'Grande salle' : 'Petite salle'}</td><td className="px-3 py-3 text-muted">{booking.duree === 'DEMI_JOURNEE' ? '½ journée' : 'Journée entière'}</td><td className="px-3 py-3 text-muted">{booking.client || '—'}</td><td className="px-3 py-3 text-muted">{payments.find(([value]) => value === booking.moyen_paiement)?.[1] || booking.moyen_paiement}</td><td className="px-3 py-3 text-right font-semibold text-emerald-600">{formatCurrency(booking.montant)}</td></tr>)}</tbody></table></div>}
     </section>
   </div>;
 };

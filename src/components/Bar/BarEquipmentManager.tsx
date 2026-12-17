@@ -143,10 +143,13 @@ export const BarEquipmentManager: React.FC = () => {
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative sm:w-64">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un équipement" className="pl-9" aria-label="Rechercher un équipement" />
-          </div>
+          <label className="text-xs font-medium text-muted sm:w-64">
+            Rechercher un équipement
+            <div className="relative mt-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom ou catégorie" className="pl-9" aria-label="Rechercher un équipement" />
+            </div>
+          </label>
           <BarActionButton styled icon={<Plus size={17} />} onClick={openCreateModal} className="justify-center whitespace-nowrap">
             Ajouter un équipement
           </BarActionButton>

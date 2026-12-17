@@ -103,10 +103,12 @@ export const MonthlyProductSalesReport: React.FC<MonthlyProductSalesReportProps>
         </div>
       </div>
 
-      <label className="relative block w-full sm:max-w-xs">
-        <span className="sr-only">Rechercher un produit</span>
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary" />
+      <label className="relative block w-full text-xs font-medium text-secondary sm:max-w-xs">
+        Rechercher un produit
+        <span className="relative mt-1 block">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un produit…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary" />
+        </span>
       </label>
 
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</p>}

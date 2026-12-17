@@ -1112,7 +1112,13 @@ export const BarCommandeView: React.FC<Props> = ({
           <section className="min-w-0 rounded-xl border border-base bg-surface p-4 sm:p-5 xl:col-start-1 xl:row-start-2">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="text-lg font-semibold text-primary">Menu du bar</h2><p className="text-sm text-muted">Choisissez les articles pour la commande.</p></div>
-              <label className="flex w-full items-center gap-2 rounded-lg border border-base bg-surface-2 px-3 sm:max-w-xs"><Search size={16} className="shrink-0 text-muted" /><Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher un article…" aria-label="Rechercher un article" className="w-full border-0 bg-transparent px-0 text-sm" /></label>
+              <label className="block w-full text-xs font-medium text-muted sm:max-w-xs">
+                Rechercher un article
+                <span className="mt-1 flex items-center gap-2 rounded-lg border border-base bg-surface-2 px-3">
+                  <Search size={16} className="shrink-0 text-muted" />
+                  <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Nom de l’article…" aria-label="Rechercher un article" className="w-full border-0 bg-transparent px-0 text-sm" />
+                </span>
+              </label>
             </div>
             <div className="mb-3 flex gap-2 overflow-x-auto border-b border-base pb-2">
               {menuCategories.map((category) => <BarActionButton key={category} type="button" onClick={() => { setMenuCategory(category); setMenuSubcategory('Toutes'); setSearchTerm(''); }} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${menuCategory === category ? 'bg-accent text-black' : 'border border-base text-secondary hover:bg-surface-2'}`}>{category}</BarActionButton>)}
@@ -1324,12 +1330,15 @@ export const BarCommandeView: React.FC<Props> = ({
       <div className="rounded-2xl overflow-hidden border border-base bg-surface">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-base px-3 py-3 sm:px-6 sm:py-4 gap-3">
           <h3 className="text-primary font-semibold text-base sm:text-lg">Liste des commandes</h3>
-          <Input
-            value={commandeSearchTerm}
-            onChange={(event) => setCommandeSearchTerm(event.target.value)}
-            placeholder="Rechercher client, table..."
-            className="w-full sm:max-w-xs text-xs sm:text-sm"
-          />
+          <label className="w-full text-xs font-medium text-muted sm:max-w-xs">
+            Rechercher une commande
+            <Input
+              value={commandeSearchTerm}
+              onChange={(event) => setCommandeSearchTerm(event.target.value)}
+              placeholder="Client ou table..."
+              className="mt-1 w-full text-xs sm:text-sm"
+            />
+          </label>
         </div>
 
         {data.length === 0 ? (

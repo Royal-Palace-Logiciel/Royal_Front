@@ -79,6 +79,12 @@ export const FinancesPage: React.FC = () => {
   const [periodDate, setPeriodDate] = useState(() => toDateInputValue(new Date()));
   const [periodRows, setPeriodRows] = useState<PeriodDepartmentReport[]>([]);
   const [periodLoading, setPeriodLoading] = useState<boolean>(false);
+  const [periodError, setPeriodError] = useState<string | null>(null);
+  const [loadedPeriod, setLoadedPeriod] = useState<{ period: 'daily' | 'weekly'; date: string; department: string } | null>(null);
+  const periodReportIsCurrent = Boolean(loadedPeriod
+    && loadedPeriod.period === reportPeriod
+    && loadedPeriod.date === periodDate
+    && loadedPeriod.department === monthlyDepartment);
 
   // Modal states
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
@@ -130,13 +136,15 @@ export const FinancesPage: React.FC = () => {
 
   useEffect(() => {
     if (reportPeriod === 'monthly') return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(periodDate)) {
-      setPeriodRows([]);
+    const selectedDate = new Date(`${periodDate}T12:00:00`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(periodDate)
+      || Number.isNaN(selectedDate.getTime())
+      || toDateInputValue(selectedDate) !== periodDate) {
       setPeriodLoading(false);
+      setPeriodError('Veuillez sélectionner une date valide. Les derniers résultats chargés restent affichés.');
       return;
     }
 
-    const selectedDate = new Date(`${periodDate}T12:00:00`);
     const startDate = new Date(selectedDate);
     if (reportPeriod === 'weekly') {
       startDate.setDate(startDate.getDate() - ((startDate.getDay() + 6) % 7));
@@ -149,7 +157,7 @@ export const FinancesPage: React.FC = () => {
     let cancelled = false;
     const fetchPeriodReport = async () => {
       setPeriodLoading(true);
-      setPeriodRows([]);
+      setPeriodError(null);
       try {
         const rows = await financeService.getPeriodDepartmentReport({
           period: reportPeriod,
@@ -172,6 +180,12 @@ export const FinancesPage: React.FC = () => {
           }
         });
         setPeriodRows([...merged.values()].filter((row) => row.department === monthlyDepartment));
+        setLoadedPeriod({ period: reportPeriod, date: periodDate, department: monthlyDepartment });
+      } catch (error) {
+        console.error('Erreur lors du chargement du rapport financier périodique:', error);
+        if (!cancelled) {
+          setPeriodError('Impossible d’actualiser le rapport. Les derniers résultats chargés restent affichés.');
+        }
       } finally {
         if (!cancelled) setPeriodLoading(false);
       }
@@ -569,7 +583,7 @@ export const FinancesPage: React.FC = () => {
             ))}
             <button
               onClick={handleExportReportPdf}
-              disabled={reportPeriod === 'monthly' ? monthlyLoading : periodLoading || !periodDate}
+              disabled={reportPeriod === 'monthly' ? monthlyLoading : periodLoading || !periodReportIsCurrent}
               className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-2 border border-base text-muted hover:text-primary text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Download size={14} />
@@ -586,34 +600,43 @@ export const FinancesPage: React.FC = () => {
             <h3 className="text-primary font-semibold">CA &amp; Charges par mois et par département</h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-medium text-muted">
+              Département
             <select
               value={monthlyDepartment}
               onChange={(event) => setMonthlyDepartment(event.target.value)}
-              className="bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
+              className="mt-1 block bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
             >
               {financeModules.map((module) => (
                 <option key={module} value={module}>{moduleConfig[module].label}</option>
               ))}
             </select>
+            </label>
+            <label className="text-xs font-medium text-muted">
+              Année
             <select
               value={monthlyYear}
               onChange={(event) => setMonthlyYear(Number(event.target.value))}
-              className="bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
+              className="mt-1 block bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
             >
               {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map((year) => (
                 <option key={year} value={year}>{year}</option>
               ))}
             </select>
+            </label>
+            <label className="text-xs font-medium text-muted">
+              Mois
             <select
               value={monthlyMonthFilter}
               onChange={(event) => setMonthlyMonthFilter(Number(event.target.value))}
-              className="bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
+              className="mt-1 block bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
             >
               <option value={0}>Tous les mois</option>
               {MONTH_LABELS.map((label, i) => (
                 <option key={label} value={i + 1}>{label}</option>
               ))}
             </select>
+            </label>
           </div>
         </div>
 
@@ -634,12 +657,8 @@ export const FinancesPage: React.FC = () => {
           </div>
         )}
 
-        <div className="overflow-x-auto">
-          {monthlyLoading ? (
-            <div className="flex items-center justify-center py-10">
-              <div className="text-muted text-sm">Chargement…</div>
-            </div>
-          ) : (
+        <div className="relative overflow-x-auto">
+          {monthlyLoading && <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-surface/75 text-sm text-muted">Actualisation du rapport…</div>}
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-muted text-xs uppercase tracking-wide border-b border-base">
@@ -670,22 +689,24 @@ export const FinancesPage: React.FC = () => {
                 </tfoot>
               )}
             </table>
-          )}
         </div>
       </div>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-base">
+              <label className="text-xs font-medium text-muted">
+                Département
               <select
                 value={monthlyDepartment}
                 onChange={(event) => setMonthlyDepartment(event.target.value)}
-                className="bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
+                className="mt-1 block bg-surface-2 border border-base rounded-lg px-3 py-1.5 text-sm text-primary"
               >
                 {financeModules.map((module) => (
                   <option key={module} value={module}>{moduleConfig[module].label}</option>
                 ))}
               </select>
-              <label className="flex items-center gap-2 text-sm text-muted">
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-muted">
                 {reportPeriod === 'daily' ? 'Date' : 'Semaine du'}
                 <input
                   type="date"
@@ -709,12 +730,12 @@ export const FinancesPage: React.FC = () => {
                 <p className="text-primary font-bold text-xl">{formatCurrency(periodTotals.solde)}</p>
               </div>
             </div>
-            <div className="overflow-x-auto">
-              {periodLoading ? (
-                <div className="flex items-center justify-center py-10">
-                  <div className="text-muted text-sm">Chargement…</div>
-                </div>
-              ) : (
+            {periodError && <p role="status" className="px-6 pt-3 text-sm text-danger">{periodError}</p>}
+            {!periodReportIsCurrent && periodRows.length > 0 && !periodError && (
+              <p role="status" className="px-6 pt-3 text-sm text-muted">Les résultats affichés correspondent à la dernière période chargée, et non aux filtres sélectionnés.</p>
+            )}
+            <div className="relative overflow-x-auto">
+              {periodLoading && <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-surface/75 text-sm text-muted">Actualisation du rapport…</div>}
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-muted text-xs uppercase tracking-wide border-b border-base">
@@ -741,7 +762,6 @@ export const FinancesPage: React.FC = () => {
                     ))}
                   </tbody>
                 </table>
-              )}
             </div>
           </>
         )}

@@ -338,14 +338,17 @@ export const UtilisateursPage: React.FC = () => {
             Gestion des Accès
           </h3>
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-none">
+            <label className="relative flex-1 text-xs font-medium text-muted sm:flex-none">
+              Rechercher un utilisateur
               <input
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Rechercher..."
-                className="w-full sm:w-48 h-9 pl-9 pr-3 bg-surface-2 border border-base rounded-xl text-primary placeholder-muted text-sm focus:outline-none focus:border-accent/50"
+                className="mt-1 w-full sm:w-48 h-9 pl-9 pr-3 bg-surface-2 border border-base rounded-xl text-primary placeholder-muted text-sm focus:outline-none focus:border-accent/50"
               />
-            </div>
+            </label>
+            <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted">Présence</span>
             <button
               type="button"
               onClick={() => setOnlineOnly(v => !v)}
@@ -355,6 +358,7 @@ export const UtilisateursPage: React.FC = () => {
               <span className="w-2 h-2 rounded-full bg-success" />
               En ligne ({onlineCount})
             </button>
+            </div>
             <Button icon={<Plus size={16} />} onClick={() => { setEditUser(null); setErrorMessage(''); setShowModal(true); }}>
               Ajouter
             </Button>

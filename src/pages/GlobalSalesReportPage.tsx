@@ -118,8 +118,7 @@ export const GlobalSalesReportPage: React.FC = () => {
 
   useEffect(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
-      setError('La date de début doit être antérieure ou égale à la date de fin.');
-      setSales([]);
+      setError('La date de début doit être antérieure ou égale à la date de fin. Les derniers résultats restent affichés le cas échéant.');
       setLoading(false);
       return;
     }
@@ -295,8 +294,8 @@ export const GlobalSalesReportPage: React.FC = () => {
       .catch((cause: unknown) => {
         if (!active) return;
         console.error('Erreur chargement rapport global des ventes:', cause);
-        setError(cause instanceof Error ? cause.message : 'Impossible de charger le rapport global des ventes.');
-        setSales([]);
+        const detail = cause instanceof Error ? cause.message : 'Impossible de charger le rapport global des ventes.';
+        setError(`${detail} Les derniers résultats chargés restent affichés s’il y en a.`);
       })
       .finally(() => { if (active) setLoading(false); });
 
@@ -362,10 +361,12 @@ export const GlobalSalesReportPage: React.FC = () => {
         <div className="rounded-xl border border-accent/30 bg-accent/5 p-4"><p className="text-xs text-muted">Total des paiements affichés</p><p className="mt-1 text-xl font-bold text-accent">{loading ? '…' : formatCurrency(totalCollected)}</p></div>
       </div>
 
-      <label className="relative block w-full sm:max-w-sm">
-        <span className="sr-only">Rechercher dans le rapport global</span>
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Client, module, facture, paiement…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary" />
+      <label className="relative block w-full text-xs font-medium text-secondary sm:max-w-sm">
+        Rechercher dans le rapport global
+        <span className="relative mt-1 block">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Client, module, facture, paiement…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary" />
+        </span>
       </label>
 
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">Rapport incomplet — {error}</p>}

@@ -358,25 +358,31 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
             Inventaire {isHotel ? 'Hôtel' : isBar ? 'Bar & Lounge' : 'Restaurant'}
           </h3>
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-none">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input 
-                value={search} 
-                onChange={e => setSearch(e.target.value)} 
-                placeholder="Rechercher..." 
-                className="w-full sm:w-48 h-9 pl-9 pr-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/50" 
-              />
-            </div>
+            <label className="relative flex-1 text-xs font-medium text-slate-400 sm:flex-none">
+              Rechercher un produit
+              <div className="relative mt-1">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                <input 
+                  value={search} 
+                  onChange={e => setSearch(e.target.value)} 
+                  placeholder="Rechercher..." 
+                  className="w-full sm:w-48 h-9 pl-9 pr-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/50" 
+                />
+              </div>
+            </label>
+            <label className="text-xs font-medium text-slate-400">
+              État du stock
             <select 
               value={filterStatus} 
               onChange={e => setFilterStatus(e.target.value)} 
-              className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
+              className="mt-1 block h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
             >
               <option value="all">Tous</option>
               <option value="disponible">Disponible</option>
               <option value="faible">Faible</option>
               <option value="epuise">Épuisé</option>
             </select>
+            </label>
             {userIsAdmin && (
               <Button icon={<Plus size={16} />} onClick={openCreateModal}>
                 Ajouter

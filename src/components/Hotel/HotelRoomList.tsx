@@ -406,7 +406,9 @@ export const RoomList: React.FC<RoomListProps> = ({
 
       {/* Barre de recherche et filtres */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="flex-1 relative">
+        <label className="flex-1 text-xs font-medium text-muted">
+          Rechercher une chambre
+          <div className="relative mt-1">
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="text"
@@ -415,12 +417,15 @@ export const RoomList: React.FC<RoomListProps> = ({
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-base bg-surface text-primary placeholder-muted focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
           />
-        </div>
+          </div>
+        </label>
 
+        <label className="text-xs font-medium text-muted">
+        État de la chambre
         <select
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
-          className="px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
+          className="mt-1 block w-full px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
         >
           <option value="TOUS">Tous les statuts</option>
           <option value="LIBRE">Libre</option>
@@ -430,33 +435,41 @@ export const RoomList: React.FC<RoomListProps> = ({
           <option value="MAINTENANCE">En maintenance</option>
           <option value="HORS_SERVICE">Hors service</option>
         </select>
+        </label>
 
+        <label className="text-xs font-medium text-muted">
+        Type de chambre
         <select
           value={filterType}
           onChange={(e) => setFilterType(e.target.value)}
-          className="px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
+          className="mt-1 block w-full px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
         >
           <option value="TOUS">Tous les types</option>
           {roomTypes.map(type => (
             <option key={type.id} value={type.id}>{type.nom}</option>
           ))}
         </select>
+        </label>
 
+        <label className="text-xs font-medium text-muted">
+        Disponible à partir du
         <input
           type="date"
           value={filterFromDate}
           onChange={(e) => setFilterFromDate(e.target.value)}
-          className="px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
-          placeholder="Date début"
+          className="mt-1 block w-full px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
         />
+        </label>
 
+        <label className="text-xs font-medium text-muted">
+        Disponible jusqu’au
         <input
           type="date"
           value={filterToDate}
           onChange={(e) => setFilterToDate(e.target.value)}
-          className="px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
-          placeholder="Date fin"
+          className="mt-1 block w-full px-4 py-2.5 rounded-lg border border-base bg-surface text-primary focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
         />
+        </label>
 
         {(searchTerm || filterStatus !== 'TOUS' || filterType !== 'TOUS' || filterFromDate || filterToDate) && (
           <button

@@ -1182,36 +1182,46 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           <button type="button" onClick={() => setDateScope('TODAY')} aria-pressed={dateScope === 'TODAY'} className={`rounded-md px-3 py-1.5 text-sm transition ${dateScope === 'TODAY' ? 'bg-accent font-semibold text-black' : 'text-gray-300 hover:bg-gray-800'}`}>Aujourd’hui</button>
           <button type="button" onClick={() => setDateScope('ALL')} aria-pressed={dateScope === 'ALL'} className={`rounded-md px-3 py-1.5 text-sm transition ${dateScope === 'ALL' ? 'bg-accent font-semibold text-black' : 'text-gray-300 hover:bg-gray-800'}`}>Toutes</button>
         </div>
+        <label className="text-xs font-medium text-gray-400">
+          Rechercher une réservation
         <input
           type="text"
           placeholder="Rechercher..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="flex-1 min-w-[200px] px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
+          className="mt-1 block flex-1 min-w-[200px] px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
         />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          À partir du
         <input
           type="date"
           value={filterFromDate}
           onChange={(e) => setFilterFromDate(e.target.value)}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-          placeholder="Du"
+          className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
         />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Jusqu’au
         <input
           type="date"
           value={filterToDate}
           onChange={(e) => setFilterToDate(e.target.value)}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-          placeholder="Au"
+          className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
         />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Type d’événement
         <select
           value={selectedStatus}
           onChange={(e) => setSelectedStatus(e.target.value)}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+          className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
         >
           <option value="TOUS">Tous</option>
           <option value="ARRIVAL">Arrivée</option>
           <option value="DEPARTURE">Départ</option>
         </select>
+        </label>
         <button
           type="button"
           onClick={() => Promise.all([view === 'history' ? loadHistoryReservations() : loadReservations(), loadClients(), loadRooms()])}
@@ -1224,14 +1234,17 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       {/* History date filters */}
       {view === 'history' && (
         <div className="flex gap-2 flex-wrap">
+          <label className="text-xs font-medium text-gray-400">
+          Rechercher par utilisateur
           <input
             type="text"
             list="users-list"
             placeholder="Rechercher par utilisateur..."
             value={userSearchTerm}
             onChange={(e) => setUserSearchTerm(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
+          </label>
           <datalist id="users-list">
             {users.map(user => (
               <option key={user.id_admin} value={`${user.prenom} ${user.nom}`}>
@@ -1239,20 +1252,24 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
               </option>
             ))}
           </datalist>
+          <label className="text-xs font-medium text-gray-400">
+          Historique depuis
           <input
             type="date"
             value={historyFromDate}
             onChange={(e) => setHistoryFromDate(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-            placeholder="Du"
+            className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
+          </label>
+          <label className="text-xs font-medium text-gray-400">
+          Historique jusqu’au
           <input
             type="date"
             value={historyToDate}
             onChange={(e) => setHistoryToDate(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-            placeholder="Au"
+            className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
+          </label>
         </div>
       )}
 

@@ -65,7 +65,7 @@ export const SpaHistorique: React.FC<Props> = ({ refreshKey, isAdmin, notify }) 
         <h3 className="text-primary font-semibold">Historique SPA du {searchDate.split('-').reverse().join('/')}</h3>
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-muted">
-            <span className="hidden sm:inline">Rechercher par date</span>
+            <span>Rechercher par date</span>
             <input type="date" value={searchDate} onChange={(event) => setSearchDate(event.target.value)} aria-label="Rechercher les commandes piscine par date" className="rounded-lg border border-base bg-surface-2 px-2 py-1.5 text-sm text-primary" />
           </label>
           {searchDate !== todayLocal() && <button type="button" onClick={() => setSearchDate(todayLocal())} className="rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-surface-2">Aujourd’hui</button>}

@@ -484,15 +484,15 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Chambre ou client" className="input-field min-w-52 rounded-lg border border-base bg-white px-3 py-2 text-sm" />
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input-field min-w-48 rounded-lg border border-base bg-white px-3 py-2 text-sm">
+        <label className="text-xs font-medium text-muted">Rechercher une chambre ou un client<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Chambre ou client" className="input-field mt-1 min-w-52 rounded-lg border border-base bg-white px-3 py-2 text-sm" /></label>
+        <label className="text-xs font-medium text-muted">Statut de réservation<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input-field mt-1 min-w-48 rounded-lg border border-base bg-white px-3 py-2 text-sm">
           <option value="TOUS">Toutes les réservations</option>
           {Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="input-field min-w-44 rounded-lg border border-base bg-white px-3 py-2 text-sm">
+        </select></label>
+        <label className="text-xs font-medium text-muted">État de la chambre<select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="input-field mt-1 min-w-44 rounded-lg border border-base bg-white px-3 py-2 text-sm">
           <option value="TOUS">Tous les états chambre</option>
           {['LIBRE', 'RESERVEE', 'OCCUPEE', 'NETTOYAGE', 'MAINTENANCE', 'HORS_SERVICE'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
-        </select>
+        </select></label>
         <div className="ml-auto flex items-center gap-1">
           <button type="button" onClick={() => movePeriod(-1)} className="rounded-lg border border-base bg-white p-2 text-muted hover:text-primary" aria-label="Période précédente"><ChevronLeft size={17} /></button>
           <span className="min-w-40 text-center text-xs font-semibold capitalize text-primary">{viewMode === 'grid' ? `${formatDay(days[0])} - ${formatDay(days[days.length - 1])}` : formatMonth(days[0])}</span>

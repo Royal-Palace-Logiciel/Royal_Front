@@ -353,10 +353,12 @@ export const BarHistory: React.FC = () => {
         </div>
       </div>
 
-      <label className="relative block w-full sm:max-w-sm">
-        <span className="sr-only">Rechercher dans l’historique</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
-        <input value={query} onChange={(event) => setQuery(event.target.value)} type="search" placeholder="Commande, client, table, article…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary outline-none focus:border-accent" />
+      <label className="relative block w-full text-xs font-medium text-secondary sm:max-w-sm">
+        Rechercher dans l’historique
+        <span className="relative mt-1 block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} type="search" placeholder="Commande, client, table, article…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary outline-none focus:border-accent" />
+        </span>
       </label>
 
       {!dateRangeValid && <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">La date de début doit être antérieure ou égale à la date de fin.</p>}
