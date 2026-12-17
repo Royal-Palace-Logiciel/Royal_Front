@@ -1500,7 +1500,10 @@ export const AlcoholCommandeView: React.FC<Props> = ({
           <div className="overflow-hidden rounded-xl border border-base bg-[#101415] shadow-inner">
             <div className="flex items-center justify-between border-b border-base px-3 py-2">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Menu alcool</p>
-              <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Rechercher" className="w-40 text-xs" />
+              <label className="text-xs font-medium text-muted">
+                Rechercher un produit
+                <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Nom du produit" className="mt-1 w-40 text-xs" />
+              </label>
             </div>
             <div className="grid min-h-[280px] grid-cols-[92px_minmax(0,1fr)] sm:grid-cols-[128px_minmax(0,1fr)_210px]">
               <nav className="space-y-1 border-r border-base bg-[#171b1c] p-2">
@@ -1616,12 +1619,15 @@ export const AlcoholCommandeView: React.FC<Props> = ({
       <div className="rounded-2xl overflow-hidden border border-base bg-surface">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-base px-3 py-3 sm:px-6 sm:py-4 gap-3">
           <h3 className="text-primary font-semibold text-base sm:text-lg">Liste des commandes</h3>
-          <Input
-            value={commandeSearchTerm}
-            onChange={(event) => setCommandeSearchTerm(event.target.value)}
-            placeholder="Rechercher client, table..."
-            className="w-full sm:max-w-xs text-xs sm:text-sm"
-          />
+          <label className="w-full text-xs font-medium text-muted sm:max-w-xs">
+            Rechercher une commande
+            <Input
+              value={commandeSearchTerm}
+              onChange={(event) => setCommandeSearchTerm(event.target.value)}
+              placeholder="Client ou table..."
+              className="mt-1 w-full text-xs sm:text-sm"
+            />
+          </label>
         </div>
 
         {data.length === 0 ? (

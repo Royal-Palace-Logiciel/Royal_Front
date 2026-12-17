@@ -31,6 +31,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
   const [products, setProducts] = useState<MiniBarProduct[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [selling, setSelling] = useState(false);
   const [search, setSearch] = useState('');
   const [guest, setGuest] = useState('');
@@ -74,6 +75,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
       setError(message);
     } finally {
       setLoading(false);
+      setHasLoaded(true);
     }
   }, []);
 
@@ -220,13 +222,16 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
           <div className="rounded-xl border border-base bg-[#FAF9F6] p-3"><span className="block text-xs text-muted">Unités en stock</span><strong className="mt-1 block text-lg text-primary">{totalUnits}</strong></div>
           <div className="col-span-2 rounded-xl border border-base bg-[#FBF6EA] p-3 sm:col-span-1"><span className="block text-xs text-muted">À réapprovisionner</span><strong className="mt-1 block text-lg text-accent">{lowStockCount}</strong></div>
         </div>
-        <label className="mb-4 flex items-center gap-2 rounded-xl border border-base bg-[#FAF9F6] px-3">
-          <Search size={16} className="text-muted" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un article du frigo…" className="w-full bg-transparent py-2.5 text-sm text-primary outline-none" />
+        <label className="mb-4 block text-xs font-medium text-muted">
+          Rechercher un article
+          <span className="mt-1 flex items-center gap-2 rounded-xl border border-base bg-[#FAF9F6] px-3">
+            <Search size={16} className="text-muted" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom du produit…" className="w-full bg-transparent py-2.5 text-sm text-primary outline-none" />
+          </span>
         </label>
         {error && <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">{error}</p>}
-        {loading ? <div className="flex justify-center py-12"><Loader2 className="animate-spin text-accent" /></div>
-          : filteredProducts.length === 0 ? <div className="rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted"><Package className="mx-auto mb-2" />Aucun article dans le frigo réception.</div>
+        {loading && !hasLoaded ? <div role="status" className="flex justify-center py-12"><Loader2 className="animate-spin text-accent" /></div>
+          : filteredProducts.length === 0 ? error ? null : <div className="rounded-lg border border-dashed border-base py-12 text-center text-sm text-muted"><Package className="mx-auto mb-2" />Aucun article dans le frigo réception.</div>
           : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {filteredProducts.map((product) => (
               <article key={product.product_id} className="flex items-center justify-between gap-3 rounded-xl border border-base bg-white p-3 transition hover:border-amber-300 hover:shadow-sm">
@@ -245,6 +250,7 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
               </article>
             ))}
           </div>}
+        {loading && hasLoaded && <p role="status" className="mt-3 text-sm text-muted">Actualisation du stock… Les derniers articles restent affichés.</p>}
       </section>
 
       {showAddProduct && (

@@ -18,9 +18,9 @@ import {
 import { toast } from 'react-hot-toast';
 import { useRooms } from '../../hooks/useRooms';
 import { useReservations } from '../../hooks/useReservations';
-import { reservationService } from '../../services/reservation.service';
+import { HOTEL_BANK_ACCOUNTS, reservationService } from '../../services/reservation.service';
 import { roomService, type HotelPlanningHistoryRecord } from '../../services/room.service';
-import { Reservation, Room } from '../../types/hotel.types';
+import { Reservation, ReservationExtraService, ReservationPayment, Room } from '../../types/hotel.types';
 import { formatCurrency } from '../../utils/data';
 import { ReasonModal } from './Modal/ReasonModal';
 
@@ -85,6 +85,32 @@ const clientName = (reservation: Reservation) => [
   .join(' ')
   || `Réservation #${reservation.id}`;
 const isDangerReservation = (reservation: Reservation) => reservation.is_danger === true || Number(reservation.is_danger) === 1;
+const mealPlanLabel: Record<NonNullable<Reservation['formule_repas']>, string> = {
+  SANS_PENSION: 'Petit-déjeuner non inclus',
+  PETIT_DEJEUNER: 'Petit-déjeuner',
+  BED_AND_BREAKFAST: 'Bed & Breakfast',
+  BED_EN_LIT: 'Bed en lit',
+  DEMI_PENSION: 'Demi-pension',
+  PENSION_COMPLETE: 'Pension complète',
+};
+const decorationLabel: Record<NonNullable<Reservation['decoration_type']>, string> = {
+  NUIT_DE_NOCES: 'Nuit de noces',
+  ANNIVERSAIRE_MARIAGE: 'Anniversaire de mariage',
+  SAINT_VALENTIN: 'Saint-Valentin',
+  ANNIVERSAIRE: 'Anniversaire',
+};
+const parseReservationExtras = (value: Reservation['services_extras']) => {
+  if (Array.isArray(value)) return { items: value, invalid: false };
+  if (!value) return { items: [] as ReservationExtraService[], invalid: false };
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? { items: parsed as ReservationExtraService[], invalid: false }
+      : { items: [] as ReservationExtraService[], invalid: true };
+  } catch {
+    return { items: [] as ReservationExtraService[], invalid: true };
+  }
+};
 
 export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCreate, onCreateMultiple, onEdit, canDelete, onDataChange, refreshTrigger }) => {
   const { rooms, loading: roomsLoading, loadRooms } = useRooms();
@@ -106,6 +132,11 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const [reasonRequest, setReasonRequest] = useState<{ title: string; submit: (reason: string) => Promise<void> } | null>(null);
   const [reasonSubmitting, setReasonSubmitting] = useState(false);
   const [detailReservation, setDetailReservation] = useState<Reservation | null>(null);
+  const [reservationPayments, setReservationPayments] = useState<ReservationPayment[]>([]);
+  const [loadingReservationPayments, setLoadingReservationPayments] = useState(false);
+  const [reservationPaymentsError, setReservationPaymentsError] = useState<string | null>(null);
+  const [loadingReservationDetail, setLoadingReservationDetail] = useState(false);
+  const [reservationDetailError, setReservationDetailError] = useState<string | null>(null);
   const [deleteReservationTarget, setDeleteReservationTarget] = useState<Reservation | null>(null);
   const [deletingReservation, setDeletingReservation] = useState(false);
   const [deleteHistoryTarget, setDeleteHistoryTarget] = useState<HotelPlanningHistoryRecord | null>(null);
@@ -128,6 +159,9 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
   const filteredReservations = reservations.filter((reservation) =>
     statusFilter === 'TOUS' || reservation.statut === statusFilter
   );
+  const detailExtras = detailReservation
+    ? parseReservationExtras(detailReservation.services_extras)
+    : { items: [] as ReservationExtraService[], invalid: false };
   const filteredPlanningHistory = planningHistory.filter((entry) => {
     const changedDate = dateKey(new Date(String(entry.changed_at).replace(' ', 'T')));
     if (historyDateSearch) return changedDate === historyDateSearch;
@@ -176,6 +210,58 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
       window.removeEventListener('scroll', close, true);
     };
   }, []);
+
+  useEffect(() => {
+    if (!detailReservation) {
+      setReservationDetailError(null);
+      return;
+    }
+
+    const reservationId = detailReservation.id;
+    let active = true;
+    setLoadingReservationDetail(true);
+    setReservationDetailError(null);
+    reservationService.getReservationById(reservationId)
+      .then((reservation) => {
+        if (active) setDetailReservation(reservation);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setReservationDetailError(error instanceof Error ? error.message : 'Détails complémentaires indisponibles.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingReservationDetail(false);
+      });
+
+    return () => { active = false; };
+  }, [detailReservation?.id]);
+
+  useEffect(() => {
+    if (!detailReservation) {
+      setReservationPayments([]);
+      setReservationPaymentsError(null);
+      return;
+    }
+
+    let active = true;
+    setLoadingReservationPayments(true);
+    setReservationPaymentsError(null);
+    reservationService.getReservationPayments(detailReservation.id)
+      .then((payments) => {
+        if (active) setReservationPayments(payments);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setReservationPaymentsError(error instanceof Error ? error.message : 'Historique des paiements indisponible.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingReservationPayments(false);
+      });
+
+    return () => { active = false; };
+  }, [detailReservation?.id]);
 
   const movePeriod = (amount: number) => setAnchorDate(addDays(anchorDate, viewMode === 'grid' ? amount * 7 : amount * 35));
   const confirmDeleteReservation = async () => {
@@ -398,15 +484,15 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Chambre ou client" className="input-field min-w-52 rounded-lg border border-base bg-white px-3 py-2 text-sm" />
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input-field min-w-48 rounded-lg border border-base bg-white px-3 py-2 text-sm">
+        <label className="text-xs font-medium text-muted">Rechercher une chambre ou un client<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Chambre ou client" className="input-field mt-1 min-w-52 rounded-lg border border-base bg-white px-3 py-2 text-sm" /></label>
+        <label className="text-xs font-medium text-muted">Statut de réservation<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="input-field mt-1 min-w-48 rounded-lg border border-base bg-white px-3 py-2 text-sm">
           <option value="TOUS">Toutes les réservations</option>
           {Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="input-field min-w-44 rounded-lg border border-base bg-white px-3 py-2 text-sm">
+        </select></label>
+        <label className="text-xs font-medium text-muted">État de la chambre<select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="input-field mt-1 min-w-44 rounded-lg border border-base bg-white px-3 py-2 text-sm">
           <option value="TOUS">Tous les états chambre</option>
           {['LIBRE', 'RESERVEE', 'OCCUPEE', 'NETTOYAGE', 'MAINTENANCE', 'HORS_SERVICE'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
-        </select>
+        </select></label>
         <div className="ml-auto flex items-center gap-1">
           <button type="button" onClick={() => movePeriod(-1)} className="rounded-lg border border-base bg-white p-2 text-muted hover:text-primary" aria-label="Période précédente"><ChevronLeft size={17} /></button>
           <span className="min-w-40 text-center text-xs font-semibold capitalize text-primary">{viewMode === 'grid' ? `${formatDay(days[0])} - ${formatDay(days[days.length - 1])}` : formatMonth(days[0])}</span>
@@ -536,24 +622,125 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
               <button type="button" aria-label="Fermer" onClick={() => setDetailReservation(null)} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-primary"><X size={18} /></button>
             </header>
             <div className="max-h-[calc(90vh-150px)] space-y-4 overflow-y-auto p-5">
+              {loadingReservationDetail && <p className="text-sm text-muted">Chargement des informations client…</p>}
+              {reservationDetailError && (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                  Impossible de charger les coordonnées complètes du client : {reservationDetailError}
+                </p>
+              )}
               <DetailGroup title="Séjour" items={[
                 ['Chambre', detailReservation.room?.numero || detailReservation.room_numero || rooms.find((room) => room.id === detailReservation.room_id)?.numero || `#${detailReservation.room_id}`],
+                ['Type de chambre', detailReservation.room?.room_type?.nom || rooms.find((room) => room.id === detailReservation.room_id)?.room_type?.nom || '—'],
                 ['Statut', statusLabel[detailReservation.statut]], ['Arrivée', displayDate(detailReservation.date_arrivee)],
-                ['Départ', displayDate(detailReservation.date_depart)], ['Nombre de personnes', String(detailReservation.pax || 1)],
+                ['Départ', displayDate(detailReservation.date_depart)], ['Nombre de nuits', String(stayNights(detailReservation))],
+                ['Nombre de personnes', String(detailReservation.pax || 1)],
                 ['Type', detailReservation.type_reservation === 'BOOKING' ? 'Booking.com' : detailReservation.type_reservation === 'GRATUIT' ? 'Gratuit' : 'Sur place'],
+                ['Origine', displayCode(detailReservation.origine_reservation)],
+                ['Catégorie tarifaire', displayCode(detailReservation.tarif_category)],
               ]} />
               <DetailGroup title="Client" items={[
-                ['Téléphone', detailReservation.client?.telephone || '—'],
+                ['Nom', clientName(detailReservation)],
+                ['Type de client', displayCode(detailReservation.client_type_client || detailReservation.client?.type_client)],
+                ['Société', detailReservation.client_nom_societe || '—'],
+                ['Téléphone', detailReservation.client?.telephone || detailReservation.client_telephone || '—'],
+                ['E-mail', detailReservation.client?.email || detailReservation.client_email || '—'],
+                ['Adresse', detailReservation.client?.adresse || detailReservation.client_adresse || '—'],
+                ...(detailReservation.client_nif ? [['NIF', detailReservation.client_nif] as [string, string]] : []),
+                ...(detailReservation.client_stat ? [['STAT', detailReservation.client_stat] as [string, string]] : []),
+                ...(detailReservation.client_rcs ? [['RCS', detailReservation.client_rcs] as [string, string]] : []),
+              ]} />
+              <DetailGroup title="Options de réservation" items={[
+                ['Formule repas', mealPlanLabel[detailReservation.formule_repas || (detailReservation.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')]],
+                ['Petit-déjeuner', detailReservation.pdj_inclus ? 'Inclus' : 'Non inclus'],
+                ['Article petit-déjeuner', detailReservation.pdj_inclus ? detailReservation.pdj_article_nom || 'Non précisé' : '—'],
+                ['Tarif petit-déjeuner', detailReservation.pdj_inclus ? displayMoney(detailReservation.pdj_tarif) : '—'],
+                ['Lit bébé', detailReservation.lit_bebe ? 'Oui' : 'Non'],
+                ['Lit supplémentaire', detailReservation.lit_supplementaire ? 'Oui' : 'Non'],
+                ['Décoration', detailReservation.decoration_type ? decorationLabel[detailReservation.decoration_type] : 'Aucune'],
                 ['Signalement', isDangerReservation(detailReservation) ? 'DANGER — Client à surveiller' : 'Aucun'],
                 ['Observation', detailReservation.observation || '—'],
-                ['Petit-déjeuner', detailReservation.pdj_inclus ? 'Inclus' : 'Non inclus'],
+              ]} />
+              <DetailGroup title="Tarification" items={[
+                ['Montant brut', displayMoney(detailReservation.montant_brut)],
+                ['Remise (%)', detailReservation.remise_pourcentage == null ? '—' : `${Number(detailReservation.remise_pourcentage)} %`],
+                ['Montant de la remise', displayMoney(detailReservation.montant_remise)],
+                ['Blanchisserie incluse', detailReservation.laundry_included ? 'Oui' : 'Non'],
+                ['Tarif blanchisserie', detailReservation.laundry_included ? displayMoney(detailReservation.laundry_price) : '—'],
+                ['Tarif manuel par nuit', detailReservation.manual_price ? `${Number(detailReservation.manual_price).toLocaleString('fr-FR')} €` : '—'],
+                ['Taux de change', detailReservation.exchange_rate ? String(detailReservation.exchange_rate) : '—'],
+                ['Total des prestations', displayMoney(detailReservation.services_extras_total)],
                 ['Montant total', displayMoney(detailReservation.montant_total)],
               ]} />
+              {!!detailExtras.items.length && (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold text-primary">Prestations supplémentaires</h3>
+                  <div className="grid gap-2">
+                    {detailExtras.items.map((service, index) => (
+                      <div key={`${service.type}-${service.date}-${index}`} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary">
+                        <p className="font-medium">{displayCode(service.type)} — {service.description || 'Sans description'}</p>
+                        <p className="mt-1 text-xs text-muted">
+                          {displayDate(service.date)} · {service.heure || 'Heure non précisée'} · {service.personnes || 1} personne(s) · {displayMoney(service.prix)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {detailExtras.invalid && <p role="alert" className="text-sm text-red-600">Les prestations supplémentaires enregistrées sont illisibles.</p>}
               <DetailGroup title="Paiement" items={[
                 ['État', paymentStatus(detailReservation)], ['Moyen de paiement', displayCode(detailReservation.moyen_paiement)],
                 ['Montant payé', displayMoney(detailReservation.montant_paye ?? detailReservation.montant_encaisse)],
+                ['Montant encaissé', displayMoney(detailReservation.montant_encaisse)],
+                ['Montant à crédit', displayMoney(detailReservation.montant_credit)],
+                ['Montant gratuit', displayMoney(detailReservation.montant_gratuit)],
                 ['Reste à payer', displayMoney(paymentDue(detailReservation))],
               ]} />
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-primary">Historique des paiements</h3>
+                {loadingReservationPayments && <p className="text-sm text-muted">Chargement des paiements…</p>}
+                {reservationPaymentsError && <p role="alert" className="text-sm text-red-600">Impossible de charger l’historique : {reservationPaymentsError}</p>}
+                {!loadingReservationPayments && !reservationPaymentsError && !reservationPayments.length && (
+                  <p className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-muted">Aucun encaissement enregistré.</p>
+                )}
+                {!!reservationPayments.length && (
+                  <div className="grid gap-2">
+                    {reservationPayments.map((payment) => {
+                      const methods = payment.details?.modes_paiement?.length
+                        ? payment.details.modes_paiement.map((method) => `${displayCode(method.moyen_paiement)} : ${displayMoney(method.montant)}`).join(' · ')
+                        : displayCode(payment.moyen_paiement);
+                      const hasTransfer = payment.details?.modes_paiement?.some((method) => method.moyen_paiement === 'VIREMENT');
+                      const bankAccount = HOTEL_BANK_ACCOUNTS.find((account) => account.id === payment.details?.compte_bancaire);
+                      return (
+                        <div key={payment.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary">
+                          <p className="font-medium">Encaissement du {displayDateTime(payment.created_at)}</p>
+                          <p className="mt-1 text-xs text-muted">Modes : {methods}</p>
+                          <p className="mt-1 text-xs text-muted">
+                            Encaissé {displayMoney(payment.montant_encaisse)} · Crédit {displayMoney(payment.montant_credit)} · Gratuit {displayMoney(payment.montant_gratuit)}
+                          </p>
+                          {hasTransfer && <p className="mt-1 text-xs text-muted">Compte crédité : {bankAccount ? `${bankAccount.bank} · ${bankAccount.number} · ${bankAccount.holder}` : 'Non renseigné'}</p>}
+                          {(payment.created_by_nom || payment.created_by_prenom) && (
+                            <p className="mt-1 text-xs text-muted">Enregistré par {[payment.created_by_prenom, payment.created_by_nom].filter(Boolean).join(' ')}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <DetailGroup title="Traçabilité" items={[
+                ...(detailReservation.reservation_group_id ? [['Groupe de réservations', detailReservation.reservation_group_id] as [string, string]] : []),
+                ['Créée le', displayDateTime(detailReservation.created_at)],
+                ['Créée par', [detailReservation.created_by_prenom, detailReservation.created_by_nom].filter(Boolean).join(' ') || '—'],
+                ['Modifiée le', displayDateTime(detailReservation.updated_at)],
+                ['Modifiée par', [detailReservation.modified_by_prenom, detailReservation.modified_by_nom].filter(Boolean).join(' ') || '—'],
+              ]} />
+              {detailReservation.latest_modification && (
+                <DetailGroup title="Dernière modification" items={[
+                  ['Date', displayDateTime(detailReservation.latest_modification.changed_at)],
+                  ['Avant', reservationSnapshotLabel(detailReservation.latest_modification.previous_data)],
+                  ['Après', reservationSnapshotLabel(detailReservation.latest_modification.new_data)],
+                ]} />
+              )}
               {!!detailReservation.occupants?.length && <div><h3 className="mb-2 text-sm font-semibold text-primary">Occupants</h3><div className="grid gap-2 sm:grid-cols-2">{detailReservation.occupants.map((occupant) => <div key={occupant.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-primary"><p className="font-medium">{[occupant.prenom, occupant.nom].filter(Boolean).join(' ')}</p><p className="mt-1 text-xs text-muted">{occupant.telephone || 'Téléphone —'} · {occupant.email || 'E-mail —'}</p></div>)}</div></div>}
             </div>
             <footer className="flex justify-end border-t border-base p-4"><button type="button" onClick={() => setDetailReservation(null)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black">Fermer</button></footer>
@@ -581,7 +768,7 @@ export const ReservationPlanning: React.FC<ReservationPlanningProps> = ({ onCrea
 };
 
 const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="rounded-xl bg-surface-2 px-3 py-2.5"><p className="text-xs text-muted">{label}</p><p className="mt-1 whitespace-pre-line text-sm font-medium text-primary">{value}</p></div>
+  <div className="rounded-xl bg-surface-2 px-3 py-2.5"><p className="text-xs text-muted">{label}</p><p className="mt-1 break-words whitespace-pre-line text-sm font-medium text-primary">{value}</p></div>
 );
 
 const DetailGroup: React.FC<{ title: string; items: [string, string][] }> = ({ title, items }) => (
@@ -591,6 +778,20 @@ const DetailGroup: React.FC<{ title: string; items: [string, string][] }> = ({ t
 const displayCode = (value?: string | null) => value ? value.replaceAll('_', ' ') : '—';
 const displayMoney = (value?: number | null) => value === null || value === undefined ? '—' : formatCurrency(Number(value));
 const displayDate = (value?: string | null) => value ? new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
+const displayDateTime = (value?: string | null) => {
+  if (!value) return '—';
+  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('fr-FR');
+};
+const stayNights = (reservation: Reservation) => {
+  const arrival = Date.parse(`${reservation.date_arrivee.slice(0, 10)}T00:00:00Z`);
+  const departure = Date.parse(`${reservation.date_depart.slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(arrival) && Number.isFinite(departure)
+    ? Math.max(0, Math.round((departure - arrival) / DAY_MS))
+    : 0;
+};
+const reservationSnapshotLabel = (snapshot: NonNullable<Reservation['latest_modification']>['previous_data']) =>
+  `${snapshot.pax} pers. · ${snapshot.room_type} · ${displayDate(snapshot.date_arrivee)} → ${displayDate(snapshot.date_depart)} · ${displayCode(snapshot.formule_repas)}`;
 const paymentDue = (reservation: Reservation) => {
   if (reservation.montant_restant !== null && reservation.montant_restant !== undefined) return Number(reservation.montant_restant);
   const total = Number(reservation.montant_total || 0);

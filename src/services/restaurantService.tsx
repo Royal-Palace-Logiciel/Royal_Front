@@ -44,7 +44,28 @@ export const getProducts = (params?: Record<string, any>) => {
 export const getProductById = (id: number) =>
   api.get<ApiResponse<Product>>(`/api/restaurant/products/${id}`).then(res => res.data);
 
-// Recettes endpoints removed
+export type RestaurantAccompaniment = {
+  stock_product_id: number | null;
+  nom: string;
+  quantite_par_plat: number;
+  unite: string | null;
+  stock_disponible: number;
+  legacy: boolean;
+};
+
+export type RestaurantProductOrderOptions = {
+  product_id: number;
+  accompagnements: RestaurantAccompaniment[];
+};
+
+export const getProductOrderOptions = (id: number) =>
+  api.get<ApiResponse<{ accompagnements: RestaurantAccompaniment[] }>>(`/api/restaurant/products/${id}/options`).then(res => res.data);
+
+export const saveProductOrderOptions = (id: number, data: { accompagnements: Array<{ stock_product_id: number | null; quantite_par_plat: number }> }) =>
+  api.put<ApiResponse<{ accompagnements: RestaurantAccompaniment[] }>>(`/api/restaurant/products/${id}/options`, data).then(res => res.data);
+
+export const getRestaurantOrderOptions = () =>
+  api.get<ApiResponse<RestaurantProductOrderOptions[]>>('/api/restaurant/products/order-options').then(res => res.data);
 
 // ==================== COMMANDES ====================
 
@@ -71,6 +92,15 @@ export const getHistoryTotal = (dateDebut: string, dateFin: string) =>
     params: { date_debut: dateDebut, date_fin: dateFin },
   }).then(res => res.data);
 
+export const getRestaurantSalesQuantities = (year: number) =>
+  api.get<ApiResponse<Array<{
+    date_vente: string;
+    product_id: number;
+    produit: string;
+    categorie: string;
+    quantite_totale: number;
+  }>>>('/api/restaurant/orders/sales-quantities', { params: { year } }).then(res => res.data);
+
 export const getHotelBreakfast = (date: string) =>
   api.get<ApiResponse<{
     items: Array<{ article: string; quantite: number; montant: number }>;
@@ -88,6 +118,7 @@ export const createOrder = (data: {
   client_id?: number;
   table_id?: number;
   items: { product_id: number; quantite: number; prix_unitaire: number; cuisson?: string }[];
+  supplements?: { nom: string; quantite: number; prix_unitaire: number }[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;
@@ -98,6 +129,7 @@ export const updateOrder = (id: number, data: {
   client_id?: number;
   table_id?: number;
   items: { product_id: number; quantite: number; prix_unitaire: number; cuisson?: string }[];
+  supplements?: { nom: string; quantite: number; prix_unitaire: number }[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;

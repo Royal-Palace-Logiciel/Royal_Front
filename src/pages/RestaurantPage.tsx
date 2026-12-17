@@ -203,6 +203,7 @@ export const RestaurantPage: React.FC = () => {
             prix_unitaire: item.prix_unitaire,
             cuisson: item.cuisson,
           })),
+          supplements: formData.supplements || [],
           notes: formData.notes,
           location_type: formData.location_type,
           special_person_name: formData.special_person_name,
@@ -229,6 +230,7 @@ export const RestaurantPage: React.FC = () => {
           prix_unitaire: item.prix_unitaire,
           cuisson: item.cuisson,
         })),
+        supplements: formData.supplements || [],
         notes: formData.notes,
         location_type: formData.location_type,
         special_person_name: formData.special_person_name,
@@ -378,6 +380,9 @@ export const RestaurantPage: React.FC = () => {
       if (!res.success) throw new Error(res.message || 'Création du produit impossible.');
       try {
         await restaurantService.saveProductRecipe(res.data.id, formData.ingredients || []);
+        await restaurantService.saveProductOrderOptions(res.data.id, {
+          accompagnements: formData.accompagnements || [],
+        });
       } catch (recipeError) {
         await restaurantService.deleteProduct(res.data.id);
         throw recipeError;
@@ -423,6 +428,9 @@ export const RestaurantPage: React.FC = () => {
       const res = await restaurantService.updateProduct(editingProduct.id, formData);
       if (!res.success) throw new Error(res.message || 'Modification du produit impossible.');
       await restaurantService.saveProductRecipe(editingProduct.id, formData.ingredients || []);
+      await restaurantService.saveProductOrderOptions(editingProduct.id, {
+        accompagnements: formData.accompagnements || [],
+      });
       const productsRes = await restaurantService.getProducts({ actif: true });
       setProducts(productsRes.success && Array.isArray(productsRes.data)
         ? (productsRes.data as Product[]).map(product => ({
@@ -511,24 +519,27 @@ export const RestaurantPage: React.FC = () => {
       {/* Barre de recherche et filtres - Masquée uniquement sur l'onglet menu */}
       {activeTab !== 'menu' && activeTab !== 'conference' && (
         <div className="flex flex-col sm:flex-row gap-3 w-full">
-          <div className="relative flex-1">
+          <label className="relative flex-1 text-xs font-medium text-muted">
+            Rechercher dans la liste
             <input
               type="text"
               placeholder="Rechercher..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-10 pl-9 pr-4 rounded-xl text-primary placeholder-subtle text-sm"
+              className="mt-1 w-full h-10 pl-9 pr-4 rounded-xl text-primary placeholder-subtle text-sm"
               style={{
                 backgroundColor: 'var(--color-surface-2)',
                 border: '1px solid var(--color-border)',
                 outline: 'none',
               }}
             />
-          </div>
+          </label>
+          <label className="text-xs font-medium text-muted">
+          Statut de la commande
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="w-full sm:w-48 h-10 rounded-xl text-primary text-sm px-4"
+            className="mt-1 block w-full sm:w-48 h-10 rounded-xl text-primary text-sm px-4"
             style={{
               backgroundColor: 'var(--color-surface-2)',
               border: '1px solid var(--color-border)',
@@ -541,6 +552,7 @@ export const RestaurantPage: React.FC = () => {
             <option value="SERVIE">Servie</option>
             <option value="PAYEE">Payée</option>
           </select>
+          </label>
         </div>
       )}
 

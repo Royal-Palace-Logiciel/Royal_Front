@@ -71,6 +71,7 @@ export interface ReservationPayment {
     laundry_price: number;
     services_extras: ReservationExtraService[];
     modes_paiement?: Array<{ moyen_paiement: string; montant: number }>;
+    compte_bancaire?: string | null;
     montant_cible?: number;
     statut_paiement_apres_operation?: string;
   } | null;
@@ -91,6 +92,7 @@ export interface Reservation {
   formule_repas?: 'SANS_PENSION' | 'PETIT_DEJEUNER' | 'BED_AND_BREAKFAST' | 'BED_EN_LIT' | 'DEMI_PENSION' | 'PENSION_COMPLETE';
   pdj_article_nom?: string;
   pdj_tarif?: number;
+  decoration_type?: 'NUIT_DE_NOCES' | 'ANNIVERSAIRE_MARIAGE' | 'SAINT_VALENTIN' | 'ANNIVERSAIRE' | null;
   lit_bebe?: boolean;
   lit_supplementaire?: boolean;
   is_danger?: boolean | number;
@@ -127,6 +129,13 @@ export interface Reservation {
   client_nom?: string;
   client_prenom?: string;
   client_type_client?: 'INDIVIDUEL' | 'SOCIETE' | 'TOUR_OPERATEUR' | 'ONG' | 'PNUD' | 'OMS' | 'OIT';
+  client_telephone?: string | null;
+  client_email?: string | null;
+  client_adresse?: string | null;
+  client_nom_societe?: string | null;
+  client_nif?: string | null;
+  client_stat?: string | null;
+  client_rcs?: string | null;
   room_numero?: string;
   created_by?: number | null;
   modified_by?: number | null;
@@ -137,8 +146,8 @@ export interface Reservation {
   created_at?: string;
   updated_at?: string;
   latest_modification?: {
-    previous_data: { pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
-    new_data: { pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
+    previous_data: { room_id?: number; room_number?: string; pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
+    new_data: { room_id?: number; room_number?: string; pax: number; room_type: string; date_arrivee: string; date_depart: string; formule_repas: string };
     changed_at: string;
   };
   occupants?: Array<{

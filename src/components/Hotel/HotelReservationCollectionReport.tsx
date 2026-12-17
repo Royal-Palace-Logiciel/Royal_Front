@@ -46,11 +46,20 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
     ? selectedDate
     : selectedMonth ? `${selectedMonth}-${monthLastDay}` : '';
   const [report, setReport] = useState<CollectionReport | null>(null);
+  const [loadedPeriod, setLoadedPeriod] = useState<{ startDate: string; endDate: string; period: 'daily' | 'monthly'; selectedMonth: string } | null>(null);
   const [clients, setClients] = useState<HotelClient[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const reportIsCurrent = Boolean(report && loadedPeriod
+    && loadedPeriod.startDate === startDate
+    && loadedPeriod.endDate === endDate
+    && loadedPeriod.period === period);
+  const reportStartDate = report && loadedPeriod ? loadedPeriod.startDate : startDate;
+  const reportEndDate = report && loadedPeriod ? loadedPeriod.endDate : endDate;
+  const reportPeriod = report && loadedPeriod ? loadedPeriod.period : period;
+  const reportMonth = report && loadedPeriod ? loadedPeriod.selectedMonth : selectedMonth;
 
   useEffect(() => {
     let active = true;
@@ -69,7 +78,6 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
   useEffect(() => {
     let active = true;
     if (!startDate || !endDate || startDate > endDate) {
-      setReport(null);
       setLoading(false);
       setMessage('La date de début doit précéder ou être égale à la date de fin.');
       return () => { active = false; };
@@ -79,28 +87,31 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
     setMessage(null);
     setCopied(false);
     void reservationService.getHotelReservationCollectionReport(startDate, endDate)
-      .then((data) => { if (active) setReport(data); })
+      .then((data) => {
+        if (!active) return;
+        setReport(data);
+        setLoadedPeriod({ startDate, endDate, period, selectedMonth });
+      })
       .catch((error) => {
         console.error('Erreur chargement du rapport des encaissements hôtel:', error);
         if (active) {
-          setReport(null);
-          setMessage('Impossible de charger le rapport. Vérifiez la connexion au serveur puis réessayez.');
+          setMessage('Impossible de charger le rapport. Vérifiez la connexion au serveur puis réessayez. Les dernières données restent affichées.');
         }
       })
       .finally(() => { if (active) setLoading(false); });
 
     return () => { active = false; };
-  }, [startDate, endDate, refreshTrigger]);
+  }, [startDate, endDate, period, selectedMonth, refreshTrigger]);
 
   const reservationsForPeriod = useMemo(() => reservations
     .filter((reservation) => !['ANNULEE', 'NO_SHOW'].includes(String(reservation.statut).toUpperCase()))
-    .filter((reservation) => String(reservation.date_arrivee).slice(0, 10) <= endDate
-      && String(reservation.date_depart).slice(0, 10) > startDate)
-    .sort((left, right) => String(left.date_arrivee).localeCompare(String(right.date_arrivee))), [reservations, startDate, endDate]);
+    .filter((reservation) => String(reservation.date_arrivee).slice(0, 10) <= reportEndDate
+      && String(reservation.date_depart).slice(0, 10) > reportStartDate)
+    .sort((left, right) => String(left.date_arrivee).localeCompare(String(right.date_arrivee))), [reservations, reportStartDate, reportEndDate]);
 
   const reportText = useMemo(() => [
     'RAPPORT DES ENCAISSEMENTS — HÔTEL',
-    `Période : du ${displayDate(startDate)} au ${displayDate(endDate)}`,
+    `Période : du ${displayDate(reportStartDate)} au ${displayDate(reportEndDate)}`,
     `Total encaissé : ${formatCurrency(report?.totalCollected || 0)}`,
     '',
     'ENCAISSEMENTS PAR MODE DE PAIEMENT',
@@ -115,10 +126,10 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
       const channel = reservation.type_reservation === 'BOOKING' ? 'Booking' : 'Sur place';
       return `Chambre ${roomNumber} — ${guest} — ${displayDate(String(reservation.date_arrivee).slice(0, 10))} au ${displayDate(String(reservation.date_depart).slice(0, 10))} — ${channel}`;
     }),
-  ].join('\n'), [startDate, endDate, report, reservationsForPeriod, rooms, clients]);
+  ].join('\n'), [reportStartDate, reportEndDate, report, reservationsForPeriod, rooms, clients]);
 
   const saveReport = async () => {
-    if (!report) return;
+    if (!report || !reportIsCurrent) return;
     setSaving(true);
     setMessage(null);
     try {
@@ -136,6 +147,7 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
   };
 
   const copyReport = async () => {
+    if (!reportIsCurrent) return;
     try {
       await navigator.clipboard.writeText(reportText);
       setCopied(true);
@@ -147,7 +159,7 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
   };
 
   const downloadPdf = async () => {
-    if (!report) return;
+    if (!report || !reportIsCurrent) return;
     try {
       const { jsPDF } = await import('jspdf');
       const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -165,7 +177,7 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(10);
       pdf.setTextColor(90, 100, 112);
-      pdf.text(`${period === 'daily' ? 'Rapport journalier' : 'Rapport mensuel'} | ${displayDate(startDate)} - ${displayDate(endDate)}`, margin, y);
+      pdf.text(`${reportPeriod === 'daily' ? 'Rapport journalier' : 'Rapport mensuel'} | ${displayDate(reportStartDate)} - ${displayDate(reportEndDate)}`, margin, y);
       y += 8;
 
       pdf.setFillColor(245, 246, 248);
@@ -282,11 +294,11 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(135, 145, 157);
-        pdf.text(`Royal Palace | ${displayDate(startDate)} - ${displayDate(endDate)}`, margin, pageHeight - 6);
+        pdf.text(`Royal Palace | ${displayDate(reportStartDate)} - ${displayDate(reportEndDate)}`, margin, pageHeight - 6);
         pdf.text(`${page} / ${pdf.getNumberOfPages()}`, pageWidth - margin, pageHeight - 6, { align: 'right' });
       }
       pdf.setProperties({ title: 'Rapport des encaissements hôtel', creator: 'Royal Palace' });
-      pdf.save(`hotel-encaissements-${period === 'daily' ? startDate : selectedMonth}.pdf`);
+      pdf.save(`hotel-encaissements-${reportPeriod === 'daily' ? reportStartDate : reportMonth}.pdf`);
     } catch (error) {
       console.error('Erreur génération du PDF des encaissements hôtel:', error);
       setMessage('Impossible de générer le PDF. Réessayez.');
@@ -314,18 +326,20 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
             <label className="text-xs text-secondary">
               <span className="mb-1 block font-semibold">{period === 'daily' ? 'Journée' : 'Mois'}</span>
               {period === 'daily' ? (
-                <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
+                <input aria-label="Date du rapport" type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
               ) : (
-                <input type="month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
+                <input aria-label="Mois du rapport" type="month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} className="rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm text-primary" />
               )}
             </label>
           </div>
         </div>
 
         <div className="rounded-xl border border-accent/20 bg-surface-2 p-4">
-          <p className="text-xs text-muted">Total encaissé {period === 'daily' ? 'le' : 'du mois de'} {period === 'daily' ? displayDate(startDate) : new Date(`${selectedMonth}-01T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</p>
-          <p className="mt-1 text-2xl font-bold text-accent">{loading ? 'Chargement…' : formatCurrency(report?.totalCollected || 0)}</p>
+          <p className="text-xs text-muted">Total encaissé {reportPeriod === 'daily' ? 'le' : 'du mois de'} {reportPeriod === 'daily' ? displayDate(reportStartDate) : new Date(`${reportMonth}-01T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</p>
+          <p className="mt-1 text-2xl font-bold text-accent">{loading && !report ? 'Chargement…' : formatCurrency(report?.totalCollected || 0)}</p>
         </div>
+        {report && !reportIsCurrent && <p role="status" className="text-sm text-muted">Le rapport affiché correspond à la dernière période chargée, pas aux filtres actuellement sélectionnés.</p>}
+        {loading && report && reportIsCurrent && <p role="status" className="text-sm text-muted">Actualisation du rapport…</p>}
 
         <div>
           <h4 className="mb-3 font-semibold text-primary">Détail par mode de paiement</h4>
@@ -379,25 +393,26 @@ export const HotelReservationCollectionReport: React.FC<Props> = ({ reservations
             <p className="text-xs text-muted">Enregistrez vos modifications ou préparez une version papier.</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => void saveReport()} disabled={saving || loading || !report} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-accent/20 transition-all hover:-translate-y-0.5 hover:shadow-accent/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
+            <button type="button" onClick={() => void saveReport()} disabled={saving || loading || !reportIsCurrent} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black shadow-lg shadow-accent/20 transition-all hover:-translate-y-0.5 hover:shadow-accent/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
               <Save size={16} /> {saving ? 'Enregistrement…' : 'Enregistrer'}
             </button>
-            <button type="button" onClick={() => void downloadPdf()} disabled={loading || !report} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:border-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-60">
+            <button type="button" onClick={() => void downloadPdf()} disabled={loading || !reportIsCurrent} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:border-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-60">
               <FileText size={16} /> Télécharger PDF
             </button>
-            <button type="button" onClick={() => window.print()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent/10">
+            <button type="button" onClick={() => window.print()} disabled={loading || !reportIsCurrent} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-base bg-surface-2 px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:-translate-y-0.5 hover:border-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-60">
               <Printer size={16} /> Imprimer
             </button>
           </div>
         </div>
 
-        {report && !loading && (
+        {report && (
           <div className="space-y-2 print:hidden">
             <div className="flex items-center justify-between gap-2">
               <h4 className="font-semibold text-primary">Rapport texte copiable</h4>
               <button
                 type="button"
                 onClick={() => void copyReport()}
+                disabled={!reportIsCurrent || loading}
                 aria-label="Copier le rapport Hôtel"
                 className="inline-flex items-center gap-2 rounded-lg border border-base bg-surface-2 px-3 py-2 text-sm font-medium text-primary transition-colors hover:border-accent hover:text-accent"
               >

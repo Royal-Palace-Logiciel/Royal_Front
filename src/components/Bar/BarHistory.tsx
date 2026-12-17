@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarActionButton } from './BarActionButton';
-import { History, Search, WalletCards, Trash2 } from 'lucide-react';
+import { CalendarDays, History, RefreshCw, Search, Trash2, WalletCards } from 'lucide-react';
 import api from '../../lib/api';
 import { getBarHistory } from '../../services/bar.service';
 import { formatCurrency } from '../../utils/data';
 import barService from '../../services/bar.service';
 import { escapeHtml, printThermal, thermalHeader } from '../../utils/thermalPrint';
+import { Input } from '../UI';
 
 type CashHistoryOrder = {
   id: number;
@@ -15,8 +16,10 @@ type CashHistoryOrder = {
   observation?: string;
   moyen_paiement?: string;
   paiements?: Array<{ payment_id: number; invoice_id: number; montant: number; moyen_paiement: string; created_at?: string }>;
+  nombre_personnes?: number;
   created_at?: string;
   cloture_at?: string;
+  items?: Array<{ nom: string; quantite: number; prix: number }>;
 };
 
 const printHistoryInvoice = (order: CashHistoryOrder, payment: NonNullable<CashHistoryOrder['paiements']>[number]) => {
@@ -99,12 +102,26 @@ const cashLocation = (order: CashHistoryOrder) => {
   return `Table ${order.table}`;
 };
 
+const dateInputValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const dateKey = (value?: string) => value ? String(value).slice(0, 10) : '';
+
 export const BarHistory: React.FC = () => {
   const [query, setQuery] = useState('');
+  const today = dateInputValue(new Date());
+  const [fromDate, setFromDate] = useState(today);
+  const [toDate, setToDate] = useState(today);
   const [cashOrders, setCashOrders] = useState<CashHistoryOrder[]>([]);
   const [roomCharges, setRoomCharges] = useState<RoomChargeHistory[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
   const [deletingOrderId, setDeletingOrderId] = useState<number | null>(null);
 
   const deleteArchivedOrder = async (order: CashHistoryOrder) => {
@@ -114,7 +131,12 @@ export const BarHistory: React.FC = () => {
     try {
       await barService.deleteBarOrder(order.id);
       setCashOrders((current) => current.filter((item) => item.id !== order.id));
-      setRoomCharges(await loadRoomCharges());
+      try {
+        setRoomCharges(await loadRoomCharges());
+        setRoomError(null);
+      } catch {
+        setRoomError('La commande a été supprimée, mais l’historique des consommations en chambre n’a pas pu être actualisé.');
+      }
     } catch (err: any) {
       setError(err.response?.data?.error?.message || err.response?.data?.message || 'La commande n’a pas pu être supprimée.');
     } finally {
@@ -243,6 +265,7 @@ export const BarHistory: React.FC = () => {
   };
 
   useEffect(() => {
+    let active = true;
     const load = async () => {
       setLoading(true);
       setError(null);
@@ -252,91 +275,160 @@ export const BarHistory: React.FC = () => {
           loadRoomCharges(),
         ]);
 
+        if (!active) return;
         if (caisseResult.status === 'fulfilled') {
           setCashOrders(caisseResult.value as CashHistoryOrder[]);
+        } else {
+          setError("L'historique de caisse n'a pas pu être chargé.");
         }
         if (roomResult.status === 'fulfilled') {
           setRoomCharges(roomResult.value);
-        }
-
-        if (caisseResult.status === 'rejected' && roomResult.status === 'rejected') {
-          setError("L'historique n'a pas pu être chargé.");
+          setRoomError(null);
+        } else {
+          setRoomError("L'historique des consommations en chambre n'a pas pu être chargé.");
         }
       } catch (loadError) {
+        if (!active) return;
         console.error('Erreur chargement historique Bar:', loadError);
         setError("L'historique n'a pas pu être chargé.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     void load();
-  }, []);
+    return () => { active = false; };
+  }, [reloadKey]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase('fr-FR');
-  const filteredCash = useMemo(() => cashOrders.filter((order) => {
-    const haystack = [cashLocation(order), order.client, formatDate(order.cloture_at || order.created_at), dateSearchValue(order.cloture_at || order.created_at), order.moyen_paiement].join(' ').toLocaleLowerCase('fr-FR');
-    return haystack.includes(normalizedQuery) || dateMatchesQuery(order.cloture_at || order.created_at, normalizedQuery);
-  }), [cashOrders, normalizedQuery]);
+  const dateRangeValid = Boolean(fromDate && toDate && fromDate <= toDate);
+  const filteredCash = useMemo(() => cashOrders.flatMap((order) => {
+    const payments = order.paiements?.length
+      ? order.paiements
+      : [{ payment_id: order.id, invoice_id: 0, montant: order.total, moyen_paiement: order.moyen_paiement || 'ESPECES', created_at: order.cloture_at || order.created_at }];
+    const matchingPayments = payments.filter((payment) => {
+      const paymentDate = dateKey(payment.created_at || order.cloture_at || order.created_at);
+      if (dateRangeValid && (!paymentDate || paymentDate < fromDate || paymentDate > toDate)) return false;
+      const searchable = [
+        cashLocation(order), order.client, order.id, payment.invoice_id, payment.payment_id,
+        payment.moyen_paiement, payment.created_at,
+        ...(order.items || []).map((item) => item.nom),
+      ].join(' ').toLocaleLowerCase('fr-FR');
+      return !normalizedQuery || searchable.includes(normalizedQuery) || dateMatchesQuery(payment.created_at || order.created_at, normalizedQuery);
+    });
+    return matchingPayments.map((payment) => ({ order, payment }));
+  }), [cashOrders, dateRangeValid, fromDate, normalizedQuery, toDate]);
   const filteredRoomCharges = useMemo(() => roomCharges.filter((entry) => {
+    const entryDate = dateKey(entry.date);
+    if (dateRangeValid && (!entryDate || entryDate < fromDate || entryDate > toDate)) return false;
     const haystack = [entry.roomLabel, entry.client, entry.status, formatDate(entry.date), String(entry.total)].join(' ').toLocaleLowerCase('fr-FR');
     return haystack.includes(normalizedQuery) || dateMatchesQuery(entry.date, normalizedQuery);
-  }), [roomCharges, normalizedQuery]);
+  }), [roomCharges, dateRangeValid, fromDate, normalizedQuery, toDate]);
+  const paymentTotal = filteredCash.reduce((sum, entry) => sum + Number(entry.payment.montant || 0), 0);
+  const uniqueOrderCount = new Set(filteredCash.map(({ order }) => order.id)).size;
 
   return (
-    <section className="space-y-4">
-      <div className="rounded-2xl border border-accent/30 bg-surface p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <section className="space-y-4 rounded-2xl border border-base bg-surface p-4 sm:p-6">
+      <div className="flex flex-col gap-4 border-b border-base pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
           <div className="flex gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"><History size={22} /></div>
-            <div><h2 className="font-semibold text-primary">Historique de la caisse</h2><p className="mt-1 text-sm text-muted">Commandes clôturées et consommations portées en chambre.</p></div>
+            <History size={18} className="mt-0.5 text-accent" />
+            <div><h2 className="font-semibold text-primary">Historique</h2><p className="mt-1 text-sm text-secondary">Encaissements Bar & Lounge et consommations portées en chambre.</p></div>
           </div>
-          <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} type="date" aria-label="Rechercher par date" className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2.5 text-sm text-primary outline-none focus:border-accent" />
-          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Input label="Du" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />
+          <Input label="Au" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
         </div>
       </div>
 
-      {loading && <div className="rounded-xl border border-base bg-surface p-6 text-sm text-muted">Chargement de l'historique…</div>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-secondary">{filteredCash.length} ligne{filteredCash.length === 1 ? '' : 's'} de paiement sur la période</p>
+        <div className="flex gap-2">
+          <BarActionButton styled type="button" variant="secondary" size="sm" onClick={() => { setFromDate(today); setToDate(today); }} disabled={loading}>
+            <CalendarDays size={14} /> Aujourd’hui
+          </BarActionButton>
+          <BarActionButton styled type="button" variant="secondary" size="sm" onClick={() => setReloadKey((key) => key + 1)} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Actualiser
+          </BarActionButton>
+        </div>
+      </div>
+
+      <label className="relative block w-full text-xs font-medium text-secondary sm:max-w-sm">
+        Rechercher dans l’historique
+        <span className="relative mt-1 block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={16} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} type="search" placeholder="Commande, client, table, article…" className="h-10 w-full rounded-lg border border-base bg-surface-2 pl-9 pr-3 text-sm text-primary outline-none focus:border-accent" />
+        </span>
+      </label>
+
+      {!dateRangeValid && <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">La date de début doit être antérieure ou égale à la date de fin.</p>}
+      {loading && <div role="status" className="rounded-xl border border-base bg-surface p-6 text-sm text-muted">Chargement de l’historique…</div>}
       {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{error}</div>}
 
-      {!loading && !error && (
+      {!loading && dateRangeValid && (
         <div className="space-y-4">
+          {!error && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-base bg-surface-2 p-4">
+                <p className="text-xs text-muted">Commandes encaissées</p>
+                <p className="mt-1 text-xl font-bold text-primary">{uniqueOrderCount}</p>
+              </div>
+              <div className="rounded-xl border border-base bg-surface-2 p-4">
+                <p className="text-xs text-muted">Paiements / factures</p>
+                <p className="mt-1 text-xl font-bold text-primary">{filteredCash.length}</p>
+              </div>
+              <div className="rounded-xl border border-accent/30 bg-accent/5 p-4">
+                <p className="text-xs text-muted">Total encaissé Bar</p>
+                <p className="mt-1 text-xl font-bold text-accent">{formatCurrency(paymentTotal)}</p>
+              </div>
+            </div>
+          )}
           <div className="space-y-3">
-            {filteredCash.length === 0 ? <EmptyHistory label="Aucune commande de caisse clôturée ne correspond à cette recherche." /> : filteredCash.map((order) => (
-              <article key={order.id} className="rounded-xl border border-base bg-surface p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 min-w-10 items-center justify-center rounded-xl bg-accent/15 px-2 text-accent"><WalletCards size={18} /></div>
-                    <div>
-                      <p className="font-semibold text-primary">{cashLocation(order)}</p>
-                      <p className="mt-0.5 text-sm text-secondary">{order.client || 'Client non renseigné'}</p>
-                      <p className="mt-1 text-xs text-muted">Clôturée le {formatDate(order.cloture_at || order.created_at)} · {order.moyen_paiement || 'ESPECES'}</p>
-                    </div>
+            {error ? null : filteredCash.length === 0 ? <EmptyHistory label="Aucun paiement Bar ne correspond à cette période ou à cette recherche." /> : filteredCash.map(({ order, payment }, index) => (
+              <article key={`${order.id}-${payment.payment_id}`} className="overflow-hidden rounded-xl border border-base bg-surface-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base px-4 py-2 text-xs text-muted">
+                  <span>{cashLocation(order)} · Commande #{order.id}{order.client ? ` · ${order.client}` : ''}</span>
+                  <span>{formatDate(payment.created_at || order.created_at)}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base px-4 py-2 text-sm">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary">
+                    <span>{order.nombre_personnes || 1} personne{Number(order.nombre_personnes || 1) === 1 ? '' : 's'}</span>
+                    <span>{payment.moyen_paiement.replace(/_/g, ' ')}</span>
+                    <span>Réf. paiement #{payment.payment_id}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <strong className="mr-2 text-lg text-accent">{formatCurrency(order.total)}</strong>
-                    {order.paiements?.map((payment) => (
-                      <BarActionButton
-                        key={payment.payment_id}
-                        type="button"
-                        variant="secondary"
-                        onClick={() => printHistoryInvoice(order, payment)}
-                      >
+                  <span className="font-semibold text-primary">Payé : {formatCurrency(payment.montant)}</span>
+                  <div className="flex flex-wrap gap-2">
+                    {payment.invoice_id > 0 && (
+                      <BarActionButton styled type="button" variant="secondary" size="sm" onClick={() => printHistoryInvoice(order, payment)}>
                         Facture #{payment.invoice_id}
                       </BarActionButton>
-                    ))}
-                    <BarActionButton
-                      type="button"
-                      onClick={() => void deleteArchivedOrder(order)}
-                      disabled={deletingOrderId === order.id}
-                      aria-label={`Supprimer la commande ${order.id}`}
-                      title="Supprimer la commande et corriger le stock et la caisse"
-                      className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"
-                    >
-                      <Trash2 size={16} />
-                    </BarActionButton>
+                    )}
+                    {filteredCash.findIndex((entry) => entry.order.id === order.id) === index && (
+                      <BarActionButton
+                        type="button"
+                        onClick={() => void deleteArchivedOrder(order)}
+                        disabled={deletingOrderId !== null}
+                        aria-label={`Supprimer la commande ${order.id}`}
+                        title="Supprimer la commande et corriger le stock et la caisse"
+                        className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10 disabled:opacity-50"
+                      >
+                        <Trash2 size={16} />
+                      </BarActionButton>
+                    )}
                   </div>
+                </div>
+                {order.items?.length ? order.items.map((item, index) => (
+                  <div key={`${order.id}-${index}`} className="flex items-center justify-between gap-3 border-b border-base px-4 py-2 last:border-b-0">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 rounded-md bg-surface px-2 py-1 text-xs font-semibold text-secondary">{item.quantite}×</span>
+                      <p className="min-w-0 truncate text-sm text-primary">{item.nom}</p>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-primary">{formatCurrency(item.prix * item.quantite)}</span>
+                  </div>
+                )) : <p className="px-4 py-3 text-sm text-muted">Aucun article détaillé pour cette commande.</p>}
+                <div className="flex justify-between border-t border-base bg-surface px-4 py-2 text-sm">
+                  <span className="text-secondary">Total commande</span>
+                  <strong className="text-primary">{formatCurrency(order.total)}</strong>
                 </div>
               </article>
             ))}
@@ -350,6 +442,7 @@ export const BarHistory: React.FC = () => {
               </div>
             </div>
 
+            {roomError && <p role="alert" className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{roomError}</p>}
             {filteredRoomCharges.length === 0 ? (
               <div className="text-sm text-muted">Aucun achat chambre n’a été enregistré pour cette recherche.</div>
             ) : (

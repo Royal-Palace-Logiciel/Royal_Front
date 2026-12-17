@@ -45,9 +45,9 @@ import { RoomFormModal } from '../components/Hotel/Modal/RoomFormModal';
 import { ReservationFormModal } from '../components/Hotel/Modal/ReservationFormModal';
 import { useRooms } from '../hooks/useRooms';
 import { useReservations } from '../hooks/useReservations';
-import { reservationService } from '../services/reservation.service';
+import { HOTEL_BANK_ACCOUNTS, reservationService } from '../services/reservation.service';
 import { maintenanceService } from '../services/maintenance.service';
-import type { HotelPaymentMethod } from '../services/reservation.service';
+import type { HotelBankAccountId, HotelPaymentMethod } from '../services/reservation.service';
 import { Room, Reservation } from '../types/hotel.types';
 import { CaisseManager } from '../components/StockManager';
 import { HotelMiniBar } from '../components/Hotel/HotelMiniBar';
@@ -86,7 +86,7 @@ const hotelPaymentMethods: Array<{ value: HotelPaymentMethod; label: string }> =
   { value: 'MVOLA', label: 'MVola' },
   { value: 'ORANGE_MONEY', label: 'Orange Money' },
   { value: 'CARTE', label: 'Carte bancaire' },
-  { value: 'VIREMENT', label: 'Virement' },
+  { value: 'VIREMENT', label: 'Virement bancaire' },
   { value: 'CREDIT', label: 'Crédit' },
   { value: 'GRATUIT', label: 'Gratuit' },
 ];
@@ -222,6 +222,7 @@ const HotelPage: React.FC = () => {
   const [paymentReservation, setPaymentReservation] = useState<Reservation | null>(null);
   const [paymentType, setPaymentType] = useState<'TOTAL' | 'PARTIEL'>('TOTAL');
   const [paymentAllocations, setPaymentAllocations] = useState<Partial<Record<HotelPaymentMethod, string>>>({});
+  const [paymentBankAccount, setPaymentBankAccount] = useState<HotelBankAccountId | ''>('');
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const paymentRequestLock = useRef(false);
   const paymentIdempotencyKey = useRef('');
@@ -281,6 +282,7 @@ const HotelPage: React.FC = () => {
     setPaymentReservation(res);
     setPaymentType('TOTAL');
     setPaymentAllocations({ ESPECES: due > 0 ? String(due) : '' });
+    setPaymentBankAccount('');
    
     paymentIdempotencyKey.current = globalThis.crypto?.randomUUID?.()
       || `hotel-${res.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -316,6 +318,7 @@ const HotelPage: React.FC = () => {
       .map(([moyen_paiement, value]) => ({ moyen_paiement: moyen_paiement as HotelPaymentMethod, montant: Number(value) }));
     const allocated = modes.reduce((sum, mode) => sum + (Number.isFinite(mode.montant) ? mode.montant : 0), 0);
     const amount = Math.round(allocated * 100) / 100;
+    const hasBankTransfer = modes.some((mode) => mode.moyen_paiement === 'VIREMENT');
     if (!Number.isFinite(amount) || amount <= 0 || amount > due) {
       showToast('Le montant à régler doit être positif et ne peut pas dépasser le solde restant.', 'error');
       return;
@@ -332,12 +335,17 @@ const HotelPage: React.FC = () => {
       showToast('Le paiement total doit couvrir tout le solde restant.', 'error');
       return;
     }
+    if (hasBankTransfer && !paymentBankAccount) {
+      showToast('Indiquez le compte bancaire crédité par le virement.', 'error');
+      return;
+    }
     paymentRequestLock.current = true;
     try {
       setIsSubmittingPayment(true);
       await reservationService.createReservationPayment(paymentReservation.id, {
         montant: amount,
         modes_paiement: modes,
+        ...(hasBankTransfer && paymentBankAccount ? { compte_bancaire: paymentBankAccount } : {}),
         idempotency_key: paymentIdempotencyKey.current,
       });
       setDataRefreshKey((prev) => prev + 1);
@@ -801,12 +809,16 @@ const HotelPage: React.FC = () => {
                         checked={selected}
                         disabled={isSubmittingPayment || freeDisabled}
                         onChange={(event) => {
-                          setPaymentAllocations((previous) => {
-                            if (!event.target.checked) {
+                          if (!event.target.checked) {
+                            if (value === 'VIREMENT') setPaymentBankAccount('');
+                            setPaymentAllocations((previous) => {
                               const next = { ...previous };
                               delete next[value];
                               return next;
-                            }
+                            });
+                            return;
+                          }
+                          setPaymentAllocations((previous) => {
                             const next = { ...previous, [value]: '' };
                             const currentAmount = Object.values(previous).reduce((sum, amount) => sum + (amount === undefined || amount === '' ? 0 : Number(amount) || 0), 0);
                             const targetAmount = paymentType === 'TOTAL' ? paymentDue : (currentAmount || paymentDue);
@@ -842,6 +854,26 @@ const HotelPage: React.FC = () => {
               })}
               </div>
             </div>
+            {paymentAllocations.VIREMENT !== undefined && (
+              <label className="mb-4 block text-sm font-medium text-primary">
+                Compte bancaire crédité par le virement
+                <select
+                  value={paymentBankAccount}
+                  onChange={(event) => setPaymentBankAccount(event.target.value as HotelBankAccountId | '')}
+                  disabled={isSubmittingPayment}
+                  className="input-field mt-1.5 w-full rounded-lg px-3 py-2.5 text-sm"
+                  required
+                >
+                  <option value="">Sélectionner le compte crédité</option>
+                  {HOTEL_BANK_ACCOUNTS.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.bank} · {account.number} · {account.holder}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs font-normal text-muted">Sélectionnez le compte indiqué par le client pour ce versement.</span>
+              </label>
+            )}
             <div className="mb-3 flex flex-wrap justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
               <span className="text-muted">Montant encaissé (selon les modes)</span><strong>{formatCurrency(paymentAllocated)}</strong>
               <span className="text-muted">Solde après encaissement</span><strong>{formatCurrency(Math.max(0, paymentDue - paymentAllocated))}</strong>

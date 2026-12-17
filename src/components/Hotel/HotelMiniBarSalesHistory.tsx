@@ -7,6 +7,7 @@ import AuthService from '../../services/authService';
 interface MiniBarSaleMovement {
   id: number;
   created_at: string;
+  type_mouvement: string;
   product_nom: string;
   quantite: number;
   product_unite?: string;
@@ -23,6 +24,7 @@ interface Props {
 export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onChange }) => {
   const [sales, setSales] = useState<MiniBarSaleMovement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -42,10 +44,11 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
         row.type_mouvement === 'SORTIE' && String(row.source_module || '').toUpperCase().startsWith('MINIBAR')
       ));
     } catch (err: any) {
-      setSales([]);
-      setError(err.response?.data?.message || "Impossible de charger l'historique des ventes du frigo réception.");
+      setError(err.response?.data?.message
+        || "Impossible de charger l'historique des ventes du frigo réception. Les derniers résultats chargés, s'ils existent, sont conservés.");
     } finally {
       setLoading(false);
+      setHasLoaded(true);
     }
   }, [dateFrom, dateTo]);
 
@@ -83,8 +86,8 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
         <button type="button" onClick={() => { setDateFrom(''); setDateTo(''); }} disabled={loading || (!dateFrom && !dateTo)} className="inline-flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary hover:bg-surface-2 disabled:opacity-50"><RefreshCw size={15} /> Réinitialiser</button>
       </div>
       {error && <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
-      {loading ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-accent" /></div>
-        : sales.length === 0 ? <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Aucune vente du frigo réception enregistrée.</p>
+      {loading && !hasLoaded ? <div role="status" className="flex justify-center py-8"><Loader2 className="animate-spin text-accent" /></div>
+        : sales.length === 0 ? error ? null : <p className="rounded-lg border border-dashed border-base py-8 text-center text-sm text-muted">Aucune vente du frigo réception enregistrée.</p>
           : <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm">
             <thead className="text-xs uppercase text-muted"><tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Produit</th><th className="px-3 py-2 text-right">Quantité</th><th className="px-3 py-2">Client / chambre</th><th className="px-3 py-2 text-center">Action</th></tr></thead>
             <tbody>{sales.map((sale) => <tr key={sale.id} className="border-t border-base">
@@ -95,6 +98,7 @@ export const HotelMiniBarSalesHistory: React.FC<Props> = ({ refreshTrigger, onCh
               <td className="px-3 py-2 text-center"><button type="button" onClick={() => void deleteSale(sale)} disabled={!canManageSales || (sale.source_module !== 'MINIBAR_CONSUMPTION' && !sale.reference_id)} title={!canManageSales ? 'Action réservée aux gestionnaires' : sale.reference_id || sale.source_module === 'MINIBAR_CONSUMPTION' ? 'Supprimer cette vente' : 'Cette vente ancienne n’est pas liée à Finance'} className="inline-flex items-center justify-center rounded-md p-2 text-red-500 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 size={15} /></button></td>
             </tr>)}</tbody>
           </table></div>}
+      {loading && hasLoaded && <p role="status" className="mt-3 text-sm text-muted">Actualisation… Les derniers résultats restent affichés.</p>}
     </section>
   );
 };

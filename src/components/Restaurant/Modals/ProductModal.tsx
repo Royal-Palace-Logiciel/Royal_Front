@@ -6,6 +6,7 @@ import { useToast } from '../../../context/ToastContext';
 import { ChevronDown, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import * as restaurantService from '../../../services/restaurantService';
 import type { Category, Product } from '../types';
+import { StockProductSearchSelect, type StockProductOption } from '../StockProductSearchSelect';
 
 interface StockIngredient {
   product_id: number;
@@ -19,7 +20,11 @@ interface RecipeIngredientDraft {
   quantite: string;
   unite: string;
 }
-
+interface AccompanimentDraft {
+  stock_product_id: number | null;
+  quantite_par_plat: number;
+  legacy_name?: string;
+}
 interface IngredientSearchSelectProps {
   options: StockIngredient[];
   value: string;
@@ -122,9 +127,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [categoryName, setCategoryName] = useState('');
   const [stockIngredients, setStockIngredients] = useState<StockIngredient[]>([]);
+  const [stockAccompaniments, setStockAccompaniments] = useState<StockProductOption[]>([]);
   const [recipeIngredients, setRecipeIngredients] = useState<RecipeIngredientDraft[]>([]);
   const [ingredientsLoading, setIngredientsLoading] = useState(false);
   const [ingredientsError, setIngredientsError] = useState<string | null>(null);
+  const [accompagnements, setAccompagnements] = useState<AccompanimentDraft[]>([]);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
   const [codePreviewError, setCodePreviewError] = useState<string | null>(null);
   const [form, setForm] = useState({
     nom: '',
@@ -142,6 +151,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       ? categories.find((category) => category.id === editingProduct.category_id)?.nom || ''
       : '');
     setRecipeIngredients([]);
+    setAccompagnements([]);
     if (editingProduct) {
       setForm({
         nom: editingProduct.nom || '',
@@ -187,36 +197,61 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     const loadIngredients = async () => {
       setIngredientsLoading(true);
       setIngredientsError(null);
+      setOptionsLoading(true);
+      setOptionsError(null);
       try {
         const locationsResponse = await restaurantService.getStockLocations();
         if (!locationsResponse.success || !Array.isArray(locationsResponse.data)) {
           throw new Error(locationsResponse.message || 'Impossible de charger les emplacements de stock.');
         }
         const restaurantLocation = locationsResponse.data.find(
+          (location: { id: number; nom: string }) => location.id === 2 && location.nom.trim().toLocaleLowerCase('fr-FR') === 'restaurant'
+        ) || locationsResponse.data.find(
+          (location: { nom: string }) => location.nom.trim().toLocaleLowerCase('fr-FR') === 'restaurant'
+        ) || locationsResponse.data.find(
           (location: { nom: string }) => location.nom.toLowerCase().includes('restaurant')
         );
         if (!restaurantLocation) {
           throw new Error('Aucun emplacement de stock Restaurant n’a été trouvé.');
         }
 
-        const [stockResponse, recipeResponse] = await Promise.all([
+        const [stockResponse, accompanimentStockResponse, recipeResponse, optionsResponse] = await Promise.all([
           restaurantService.getStocks({
             location_id: restaurantLocation.id,
             type_produit: 'MATIERE_PREMIERE',
           }),
+          restaurantService.getStocks({
+            location_id: restaurantLocation.id,
+            type_produit: 'CONSOMMABLE',
+          }),
           editingProduct
             ? restaurantService.getProductRecipe(editingProduct.id)
-            : Promise.resolve({ success: true, data: [] as restaurantService.RestaurantRecipeIngredient[] }),
+            : Promise.resolve({ success: true, message: undefined as string | undefined, data: [] as restaurantService.RestaurantRecipeIngredient[] }),
+          editingProduct
+            ? restaurantService.getProductOrderOptions(editingProduct.id)
+            : Promise.resolve({ success: true, message: undefined as string | undefined, data: { accompagnements: [] as restaurantService.RestaurantAccompaniment[] } }),
         ]);
         if (!stockResponse.success || !Array.isArray(stockResponse.data)) {
           throw new Error(stockResponse.message || 'Impossible de charger les ingrédients du stock Restaurant.');
         }
+        if (!accompanimentStockResponse.success || !Array.isArray(accompanimentStockResponse.data)) {
+          throw new Error(accompanimentStockResponse.message || 'Impossible de charger le stock des accompagnements et suppléments.');
+        }
         if (!recipeResponse.success || !Array.isArray(recipeResponse.data)) {
           throw new Error(recipeResponse.message || 'Impossible de charger la recette du plat.');
+        }
+        if (!optionsResponse.success || !optionsResponse.data) {
+          throw new Error(optionsResponse.message || 'Impossible de charger les accompagnements et suppléments du plat.');
         }
         if (cancelled) return;
 
         setStockIngredients(stockResponse.data);
+        setStockAccompaniments(accompanimentStockResponse.data);
+        setAccompagnements((optionsResponse.data.accompagnements || []).map((item) => ({
+          stock_product_id: item.stock_product_id,
+          quantite_par_plat: item.quantite_par_plat,
+          legacy_name: item.legacy ? item.nom : undefined,
+        })));
         setRecipeIngredients(recipeResponse.data.map((ingredient) => ({
           ingredient_id: String(ingredient.ingredient_id),
           quantite: String(ingredient.quantite),
@@ -226,8 +261,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         if (cancelled) return;
         console.error('Erreur lors du chargement des ingrédients du restaurant:', error);
         setIngredientsError(error instanceof Error ? error.message : 'Impossible de charger les ingrédients.');
+        setOptionsError(error instanceof Error ? error.message : 'Impossible de charger la configuration du plat.');
       } finally {
-        if (!cancelled) setIngredientsLoading(false);
+        if (!cancelled) {
+          setIngredientsLoading(false);
+          setOptionsLoading(false);
+        }
       }
     };
     void loadIngredients();
@@ -242,7 +281,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       showToast('Choisissez un ingrédient et saisissez une quantité positive pour chaque ligne.', 'error');
       return;
     }
-
+    if (accompagnements.some((item) => !item.stock_product_id
+      || !Number.isFinite(item.quantite_par_plat) || item.quantite_par_plat <= 0)) {
+      showToast('Choisissez un article du stock dédié et une quantité positive pour chaque accompagnement.', 'error');
+      return;
+    }
     if (!editingProduct) {
       const matches = products.filter((product) =>
         isSimilarProductName(product.nom, form.nom)
@@ -277,7 +320,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           ingredient_id: Number(ingredient.ingredient_id),
           quantite: Number(ingredient.quantite),
           unite: ingredient.unite,
-        }))
+        })),
+        accompagnements: accompagnements.map((item) => ({
+          stock_product_id: item.stock_product_id,
+          quantite_par_plat: item.quantite_par_plat,
+        })),
       };
 
       if (editingProduct) {
@@ -438,6 +485,56 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           })}
         </section>
 
+        <section className="space-y-3 rounded-xl border border-slate-700/70 p-4">
+          <div>
+            <h4 className="text-sm font-semibold text-primary">Accompagnements inclus</h4>
+            <p className="text-xs text-subtle">Ils sont compris dans le prix du plat. Vous pouvez en ajouter plusieurs.</p>
+          </div>
+          {optionsLoading && <p className="text-xs text-subtle">Chargement des accompagnements…</p>}
+          {optionsError && <p role="alert" className="text-xs text-red-400">{optionsError}</p>}
+          {accompagnements.map((item, index) => (
+            <div key={index} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] sm:items-end">
+              <div>
+                <StockProductSearchSelect
+                  label={`Accompagnement ${index + 1}`}
+                  options={stockAccompaniments}
+                  value={item.stock_product_id}
+                  onChange={(option) => setAccompagnements((current) => current.map((draft, itemIndex) => itemIndex === index
+                    ? { ...draft, stock_product_id: option.product_id, legacy_name: undefined }
+                    : draft))}
+                  placeholder="Rechercher dans le stock dédié…"
+                />
+                {item.legacy_name && !item.stock_product_id && (
+                  <p className="mt-1 text-xs text-amber-400">
+                    Ancien libellé « {item.legacy_name} » : choisissez sa référence de stock.
+                  </p>
+                )}
+              </div>
+              <Input
+                label="Qté par plat"
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={item.quantite_par_plat}
+                onChange={(event) => setAccompagnements((current) => current.map((draft, itemIndex) => itemIndex === index
+                  ? { ...draft, quantite_par_plat: Number(event.target.value) }
+                  : draft))}
+              />
+              <RestaurantActionButton
+                type="button"
+                aria-label={`Supprimer l’accompagnement ${index + 1}`}
+                onClick={() => setAccompagnements((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                className="flex h-9 shrink-0 items-center justify-center rounded-lg text-red-400 hover:bg-red-500/10"
+              >
+                <Trash2 size={16} />
+              </RestaurantActionButton>
+            </div>
+          ))}
+          <RestaurantActionButton styled type="button" variant="secondary" size="sm" icon={<Plus size={14} />} onClick={() => setAccompagnements((current) => [...current, { stock_product_id: null, quantite_par_plat: 1 }])}>
+            Ajouter un accompagnement
+          </RestaurantActionButton>
+        </section>
+
         <div className="flex items-center gap-3 pt-1">
           <input
             type="checkbox"
@@ -453,7 +550,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <RestaurantActionButton styled
             onClick={handleSubmit}
             className="flex-1"
-            disabled={!form.nom.trim() || ingredientsLoading || Boolean(ingredientsError) || isSubmitting}
+            disabled={!form.nom.trim() || ingredientsLoading || Boolean(ingredientsError) || optionsLoading || Boolean(optionsError) || isSubmitting}
           >
             {isSubmitting ? 'Enregistrement…' : editingProduct ? 'Modifier' : 'Ajouter'}
           </RestaurantActionButton>

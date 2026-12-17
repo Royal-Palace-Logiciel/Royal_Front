@@ -90,10 +90,13 @@ export const SpaAbonnements: React.FC<Props> = ({ refreshKey, canCancel, notify 
           <p className="text-xs text-muted">Un abonnement se vend depuis la caisse. Ici, on enregistre l’entrée de l’abonné.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, téléphone ou n°" className="h-10 w-full pl-9 pr-3 text-sm sm:w-64" />
-          </div>
+          <label className="relative text-xs font-medium text-muted">
+            Rechercher un abonné
+            <div className="relative mt-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, téléphone ou n°" className="block h-10 w-full pl-9 pr-3 text-sm sm:w-64" />
+            </div>
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={onlyActive} onChange={(event) => setOnlyActive(event.target.checked)} />
             Actifs seulement

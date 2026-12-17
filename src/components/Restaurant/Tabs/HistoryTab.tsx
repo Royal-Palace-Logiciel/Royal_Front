@@ -54,16 +54,12 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
   const [totalPayments, setTotalPayments] = useState(0);
   const [paidOrders, setPaidOrders] = useState<RestaurantHistoryPayment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasSuccessfulLoad, setHasSuccessfulLoad] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!fromDate || !toDate || fromDate > toDate) {
       setError('La date de début doit être antérieure ou égale à la date de fin.');
-      setTotalCollected(0);
-      setRestaurantCollected(0);
-      setHotelBreakfastTotal(0);
-      setTotalPayments(0);
-      setPaidOrders([]);
       setIsLoading(false);
       return;
     }
@@ -80,16 +76,12 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
         setHotelBreakfastTotal(Number(response.data?.hotel_breakfast_total || 0));
         setTotalPayments(Number(response.data?.total_payments || 0));
         setPaidOrders(response.data?.paid_orders || []);
+        setHasSuccessfulLoad(true);
       })
       .catch((loadError) => {
         if (cancelled) return;
         console.error('Erreur chargement total historique Restaurant:', loadError);
         setError('Le total encaissé n’a pas pu être chargé.');
-        setTotalCollected(0);
-        setRestaurantCollected(0);
-        setHotelBreakfastTotal(0);
-        setTotalPayments(0);
-        setPaidOrders([]);
       })
       .finally(() => { if (!cancelled) setIsLoading(false); });
 
@@ -119,13 +111,14 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
         </RestaurantActionButton>
       </div>
 
-      {error ? (
-        <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-6 text-center text-sm text-red-300">{error}</div>
-      ) : (
+      {error && <div role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}{hasSuccessfulLoad ? ' Les derniers résultats chargés restent affichés.' : ''}</div>}
+      {isLoading && hasSuccessfulLoad && <p role="status" className="text-sm text-muted">Actualisation de l’historique…</p>}
+      {!hasSuccessfulLoad && isLoading && <p role="status" className="rounded-xl border border-base bg-surface-2 px-4 py-5 text-center text-sm text-muted">Chargement de l’historique…</p>}
+      {hasSuccessfulLoad && (
         <>
           <div className="rounded-2xl border border-accent/25 bg-accent/10 px-5 py-8 text-center">
             <p className="text-sm font-medium text-secondary">Total historique sur la période</p>
-            <p className="mt-3 text-3xl font-bold tracking-tight text-accent">{isLoading ? 'Chargement...' : formatCurrency(totalCollected)}</p>
+            <p className="mt-3 text-3xl font-bold tracking-tight text-accent">{formatCurrency(totalCollected)}</p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
               <span>Restaurant encaissé : {formatCurrency(restaurantCollected)}</span>
               <span>Petit-déjeuner Hôtel / Hébergement : {formatCurrency(hotelBreakfastTotal)}</span>
@@ -135,9 +128,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = () => {
 
           <section className="space-y-3">
             <h4 className="font-semibold text-primary">Commandes encaissées et petit-déjeuners Hôtel / Hébergement</h4>
-            {isLoading ? (
-              <p className="rounded-xl border border-base bg-surface-2 px-4 py-5 text-center text-sm text-muted">Chargement des commandes...</p>
-            ) : paidOrders.length === 0 ? (
+            {paidOrders.length === 0 ? (
               <p className="rounded-xl border border-base bg-surface-2 px-4 py-5 text-center text-sm text-muted">Aucune commande encaissée sur cette période.</p>
             ) : (
               <div className="space-y-3">

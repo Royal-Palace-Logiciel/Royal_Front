@@ -120,6 +120,10 @@ export const getBarHistory = async () => {
   const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/history');
   return Array.isArray(response) ? response : response.data ?? [];
 };
+export const getBarSalesHistory = async () => {
+  const response = await get<BarOrderResponse[] | { data?: BarOrderResponse[] }>('/sales-history');
+  return Array.isArray(response) ? response : response.data ?? [];
+};
 export type BarDailyReport = {
   id: number;
   reportDate: string;
@@ -180,7 +184,7 @@ const barService = {
   getBarProducts, getBarProductById, createBarProduct, updateBarProduct, deleteBarProduct,
   getBarEquipments, createBarEquipment, updateBarEquipment, deleteBarEquipment,
   getBarStock, updateBarStock, addBarTransaction, getBarLatestTransaction, getBarTransactions,
-  getBarOrders, getBarHistory, getBarDailyReport, saveBarDailyReport,
+  getBarOrders, getBarHistory, getBarSalesHistory, getBarDailyReport, saveBarDailyReport,
   createBarOrder, updateBarOrder, deleteBarOrder, closeAllBarOrders, updateBarOrderStatus, processBarOrderPayment,
   getProductHistory,
 };

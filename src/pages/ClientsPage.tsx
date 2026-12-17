@@ -904,7 +904,9 @@ const ClientsPage: React.FC = () => {
 
       {/* Recherche et filtres */}
       <div className="flex flex-col md:flex-row gap-4">
-        <div className="flex-1 relative">
+        <label className="flex-1 text-xs font-medium text-muted">
+          Rechercher un client
+          <div className="relative mt-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={18} />
           <input
             type="text"
@@ -916,21 +918,25 @@ const ClientsPage: React.FC = () => {
             }}
             className="w-full pl-10 pr-4 py-2.5 bg-surface border border-base rounded-xl text-primary placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent/50 transition"
           />
-        </div>
+          </div>
+        </label>
         <div className="flex gap-2 flex-wrap">
+          <label className="text-xs font-medium text-muted">
+          Statut du client
           <select
             value={filterStatus}
             onChange={(e) => {
               setFilterStatus(e.target.value);
               setCurrentPage(1);
             }}
-            className="px-4 py-2.5 bg-surface border border-base rounded-xl text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition"
+            className="mt-1 block px-4 py-2.5 bg-surface border border-base rounded-xl text-primary focus:outline-none focus:ring-2 focus:ring-accent/50 transition"
           >
             <option value="tous">Tous les statuts</option>
             <option value="actif">Actifs</option>
             <option value="inactif">Inactifs</option>
             <option value="blocked">Bloqués</option>
           </select>
+          </label>
           
           {/* ✅ BOUTON D'AJOUT SECONDAIRE */}
           <button 

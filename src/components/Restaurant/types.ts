@@ -27,9 +27,19 @@ export interface Order {
   table_numero?: string;
   table?: TableRestaurant;
   items?: OrderItem[];
+  supplements?: OrderSupplement[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;
+}
+
+export interface OrderSupplement {
+  id?: number;
+  order_id?: number;
+  stock_product_id?: number | null;
+  nom: string;
+  quantite: number;
+  prix_unitaire: number;
 }
 
 export interface OrderItem {
@@ -41,6 +51,18 @@ export interface OrderItem {
   product_nom?: string;
   product?: Product;
   cuisson?: string;
+  accompagnements?: Array<{
+    stock_product_id: number | null;
+    nom: string;
+    quantite_par_plat: number;
+  }>;
+  supplements?: Array<{
+    id: number;
+    option_id: number;
+    nom: string;
+    quantite: number;
+    prix_unitaire: number;
+  }>;
 }
 
 export interface Product {
@@ -53,7 +75,7 @@ export interface Product {
   prix_vente: number;
   quantite_stock?: number;
   actif: boolean;
-  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
+  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE' | 'MATERIEL';
   category?: Category;
   couleur?: string; // <-- Propriété de couleur ajoutée ici
 }

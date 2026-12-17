@@ -278,10 +278,12 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
 
       {/* Filtres */}
       <div className="flex flex-wrap gap-3">
+        <label className="text-xs font-medium text-gray-400">
+          État de la maintenance
         <select
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
-          className="px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
+          className="mt-1 block px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
         >
           <option value="TOUS">Tous les statuts</option>
           <option value="OUVERT">Ouvert</option>
@@ -289,10 +291,13 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
           <option value="TERMINE">Terminé</option>
           <option value="ANNULE">Annulé</option>
         </select>
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Type d’intervention
         <select
           value={filterType}
           onChange={(e) => setFilterType(e.target.value)}
-          className="px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
+          className="mt-1 block px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-accent text-sm"
         >
           <option value="TOUS">Tous les types</option>
           <option value="PLOMBERIE">Plomberie</option>
@@ -301,8 +306,15 @@ export const MaintenanceManager: React.FC<MaintenanceManagerProps> = ({
           <option value="CLIMATISATION">Climatisation</option>
           <option value="AUTRE">Autres</option>
         </select>
-        <input type="date" value={historyFrom} onChange={(e) => setHistoryFrom(e.target.value)} className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-xl text-white text-sm" title="Historique à partir du" />
-        <input type="date" value={historyTo} onChange={(e) => setHistoryTo(e.target.value)} className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-xl text-white text-sm" title="Historique jusqu’au" />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Historique depuis
+          <input type="date" value={historyFrom} onChange={(e) => setHistoryFrom(e.target.value)} className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-xl text-white text-sm" />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Historique jusqu’au
+          <input type="date" value={historyTo} onChange={(e) => setHistoryTo(e.target.value)} className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-xl text-white text-sm" />
+        </label>
       </div>
 
       {/* Liste des maintenances */}

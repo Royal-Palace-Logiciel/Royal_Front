@@ -24,6 +24,7 @@ export const ProductHistory: React.FC = () => {
   const [productName, setProductName] = useState('');
   const [items, setItems] = useState<ProductHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
@@ -35,9 +36,12 @@ export const ProductHistory: React.FC = () => {
       setItems(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Erreur chargement historique produits:', err);
-      setError("Impossible de charger l'historique des produits.");
+      setError(hasLoaded
+        ? "Impossible d'actualiser l'historique. Les derniers résultats chargés sont conservés."
+        : "Impossible de charger l'historique des produits.");
     } finally {
       setLoading(false);
+      setHasLoaded(true);
     }
   };
 
@@ -160,7 +164,7 @@ export const ProductHistory: React.FC = () => {
       </div>
 
       {/* Résumé global */}
-      {!loading && !error && groups.length > 0 && (
+      {hasLoaded && groups.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-base bg-surface p-4">
             <p className="text-xs text-muted">Jours avec ventes</p>
@@ -178,24 +182,25 @@ export const ProductHistory: React.FC = () => {
       )}
 
       {/* États */}
-      {loading && (
+      {loading && !hasLoaded && (
         <div className="rounded-xl border border-base bg-surface p-6 text-sm text-muted">
           Chargement de l'historique…
         </div>
       )}
+      {loading && hasLoaded && <p role="status" className="text-sm text-muted">Actualisation… Les derniers résultats restent affichés.</p>}
       {error && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{error}</div>
       )}
 
       {/* Aucun résultat */}
-      {!loading && !error && groups.length === 0 && (
+      {hasLoaded && !error && groups.length === 0 && (
         <div className="rounded-xl border border-base bg-surface p-6 text-center text-sm text-muted">
           Aucun produit vendu sur cette période.
         </div>
       )}
 
       {/* Liste groupée par jour */}
-      {!loading && !error && groups.length > 0 && (
+      {hasLoaded && groups.length > 0 && (
         <div className="space-y-3">
           {groups.map((group) => (
             <article key={group.date} className="rounded-xl border border-base bg-surface p-4">

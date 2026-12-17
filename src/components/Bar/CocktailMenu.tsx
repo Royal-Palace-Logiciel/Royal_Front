@@ -331,10 +331,13 @@ export const CocktailMenu: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative w-full sm:w-64">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Rechercher un article" className="w-full pl-9 text-xs sm:text-sm" />
-          </div>
+          <label className="w-full text-xs font-medium text-muted sm:w-64">
+            Rechercher une boisson
+            <div className="relative mt-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Nom de la boisson" className="w-full pl-9 text-xs sm:text-sm" />
+            </div>
+          </label>
           {canManageProducts && (
             <BarActionButton styled icon={<Plus size={18} />} onClick={handleOpenModal} className="whitespace-nowrap">
               Ajouter une boisson

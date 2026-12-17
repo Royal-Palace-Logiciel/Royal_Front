@@ -7,6 +7,7 @@ export const BAR_TABS = [
   { id: 'equipement', label: 'Équipement' },
  
   { id: 'rapports', label: 'Rapports' },
+  { id: 'rapport-vente', label: 'Rapport de vente' },
   { id: 'caisse', label: 'Caisse' },
   { id: 'historique', label: 'Historique' },
   { id: 'historique-produits', label: 'Inventaire' },

@@ -21,7 +21,7 @@ export interface Product {
   unite: string;
   prix_vente: number;
   category_id: number;
-  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE';
+  type_produit: 'MATIERE_PREMIERE' | 'PRODUIT_FINI' | 'CONSOMMABLE' | 'SERVICE' | 'MATERIEL';
   actif: boolean;
   couleur?: string;
 }
@@ -42,6 +42,27 @@ export interface OrderItem {
   product_code?: string;
   product_unite?: string;
   cuisson?: string;
+  accompagnements?: Array<{
+    stock_product_id: number | null;
+    nom: string;
+    quantite_par_plat: number;
+  }>;
+  supplements?: Array<{
+    id: number;
+    option_id: number;
+    nom: string;
+    quantite: number;
+    prix_unitaire: number;
+  }>;
+}
+
+export interface OrderSupplement {
+  id?: number;
+  order_id?: number;
+  stock_product_id?: number | null;
+  nom: string;
+  quantite: number;
+  prix_unitaire: number;
 }
 
 export interface RestaurantPaymentAllocation {
@@ -62,6 +83,7 @@ export interface Order {
   client_nom?: string;
   client_prenom?: string;
   items?: OrderItem[];
+  supplements?: OrderSupplement[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;

@@ -28,7 +28,7 @@ import { useClients } from '../../hooks/useClients';
 import { useRooms } from '../../hooks/useRooms';
 import { toast } from 'react-hot-toast';
 import AuthService from '../../services/authService';
-import { reservationService } from '../../services/reservation.service';
+import { HOTEL_BANK_ACCOUNTS, reservationService } from '../../services/reservation.service';
 import { consumptionService } from '../../services/consumption.service';
 import api from '../../lib/api';
 import spaService from '../../services/spa.service';
@@ -54,6 +54,12 @@ const mealPlanLabels: Record<NonNullable<Reservation['formule_repas']>, string> 
   BED_EN_LIT: 'Bed en lit',
   DEMI_PENSION: 'Demi-pension',
   PENSION_COMPLETE: 'Pension complète',
+};
+const decorationLabels: Record<NonNullable<Reservation['decoration_type']>, string> = {
+  NUIT_DE_NOCES: 'Nuit de noces',
+  ANNIVERSAIRE_MARIAGE: 'Anniversaire de mariage',
+  SAINT_VALENTIN: 'Saint-Valentin',
+  ANNIVERSAIRE: 'Anniversaire',
 };
 const HOTEL_STAY_TAX_PER_NIGHT = 5000;
 const HOTEL_VAT_RATE = 0.2;
@@ -793,58 +799,176 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
       const margin = 18;
       const records = Array.isArray(reservationInput) ? reservationInput : [reservationInput];
+      if (!records.length) throw new Error('Aucune réservation à exporter.');
       const res = records[0];
       const name = [res.client?.prenom || res.client_prenom, res.client?.nom || res.client_nom].filter(Boolean).join(' ') || 'Client';
       const dateLabel = (value: string) => {
         const [year, month, day] = String(value || '').slice(0, 10).split('-');
         return year && month && day ? `${day}/${month}/${year}` : String(value || '');
       };
-      const nightCount = nightsBetween(res.date_arrivee, res.date_depart);
+      const dateTimeLabel = (value: string) => {
+        const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
+        return Number.isNaN(date.getTime()) ? value : date.toLocaleString('fr-FR');
+      };
       const mealLabels: Record<string, string> = {
-        SANS_PENSION: 'Sans pension', PETIT_DEJEUNER: 'BB', BED_AND_BREAKFAST: 'BB',
-        BED_EN_LIT: 'BB', DEMI_PENSION: 'DP', PENSION_COMPLETE: 'PC',
+        SANS_PENSION: 'Sans pension', PETIT_DEJEUNER: 'Petit-déjeuner',
+        BED_AND_BREAKFAST: 'Bed & Breakfast', BED_EN_LIT: 'Bed en lit',
+        DEMI_PENSION: 'Demi-pension', PENSION_COMPLETE: 'Pension complète',
       };
       const meal = (value?: string | null) => mealLabels[String(value || 'SANS_PENSION')] || String(value);
       const roomType = (record: Reservation) => record.room?.room_type?.nom
         || rooms.find((room) => room.id === record.room_id)?.room_type?.nom || 'Standard';
-      const roomLabel = (value: string) => /double/i.test(value) ? 'DBL' : /twin/i.test(value) ? 'TWIN' : value;
-      const roomSummary = (types: string[]) => {
-        const counts = new Map<string, number>();
-        types.forEach((type) => counts.set(roomLabel(type), (counts.get(roomLabel(type)) || 0) + 1));
-        return Array.from(counts, ([type, count]) => `${String(count).padStart(2, '0')} ${type}`).join(' + ');
+      const template = selectedTemplate || 'RÉSERVATION';
+      const paymentHistory = template === 'RÉSERVATION'
+        ? []
+        : await Promise.all(records.map((record) => reservationService.getReservationPayments(record.id)));
+      const lines: string[] = [];
+      const section = (title: string) => lines.push('', title.toUpperCase());
+      const addStayDetails = () => {
+        records.forEach((record, index) => {
+          const roomNumber = record.room?.numero || rooms.find((room) => room.id === record.room_id)?.numero || `#${record.room_id}`;
+          const nights = nightsBetween(record.date_arrivee, record.date_depart);
+          lines.push(
+            `${records.length > 1 ? `Chambre ${roomNumber} — ` : ''}${roomType(record)}`,
+            `Arrivée : ${dateLabel(record.date_arrivee)}  |  Départ : ${dateLabel(record.date_depart)}  |  ${nights} nuitée(s)`,
+            `Personnes : ${Number(record.pax || 1)}  |  Formule : ${meal(record.formule_repas || (record.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'))}`,
+          );
+          if (record.pdj_inclus && record.pdj_article_nom) lines.push(`Petit-déjeuner choisi : ${record.pdj_article_nom}`);
+          if (record.lit_bebe) lines.push('Option : lit bébé');
+          if (record.lit_supplementaire) lines.push('Option : lit supplémentaire');
+          if (record.decoration_type) lines.push(`Décoration : ${decorationLabels[record.decoration_type]}`);
+          if (record.observation) lines.push(`Observation : ${record.observation}`);
+          if (index < records.length - 1) lines.push('');
+        });
       };
-      const currentPax = records.reduce((total, record) => total + Number(record.pax || 1), 0);
-      const previousPax = records.reduce((total, record) => total + Number(record.latest_modification?.previous_data.pax ?? record.pax ?? 1), 0);
-      const currentRooms = records.map((record) => record.latest_modification?.new_data.room_type || roomType(record));
-      const previousRooms = records.map((record) => record.latest_modification?.previous_data.room_type || roomType(record));
-      const previousMeals = records.map((record) => record.latest_modification?.previous_data.formule_repas || record.formule_repas || (record.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'));
-      const currentMeals = records.map((record) => record.latest_modification?.new_data.formule_repas || record.formule_repas || (record.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'));
-      const hasModification = records.some((record) => Boolean(record.latest_modification));
-      const template = selectedTemplate || (hasModification ? 'MODIFICATION' : res.statut === 'CONFIRMEE' ? 'CONFIRMATION' : 'RÉSERVATION');
-      const lines: string[] = [template, 'Bonjour,', '',
-        template === 'MODIFICATION'
-          ? 'Nous accusons bonne réception de votre modification comme suit :'
-          : template === 'CONFIRMATION'
-            ? 'Nous avons le plaisir de confirmer votre réservation comme suit :'
-            : 'Nous accusons bonne réception de votre réservation comme suit :',
-        '', `Ref: ${name}`];
-      if (hasModification && previousPax !== currentPax) lines.push(`Nombre de pax: ${currentPax} au lieu de ${previousPax}`);
-      else lines.push(`Nombre de pax: ${currentPax}`);
-      const currentRoomSummary = roomSummary(currentRooms);
-      const previousRoomSummary = roomSummary(previousRooms);
-      if (hasModification && previousRoomSummary !== currentRoomSummary) lines.push(`Nombre de chambre: ${currentRoomSummary} au lieu de ${previousRoomSummary}`);
-      else lines.push(`Nombre de chambre: ${currentRoomSummary}`);
-      lines.push(`IN: ${dateLabel(res.date_arrivee)}`, `OUT: ${dateLabel(res.date_depart)}`, `Nombre de nuitée: ${String(nightCount).padStart(2, '0')} nuitée${nightCount === 1 ? '' : 's'}`);
-      const previousMeal = previousMeals[0];
-      const currentMeal = currentMeals[0];
-      if (hasModification && previousMeal !== currentMeal) lines.push(`Prestation: ${meal(currentMeal)} au lieu de ${meal(previousMeal)}`);
-      else lines.push(`Prestation: ${meal(currentMeal)}`);
-      lines.push('', template === 'CONFIRMATION'
-        ? 'Veuillez trouver ci-joint la facture pro forma afférente,'
-        : template === 'MODIFICATION'
-          ? 'Nous restons à votre disposition pour d’autres informations complémentaires.'
-          : 'Nous restons à votre disposition pour d’autres informations.');
-      if (template !== 'RÉSERVATION') lines.push('', 'Service Réservation');
+      const addPaymentDetails = () => {
+        const total = records.reduce((sum, record) => sum + Number(record.montant_total || 0), 0);
+        const cashReceived = records.reduce((sum, record, index) => {
+          const fromHistory = paymentHistory[index].reduce((paymentSum, payment) => paymentSum + Number(payment.montant_encaisse || 0), 0);
+          return sum + Math.max(fromHistory, Number(record.montant_encaisse || 0));
+        }, 0);
+        const freeAmount = records.reduce((sum, record, index) => {
+          const fromHistory = paymentHistory[index].reduce((paymentSum, payment) => paymentSum + Number(payment.montant_gratuit || 0), 0);
+          return sum + Math.max(fromHistory, Number(record.montant_gratuit || 0));
+        }, 0);
+        const balance = Math.max(0, total - cashReceived - freeAmount);
+        const paymentStatus = balance <= 0
+          ? freeAmount > 0 && cashReceived <= 0 ? 'Pris en charge gratuitement' : 'Réglé intégralement'
+          : cashReceived > 0 ? 'Partiellement réglé'
+            : records.some((record) => Number(record.montant_credit || 0) > 0) ? 'À crédit'
+              : 'En attente de règlement';
+        lines.push(
+          `État du règlement : ${paymentStatus}`,
+          `Montant total : ${formatCurrency(total)}`,
+          `Montant effectivement encaissé : ${formatCurrency(cashReceived)}`,
+          ...(freeAmount > 0 ? [`Montant couvert gratuitement : ${formatCurrency(freeAmount)}`] : []),
+          ...records.some((record) => Number(record.montant_credit || 0) > 0)
+            ? [`Montant classé en crédit : ${formatCurrency(records.reduce((sum, record) => sum + Number(record.montant_credit || 0), 0))}`]
+            : [],
+          `Reste à payer : ${formatCurrency(balance)}`,
+        );
+        paymentHistory.forEach((payments, index) => {
+          payments.forEach((payment) => {
+            const methods = payment.details?.modes_paiement || [];
+            const hasTransfer = methods.some((method) => method.moyen_paiement === 'VIREMENT');
+            lines.push(
+              `Versement${records.length > 1 ? ` — Chambre ${records[index].room?.numero || records[index].room_numero || records[index].room_id}` : ''} — ${dateTimeLabel(payment.created_at)}`,
+              `Modes : ${methods.length
+                ? methods.map((method) => `${method.moyen_paiement.replace(/_/g, ' ')} ${formatCurrency(Number(method.montant || 0))}`).join(' ; ')
+                : payment.moyen_paiement || 'Non précisé'}`,
+              `Encaissé : ${formatCurrency(Number(payment.montant_encaisse || 0))}`,
+            );
+            if (hasTransfer) {
+              const account = HOTEL_BANK_ACCOUNTS.find((item) => item.id === payment.details?.compte_bancaire);
+              lines.push(account
+                ? `Compte crédité : ${account.bank} — ${account.number} — ${account.holder}`
+                : 'Compte crédité : non renseigné pour ce versement.');
+            }
+          });
+        });
+        if (!paymentHistory.some((payments) => payments.length) && cashReceived > 0) {
+          lines.push('Le détail du compte crédité n’est pas disponible pour les anciens paiements.');
+        }
+      };
+
+      const reservationReference = records.length > 1
+        ? `Groupe de réservations (${records.length} chambres)`
+        : `Réservation n°${res.id}`;
+      if (template === 'RÉSERVATION') {
+        lines.push('ACCUSÉ DE RÉCEPTION', '', `Bonjour ${name},`, '',
+          `Nous accusons bonne réception de votre demande de réservation (${reservationReference}).`,
+          'Votre demande est en cours de traitement. Cet accusé de réception ne vaut pas confirmation du séjour.');
+        section('Récapitulatif de la demande');
+        addStayDetails();
+        section('Comptes bancaires pour le règlement');
+        lines.push('Veuillez effectuer le paiement sur l’un des comptes ci-dessous :');
+        HOTEL_BANK_ACCOUNTS.forEach((account) => {
+          lines.push(`${account.bank} : ${account.number} — ${account.holder}`);
+        });
+        lines.push('', 'Merci de nous transmettre le justificatif de paiement afin de permettre le traitement de votre confirmation.');
+      } else if (template === 'CONFIRMATION') {
+        lines.push('CONFIRMATION DE RÉSERVATION', '', `Bonjour ${name},`, '',
+          `Nous avons le plaisir de vous confirmer ${reservationReference.toLowerCase()}.`);
+        section('Détails du séjour');
+        addStayDetails();
+        section('Détail du règlement');
+        addPaymentDetails();
+        lines.push('', 'Nous restons à votre disposition pour toute information complémentaire.', '', 'Service Réservation');
+      } else {
+        lines.push('MODIFICATION DE RÉSERVATION', '', `Bonjour ${name},`, '',
+          `Votre demande de modification concernant ${reservationReference.toLowerCase()} a été prise en compte.`);
+        section('Changements par rapport à la réservation précédente');
+        let changesCount = 0;
+        records.forEach((record) => {
+          const modification = record.latest_modification;
+          if (!modification) return;
+          const previous = modification.previous_data;
+          const current = modification.new_data;
+          const roomLabel = record.room?.numero || record.room_numero || String(record.room_id);
+          const prefix = records.length > 1 ? `Pour la chambre ${roomLabel}, ` : '';
+          const addChange = (changed: boolean, sentence: string) => {
+            if (!changed) return;
+            lines.push(`${prefix}${sentence}`);
+            changesCount += 1;
+          };
+          if (previous.room_number && current.room_number && previous.room_number !== current.room_number) {
+            addChange(true, `La chambre attribuée a changé : la chambre ${previous.room_number} est remplacée par la chambre ${current.room_number}.`);
+          }
+          addChange(
+            previous.room_type !== current.room_type,
+            `Le type de chambre a changé : « ${previous.room_type} » est remplacé par « ${current.room_type} ».`,
+          );
+          if (previous.date_arrivee !== current.date_arrivee) {
+            const movedLater = current.date_arrivee > previous.date_arrivee;
+            addChange(
+              true,
+              `La date d’arrivée a été ${movedLater ? 'reportée' : 'avancée'} : initialement prévue le ${dateLabel(previous.date_arrivee)}, elle est désormais prévue le ${dateLabel(current.date_arrivee)}.`,
+            );
+          }
+          if (previous.date_depart !== current.date_depart) {
+            const movedLater = current.date_depart > previous.date_depart;
+            addChange(
+              true,
+              `La date de départ a été ${movedLater ? 'reportée' : 'avancée'} : initialement prévue le ${dateLabel(previous.date_depart)}, elle est désormais prévue le ${dateLabel(current.date_depart)}.`,
+            );
+          }
+          if (previous.pax !== current.pax) {
+            addChange(true, `Le nombre de personnes est passé de ${previous.pax} à ${current.pax}.`);
+          }
+          if (previous.formule_repas !== current.formule_repas) {
+            addChange(
+              true,
+              `La formule de repas a été modifiée : elle passe de « ${meal(previous.formule_repas)} » à « ${meal(current.formule_repas)} ».`,
+            );
+          }
+        });
+        if (!changesCount) lines.push('Aucun changement détaillé n’est disponible dans l’historique pour cette réservation.');
+        section('Détails actuels du séjour');
+        addStayDetails();
+        section('Paiements déjà effectués et solde');
+        addPaymentDetails();
+        lines.push('', 'Nous restons à votre disposition pour toute information complémentaire.', '', 'Service Réservation');
+      }
 
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(12);
@@ -852,11 +976,14 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       lines.forEach((line) => {
         const wrapped = pdf.splitTextToSize(line, 174);
         if (y + wrapped.length * 7 > 280) { pdf.addPage(); y = 24; }
+        if (line && line === line.toUpperCase() && line.length < 60) pdf.setFont('helvetica', 'bold');
+        else pdf.setFont('helvetica', 'normal');
         pdf.text(wrapped, margin, y);
         y += Math.max(7, wrapped.length * 7);
       });
       pdf.setProperties({ title: `${template} - ${name}`, creator: 'Royal Palace' });
-      pdf.save(`${template.toLowerCase().replace('é', 'e')}-${name.trim().replace(/[^a-z0-9]+/gi, '-')}.pdf`);
+      const filenameTemplate = template.toLowerCase().replace('é', 'e');
+      pdf.save(`${filenameTemplate}-${name.trim().replace(/[^a-z0-9]+/gi, '-')}.pdf`);
     } catch (error) {
       console.error('Erreur export PDF du mail de réservation:', error);
       toast.error('Impossible de créer le PDF du mail de réservation.');
@@ -1055,36 +1182,46 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
           <button type="button" onClick={() => setDateScope('TODAY')} aria-pressed={dateScope === 'TODAY'} className={`rounded-md px-3 py-1.5 text-sm transition ${dateScope === 'TODAY' ? 'bg-accent font-semibold text-black' : 'text-gray-300 hover:bg-gray-800'}`}>Aujourd’hui</button>
           <button type="button" onClick={() => setDateScope('ALL')} aria-pressed={dateScope === 'ALL'} className={`rounded-md px-3 py-1.5 text-sm transition ${dateScope === 'ALL' ? 'bg-accent font-semibold text-black' : 'text-gray-300 hover:bg-gray-800'}`}>Toutes</button>
         </div>
+        <label className="text-xs font-medium text-gray-400">
+          Rechercher une réservation
         <input
           type="text"
           placeholder="Rechercher..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="flex-1 min-w-[200px] px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
+          className="mt-1 block flex-1 min-w-[200px] px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent"
         />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          À partir du
         <input
           type="date"
           value={filterFromDate}
           onChange={(e) => setFilterFromDate(e.target.value)}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-          placeholder="Du"
+          className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
         />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Jusqu’au
         <input
           type="date"
           value={filterToDate}
           onChange={(e) => setFilterToDate(e.target.value)}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-          placeholder="Au"
+          className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
         />
+        </label>
+        <label className="text-xs font-medium text-gray-400">
+          Type d’événement
         <select
           value={selectedStatus}
           onChange={(e) => setSelectedStatus(e.target.value)}
-          className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+          className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
         >
           <option value="TOUS">Tous</option>
           <option value="ARRIVAL">Arrivée</option>
           <option value="DEPARTURE">Départ</option>
         </select>
+        </label>
         <button
           type="button"
           onClick={() => Promise.all([view === 'history' ? loadHistoryReservations() : loadReservations(), loadClients(), loadRooms()])}
@@ -1097,14 +1234,17 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
       {/* History date filters */}
       {view === 'history' && (
         <div className="flex gap-2 flex-wrap">
+          <label className="text-xs font-medium text-gray-400">
+          Rechercher par utilisateur
           <input
             type="text"
             list="users-list"
             placeholder="Rechercher par utilisateur..."
             value={userSearchTerm}
             onChange={(e) => setUserSearchTerm(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
+            className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
+          </label>
           <datalist id="users-list">
             {users.map(user => (
               <option key={user.id_admin} value={`${user.prenom} ${user.nom}`}>
@@ -1112,20 +1252,24 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
               </option>
             ))}
           </datalist>
+          <label className="text-xs font-medium text-gray-400">
+          Historique depuis
           <input
             type="date"
             value={historyFromDate}
             onChange={(e) => setHistoryFromDate(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-            placeholder="Du"
+            className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
+          </label>
+          <label className="text-xs font-medium text-gray-400">
+          Historique jusqu’au
           <input
             type="date"
             value={historyToDate}
             onChange={(e) => setHistoryToDate(e.target.value)}
-            className="px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
-            placeholder="Au"
+            className="mt-1 block px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:border-accent"
           />
+          </label>
         </div>
       )}
 
@@ -1204,7 +1348,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </div>
                       <div className="flex flex-wrap items-center gap-1">
                         {onCheckIn && member.statut === 'CONFIRMEE' && <button type="button" onClick={() => onCheckIn(member)} className="rounded border border-blue-500/30 px-2 py-1 text-xs text-blue-300">Check-in</button>}
-                        {onEncaisser && ['CHECKED_IN', 'EN_COURS'].includes(member.statut) && Number(member.montant_total || 0) - Number(member.montant_paye || 0) > 0.01 && <button type="button" onClick={() => onEncaisser(member)} className="rounded border border-emerald-500/30 px-2 py-1 text-xs text-emerald-300">Encaisser</button>}
+                        {onEncaisser && ['CONFIRMEE', 'CHECKED_IN', 'EN_COURS'].includes(member.statut) && Number(member.montant_total || 0) - Number(member.montant_paye || 0) > 0.01 && <button type="button" onClick={() => onEncaisser(member)} className="rounded border border-emerald-500/30 px-2 py-1 text-xs text-emerald-300">Encaisser</button>}
                         <button type="button" onClick={() => openPrintChoice({ type: 'single', reservation: member })} className="rounded border border-gray-700 px-2 py-1 text-xs text-gray-300">Facture</button>
                         {member.statut !== 'ANNULEE' && member.statut !== 'TERMINEE' && <button type="button" onClick={() => handleCancel(member)} className="rounded p-1.5 text-red-400 hover:bg-red-500/10" title="Annuler cette chambre"><X size={14} /></button>}
                         {isAdmin && <button type="button" onClick={() => handleDeleteClick(member)} className="rounded p-1.5 text-gray-400 hover:bg-red-500/10 hover:text-red-400" title="Supprimer cette chambre" aria-label={`Supprimer la réservation de ${member.client?.prenom || ''} ${member.client?.nom || ''}`}><Trash2 size={16} /></button>}
@@ -1251,6 +1395,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                           {mealPlanLabels[res.formule_repas || (res.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION')]}
                         </span>
                         {res.lit_bebe && <span className="text-cyan-300">Lit bébé</span>}
+                        {res.lit_supplementaire && <span className="text-cyan-300">Lit supplémentaire</span>}
+                        {res.decoration_type && (
+                          <span className="text-pink-300">Décoration : {decorationLabels[res.decoration_type]}</span>
+                        )}
                         {(() => {
                           const barSpend = Number(barSpendByReservation[res.id] ?? barSpendByReservation[res.room_id] ?? 0);
                           return barSpend > 0 ? (
@@ -1327,7 +1475,7 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       </button>
                     )}
                     {/* Bouton Encaisser dynamique - Only show after check-in */}
-                    {onEncaisser && (res.statut === 'CHECKED_IN' || res.statut === 'EN_COURS') && !encaissedIds.includes(res.id) && Number(res.montant_total || 0) - Number(res.montant_paye || 0) > 0.01 && (
+                    {onEncaisser && ['CONFIRMEE', 'CHECKED_IN', 'EN_COURS'].includes(res.statut) && !encaissedIds.includes(res.id) && Number(res.montant_total || 0) - Number(res.montant_paye || 0) > 0.01 && (
                       <button
                         type="button"
                         onClick={() => onEncaisser(res)}
@@ -1450,6 +1598,8 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                         <div className="space-y-2">
                           {expandedPayments.map((payment, index) => {
                             const modes = payment.details?.modes_paiement;
+                            const hasTransfer = modes?.some((mode) => mode.moyen_paiement === 'VIREMENT');
+                            const bankAccount = HOTEL_BANK_ACCOUNTS.find((account) => account.id === payment.details?.compte_bancaire);
                             return (
                               <div key={payment.id} className="rounded-lg bg-gray-900/60 p-2.5">
                                 <div className="flex flex-wrap justify-between gap-2 text-gray-300">
@@ -1467,6 +1617,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                                     {Number(payment.montant_credit || 0) > 0 && <span>Crédit {formatCurrency(payment.montant_credit || 0)}</span>}
                                     {Number(payment.montant_gratuit || 0) > 0 && <span>Gratuit {formatCurrency(payment.montant_gratuit || 0)}</span>}
                                   </div>
+                                  {hasTransfer && (
+                                    <div>Compte crédité : {bankAccount ? `${bankAccount.bank} · ${bankAccount.number} · ${bankAccount.holder}` : 'Non renseigné'}</div>
+                                  )}
                                   <div>Effectué par {`${payment.created_by_prenom || ''} ${payment.created_by_nom || ''}`.trim() || 'Utilisateur inconnu'}</div>
                                 </div>
                               </div>
@@ -1519,6 +1672,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                       <p><strong>Formule :</strong> {mealPlanLabels[mealPlan] || mealPlan}</p>
                       <p><strong>Petit-déjeuner :</strong> {Number(item.reservation.pdj_tarif || 0) > 0 ? `Inclus · ${item.reservation.pdj_article_nom || 'Article non précisé'} · ${formatCurrency(item.reservation.pdj_tarif || 0)}` : (item.reservation.pdj_inclus ? 'Inclus' : 'Non inclus')}</p>
                       <p><strong>Lit bébé :</strong> {item.reservation.lit_bebe ? 'Oui' : 'Non'} · <strong>Tarif chambre :</strong> {formatCurrency(item.reservation.montant_total || 0)}</p>
+                      <p><strong>Lit supplémentaire :</strong> {item.reservation.lit_supplementaire ? 'Oui' : 'Non'}</p>
+                      {item.reservation.decoration_type && (
+                        <p><strong>Décoration :</strong> {decorationLabels[item.reservation.decoration_type]}</p>
+                      )}
                     </div>
                   </div>
                 );
@@ -1609,9 +1766,9 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
             <p className="mt-2 text-sm text-[#625e56]">Sélectionnez le contenu à exporter en PDF.</p>
             <div className="mt-5 grid gap-3">
               {([
-                { value: 'CONFIRMATION', label: 'Confirmation', description: 'Confirme le séjour et mentionne la facture pro forma.' },
-                { value: 'RÉSERVATION', label: 'Réservation', description: 'Accuse réception de la réservation.' },
-                { value: 'MODIFICATION', label: 'Modification', description: 'Présente les changements par rapport aux anciennes valeurs.' },
+                { value: 'RÉSERVATION', label: 'Accusé de réception', description: 'Confirme la réception de la demande et indique les cinq comptes pour le règlement.' },
+                { value: 'CONFIRMATION', label: 'Confirmation', description: 'Détaille le séjour, les paiements reçus, le compte crédité et le solde.' },
+                { value: 'MODIFICATION', label: 'Modification', description: 'Présente les changements, le séjour actualisé et les paiements déjà effectués.' },
               ] as const).map((option) => (
                 <button key={option.value} type="button" onClick={() => { const records = mailTemplateChoice; if (!records) return; setMailTemplateChoice(null); void handleExportReservationEmailPdf(records, option.value); }} className="rounded-lg border border-[#e5dfd4] bg-white px-4 py-3 text-left text-[#25231f] transition hover:border-[#96701f] hover:bg-[#faf8f4]">
                   <span className="block font-semibold text-[#25231f]">{option.label}</span>

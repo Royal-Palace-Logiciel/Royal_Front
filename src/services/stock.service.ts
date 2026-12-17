@@ -20,6 +20,18 @@ export interface StockItem {
   location?: StockLocation;
 }
 
+export interface StockWithProduct extends StockItem {
+  product_nom: string;
+  product_unite: string | null;
+  product_code: string | null;
+  type_produit: string;
+  prix_achat: number | null;
+  prix_vente: number | null;
+  category_id: number | null;
+  category_name: string | null;
+  subcategory_id: number | null;
+}
+
 export const stockService = {
   // Get all stock locations
   async getLocations(): Promise<StockLocation[]> {
@@ -30,6 +42,13 @@ export const stockService = {
   // Get stock by location
   async getByLocation(locationId: number): Promise<StockItem[]> {
     const response = await api.get(`/api/stock/stocks?location_id=${locationId}`);
+    return response.data?.data || response.data || [];
+  },
+
+  async getWithProducts(locationId: number): Promise<StockWithProduct[]> {
+    const response = await api.get('/api/stock/stocks/with-products', {
+      params: { location_id: locationId },
+    });
     return response.data?.data || response.data || [];
   },
 

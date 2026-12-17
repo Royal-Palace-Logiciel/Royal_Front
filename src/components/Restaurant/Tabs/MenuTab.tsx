@@ -95,11 +95,13 @@ export const MenuTab: React.FC<MenuTabProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
-          <div className="relative flex-1 sm:w-64">
+          <label className="flex-1 text-xs font-medium text-muted sm:w-64">
+            Rechercher un plat
+          <div className="relative mt-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-subtle" size={16} />
             <input
               type="text"
-              placeholder="Rechercher un plat..."
+              placeholder="Nom du plat..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full h-10 pl-9 pr-4 rounded-xl text-sm transition-all"
@@ -111,6 +113,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
               }}
             />
           </div>
+          </label>
 
           {canManageMenu && (
             <RestaurantActionButton styled icon={<Plus size={16} />} onClick={onAddProduct} className="text-sm h-10 whitespace-nowrap">

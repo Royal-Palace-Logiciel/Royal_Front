@@ -142,6 +142,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     formule_repas: 'SANS_PENSION',
     pdj_article_nom: 'Petit-déjeuner continental',
     pdj_tarif: 22000,
+    decoration_type: null,
     lit_bebe: false,
     lit_supplementaire: false,
     montant_total: 0,
@@ -222,6 +223,9 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     ? allMealPlanOptions.filter(([formule]) => formule === 'SANS_PENSION' || formule === 'PETIT_DEJEUNER'
       || formule === selectedMealPlan)
     : allMealPlanOptions;
+  const breakfastArticleOptions = tarifCategory === 'SOCIETE'
+    ? ['Petit-déjeuner classique', 'Viennoiserie', 'Jus naturel', 'Yaourt', 'Déjeuner picnic']
+    : ['Petit-déjeuner continental', 'Déjeuner picnic'];
   const batchRoomTotals = isBatchCreation ? batchSelections.map((selection) => {
     const room = rooms.find((item) => item.id === Number(selection.room_id));
     const arrival = String(selection.date_arrivee || '').slice(0, 10);
@@ -369,6 +373,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         formule_repas: initialData.formule_repas || (initialData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'),
         pdj_article_nom: initialData.pdj_article_nom || 'Petit-déjeuner continental',
         pdj_tarif: Number(initialData.pdj_tarif ?? 22000),
+        decoration_type: initialData.decoration_type || null,
         lit_bebe: Boolean(initialData.lit_bebe),
         lit_supplementaire: Boolean(initialData.lit_supplementaire),
         is_danger: Boolean(initialData.is_danger),
@@ -401,6 +406,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         formule_repas: 'SANS_PENSION',
         pdj_article_nom: 'Petit-déjeuner continental',
         pdj_tarif: 22000,
+        decoration_type: null,
         lit_bebe: false,
         lit_supplementaire: false,
         is_danger: false,
@@ -705,7 +711,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
     e.preventDefault();
 
     if (breakfastIncluded && tarifCategory === 'SOCIETE'
-      && !['Petit-déjeuner classique', 'Viennoiserie', 'Jus naturel', 'Yaourt'].includes(String(formData.pdj_article_nom || ''))) {
+      && !breakfastArticleOptions.includes(String(formData.pdj_article_nom || ''))) {
       toast.error('Choisissez un seul élément du petit-déjeuner pour le client Société.');
       return;
     }
@@ -762,6 +768,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
         formule_repas: formData.formule_repas || (formData.pdj_inclus ? 'PETIT_DEJEUNER' : 'SANS_PENSION'),
         pdj_article_nom: breakfastIncluded ? String(formData.pdj_article_nom || 'Petit-déjeuner continental').trim() : '',
         pdj_tarif: breakfastIncluded ? Number(formData.pdj_tarif || 0) : 0,
+        decoration_type: formData.decoration_type || null,
         lit_bebe: Boolean(formData.lit_bebe),
         lit_supplementaire: Boolean(formData.lit_supplementaire),
         is_danger: Boolean(formData.is_danger),
@@ -1449,10 +1456,10 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               )}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2 rounded-xl border border-base p-3">
               <label className="block text-sm font-medium text-primary">
                 <CheckCircle size={14} className="inline mr-1.5" />
-                Petit-déjeuner
+                Petit-déjeuner et pension
               </label>
               <div className="grid gap-2 sm:grid-cols-2">
                 {mealPlanOptions.map(([formule, label]) => (
@@ -1476,7 +1483,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 <div className="space-y-2 rounded-xl border border-base p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-secondary">Choisissez un seul élément du petit-déjeuner · 22 000 Ar</p>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {['Petit-déjeuner classique', 'Viennoiserie', 'Jus naturel', 'Yaourt'].map((article) => (
+                    {breakfastArticleOptions.map((article) => (
                       <label key={article} className="flex cursor-pointer items-center gap-2 rounded-lg border border-base px-3 py-2.5 text-sm text-primary transition hover:border-accent/60 hover:bg-accent/5">
                         <input
                           type="checkbox"
@@ -1495,6 +1502,26 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                   </div>
                 </div>
               )}
+              {breakfastIncluded && tarifCategory !== 'SOCIETE' && (
+                <label className="block space-y-1 text-sm text-primary">
+                  <span className="text-xs font-medium text-secondary">Type de petit-déjeuner</span>
+                  <select
+                    value={formData.pdj_article_nom || 'Petit-déjeuner continental'}
+                    onChange={(event) => setFormData((previous) => ({ ...previous, pdj_article_nom: event.target.value }))}
+                    disabled={isSubmitting}
+                    className="input-field w-full rounded-lg py-2.5 text-sm"
+                  >
+                    {breakfastArticleOptions.map((article) => <option key={article} value={article}>{article}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-base p-3">
+              <p className="text-sm font-medium text-primary">
+                <CheckCircle size={14} className="inline mr-1.5" />
+                Options de lit
+              </p>
               <label className="flex items-center gap-2 rounded-lg border border-base px-3 py-2 text-sm text-primary">
                 <input
                   type="checkbox"
@@ -1513,6 +1540,28 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 />
                 Lit supplémentaire (+1 personne)
               </label>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-base p-3">
+              <label htmlFor="reservation-decoration" className="block text-sm font-medium text-primary">
+                Chambre à décorer <span className="text-xs font-normal text-muted">(facultatif)</span>
+              </label>
+              <select
+                id="reservation-decoration"
+                value={formData.decoration_type || ''}
+                onChange={(event) => setFormData((previous) => ({
+                  ...previous,
+                  decoration_type: (event.target.value || null) as Reservation['decoration_type'],
+                }))}
+                disabled={isSubmitting}
+                className="input-field w-full rounded-lg py-2.5 text-sm"
+              >
+                <option value="">Aucune décoration</option>
+                <option value="NUIT_DE_NOCES">Nuit de noces</option>
+                <option value="ANNIVERSAIRE_MARIAGE">Anniversaire de mariage</option>
+                <option value="SAINT_VALENTIN">Saint-Valentin</option>
+                <option value="ANNIVERSAIRE">Anniversaire</option>
+              </select>
             </div>
 
             {/* Piscine SPA */}
