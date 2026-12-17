@@ -27,9 +27,18 @@ export interface Order {
   table_numero?: string;
   table?: TableRestaurant;
   items?: OrderItem[];
+  supplements?: OrderSupplement[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;
+}
+
+export interface OrderSupplement {
+  id?: number;
+  order_id?: number;
+  nom: string;
+  quantite: number;
+  prix_unitaire: number;
 }
 
 export interface OrderItem {
@@ -41,6 +50,13 @@ export interface OrderItem {
   product_nom?: string;
   product?: Product;
   cuisson?: string;
+  supplements?: Array<{
+    id: number;
+    option_id: number;
+    nom: string;
+    quantite: number;
+    prix_unitaire: number;
+  }>;
 }
 
 export interface Product {

@@ -55,8 +55,14 @@ const getOrderPaymentTotal = (order: Order) => {
     const total = Number(candidate);
     if (Number.isFinite(total) && total > 0) return total;
   }
-  return (order.items || []).reduce(
-    (sum, item) => sum + Number(item.prix_unitaire || item.product?.prix_vente || 0) * Number(item.quantite || 0),
+  const itemsTotal = (order.items || []).reduce(
+    (sum, item) => sum + Number(item.prix_unitaire || item.product?.prix_vente || 0) * Number(item.quantite || 0)
+      + (item.supplements || []).reduce((supplementTotal, supplement) => supplementTotal
+        + Number(item.quantite || 0) * Number(supplement.quantite || 0) * Number(supplement.prix_unitaire || 0), 0),
+    0
+  );
+  return itemsTotal + (order.supplements || []).reduce(
+    (sum, supplement) => sum + Number(supplement.quantite || 0) * Number(supplement.prix_unitaire || 0),
     0
   );
 };
@@ -146,7 +152,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
   const columns = [
     { key: 'table', label: 'Table', render: (order: Order) => {
       const locationLabel = getLocationLabel(order);
-      const isSpecialLocation = ['Gratuit', 'Gratuit Pocker', 'Chambre'].includes(locationLabel);
+      const isSpecialLocation = ['Gratuit', 'Gratuit Pocker', 'Chambre'].includes(String(locationLabel));
       return (
         <div className={`flex min-h-10 items-center justify-center rounded-xl px-3 py-2 text-center ${isSpecialLocation ? 'min-w-[92px]' : 'min-w-10'}`} style={{ background: 'var(--color-accent)', boxShadow: 'var(--shadow-accent)' }}>
           <span className="text-black text-sm font-bold leading-tight">
@@ -163,13 +169,23 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
           <>
             {order.items.slice(0, 2).map((item, i) => (
               <p key={i} className="text-secondary text-sm">
-                {item.product_nom || item.product?.nom || products.find(p => p.id === item.product_id)?.nom || `Article #${item.product_id}`} x{item.quantite}
+                {item.product_nom || item.product?.nom || products.find(p => p.id === Number(item.product_id))?.nom || `Article #${item.product_id}`} x{item.quantite}
                 {item.cuisson && <span className="ml-1 text-[10px] bg-accent/10 text-accent px-1 rounded">{item.cuisson}</span>}
+                {item.supplements?.map((supplement) => (
+                  <span key={supplement.id} className="ml-1 text-[10px] text-accent">
+                    + {supplement.nom} ×{supplement.quantite * item.quantite}
+                  </span>
+                ))}
               </p>
             ))}
             {order.items.length > 2 && <p className="text-subtle text-xs">+{order.items.length - 2} autres</p>}
           </>
         )}
+        {order.supplements?.map((supplement, index) => (
+          <p key={supplement.id ?? index} className="text-accent text-sm">
+            Supplément : {supplement.nom} ×{supplement.quantite}
+          </p>
+        ))}
         {order.notes && (
           <p className="text-subtle text-xs mt-1 italic truncate max-w-[200px]" title={order.notes}>
             📝 {order.notes}

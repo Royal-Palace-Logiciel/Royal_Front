@@ -42,6 +42,21 @@ export interface OrderItem {
   product_code?: string;
   product_unite?: string;
   cuisson?: string;
+  supplements?: Array<{
+    id: number;
+    option_id: number;
+    nom: string;
+    quantite: number;
+    prix_unitaire: number;
+  }>;
+}
+
+export interface OrderSupplement {
+  id?: number;
+  order_id?: number;
+  nom: string;
+  quantite: number;
+  prix_unitaire: number;
 }
 
 export interface RestaurantPaymentAllocation {
@@ -62,6 +77,7 @@ export interface Order {
   client_nom?: string;
   client_prenom?: string;
   items?: OrderItem[];
+  supplements?: OrderSupplement[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;

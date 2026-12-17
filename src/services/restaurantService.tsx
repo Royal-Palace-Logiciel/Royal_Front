@@ -44,7 +44,19 @@ export const getProducts = (params?: Record<string, any>) => {
 export const getProductById = (id: number) =>
   api.get<ApiResponse<Product>>(`/api/restaurant/products/${id}`).then(res => res.data);
 
-// Recettes endpoints removed
+export type RestaurantProductOrderOptions = {
+  product_id: number;
+  accompagnements: string[];
+};
+
+export const getProductOrderOptions = (id: number) =>
+  api.get<ApiResponse<{ accompagnements: string[] }>>(`/api/restaurant/products/${id}/options`).then(res => res.data);
+
+export const saveProductOrderOptions = (id: number, data: { accompagnements: string[] }) =>
+  api.put<ApiResponse<{ accompagnements: string[] }>>(`/api/restaurant/products/${id}/options`, data).then(res => res.data);
+
+export const getRestaurantOrderOptions = () =>
+  api.get<ApiResponse<RestaurantProductOrderOptions[]>>('/api/restaurant/products/order-options').then(res => res.data);
 
 // ==================== COMMANDES ====================
 
@@ -97,6 +109,7 @@ export const createOrder = (data: {
   client_id?: number;
   table_id?: number;
   items: { product_id: number; quantite: number; prix_unitaire: number; cuisson?: string }[];
+  supplements?: { nom: string; quantite: number; prix_unitaire: number }[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;
@@ -107,6 +120,7 @@ export const updateOrder = (id: number, data: {
   client_id?: number;
   table_id?: number;
   items: { product_id: number; quantite: number; prix_unitaire: number; cuisson?: string }[];
+  supplements?: { nom: string; quantite: number; prix_unitaire: number }[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;
