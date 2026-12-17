@@ -44,16 +44,25 @@ export const getProducts = (params?: Record<string, any>) => {
 export const getProductById = (id: number) =>
   api.get<ApiResponse<Product>>(`/api/restaurant/products/${id}`).then(res => res.data);
 
+export type RestaurantAccompaniment = {
+  stock_product_id: number | null;
+  nom: string;
+  quantite_par_plat: number;
+  unite: string | null;
+  stock_disponible: number;
+  legacy: boolean;
+};
+
 export type RestaurantProductOrderOptions = {
   product_id: number;
-  accompagnements: string[];
+  accompagnements: RestaurantAccompaniment[];
 };
 
 export const getProductOrderOptions = (id: number) =>
-  api.get<ApiResponse<{ accompagnements: string[] }>>(`/api/restaurant/products/${id}/options`).then(res => res.data);
+  api.get<ApiResponse<{ accompagnements: RestaurantAccompaniment[] }>>(`/api/restaurant/products/${id}/options`).then(res => res.data);
 
-export const saveProductOrderOptions = (id: number, data: { accompagnements: string[] }) =>
-  api.put<ApiResponse<{ accompagnements: string[] }>>(`/api/restaurant/products/${id}/options`, data).then(res => res.data);
+export const saveProductOrderOptions = (id: number, data: { accompagnements: Array<{ stock_product_id: number | null; quantite_par_plat: number }> }) =>
+  api.put<ApiResponse<{ accompagnements: RestaurantAccompaniment[] }>>(`/api/restaurant/products/${id}/options`, data).then(res => res.data);
 
 export const getRestaurantOrderOptions = () =>
   api.get<ApiResponse<RestaurantProductOrderOptions[]>>('/api/restaurant/products/order-options').then(res => res.data);

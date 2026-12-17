@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
 import { Download, RefreshCw, Search } from 'lucide-react';
 import { getHistoryTotal } from '../services/restaurantService';
 import barService from '../services/bar.service';
@@ -130,7 +131,12 @@ export const GlobalSalesReportPage: React.FC = () => {
       try {
         return await request;
       } catch (cause) {
-        const detail = cause instanceof Error ? cause.message : 'Erreur inconnue';
+        const apiMessage = axios.isAxiosError(cause)
+          ? cause.response?.data?.message || cause.response?.data?.error?.message
+          : undefined;
+        const detail = typeof apiMessage === 'string' && apiMessage.trim()
+          ? apiMessage
+          : cause instanceof Error ? cause.message : 'Erreur inconnue';
         throw new Error(`${label} : ${detail}`);
       }
     };

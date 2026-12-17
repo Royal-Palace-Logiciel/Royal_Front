@@ -120,7 +120,7 @@ const StockPanel: React.FC = () => {
   const { showToast } = useToast();
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<number | null>(null);
-  const [stockType, setStockType] = useState<'MATIERE_PREMIERE' | 'MATERIEL'>('MATIERE_PREMIERE');
+  const [stockType, setStockType] = useState<'MATIERE_PREMIERE' | 'CONSOMMABLE' | 'MATERIEL'>('MATIERE_PREMIERE');
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [stocks, setStocks] = useState<StockItem[]>([]);
@@ -285,6 +285,7 @@ const StockPanel: React.FC = () => {
         offset,
         q: historySearch.trim() || undefined,
         type: historyType || undefined,
+        type_produit: stockType,
       });
       if (!res.success) throw new Error(res.message || 'Impossible de charger l’historique des mouvements.');
       setMovements(prev => append ? [...prev, ...res.data] : res.data);
@@ -331,18 +332,20 @@ const StockPanel: React.FC = () => {
   const handleAddProduct = async () => {
     if (!selectedLoc) return;
     const finalUnite = form.unite.trim();
-    if (!form.nom.trim()) { setAddErr('Nom requis.'); showToast('Le nom de l’ingrédient est requis.', 'error'); return; }
+    const stockItemLabel = stockType === 'CONSOMMABLE' ? 'article' : 'ingrédient';
+    if (!form.nom.trim()) { setAddErr('Nom requis.'); showToast(`Le nom de ${stockItemLabel} est requis.`, 'error'); return; }
     if (!finalUnite) { setAddErr('Unité requise.'); showToast('L’unité est requise.', 'error'); return; }
-    if (form.prix_achat <= 0) { setAddErr("Prix d'achat requis et supérieur à 0."); showToast("Le prix d'achat doit être supérieur à 0.", 'error'); return; }
+    if (stockType === 'CONSOMMABLE' && form.prix_vente <= 0) { setAddErr('Prix de vente requis et supérieur à 0.'); showToast('Le prix de vente doit être supérieur à 0.', 'error'); return; }
+    if (stockType !== 'CONSOMMABLE' && form.prix_achat <= 0) { setAddErr("Prix d'achat requis et supérieur à 0."); showToast("Le prix d'achat doit être supérieur à 0.", 'error'); return; }
     if (form.quantite <= 0) { setAddErr('Quantité initiale > 0.'); showToast('La quantité initiale doit être supérieure à 0.', 'error'); return; }
     setAddLoading(true); setAddErr('');
     try {
       const prodRes = await restaurantService.createProduct({
         nom: form.nom.trim(),
         unite: finalUnite,
-        type_produit: 'MATIERE_PREMIERE',
-        prix_achat: form.prix_achat,
-        prix_vente: 0,
+        type_produit: stockType,
+        prix_achat: stockType === 'CONSOMMABLE' ? 0 : form.prix_achat,
+        prix_vente: stockType === 'CONSOMMABLE' ? form.prix_vente : 0,
       });
       if (!prodRes.data) throw new Error(prodRes.message || 'Erreur');
       const stockRes = await restaurantService.adjustStock({
@@ -355,7 +358,7 @@ const StockPanel: React.FC = () => {
       });
       if (!stockRes.success) throw new Error(stockRes.message || 'Le produit a été créé, mais son stock n’a pas été mis à jour.');
 
-      const totalCost = form.quantite * Number(form.prix_achat || 0);
+      const totalCost = stockType === 'CONSOMMABLE' ? 0 : form.quantite * Number(form.prix_achat || 0);
       if (totalCost > 0) {
         try {
           await financeService.createTransaction({
@@ -375,7 +378,7 @@ const StockPanel: React.FC = () => {
       setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 });
       notifyStockLevel(form.nom.trim(), form.quantite, finalUnite);
       addNotification('success', `Produit ${form.nom.trim()} ajouté avec succès`, 'Restaurant');
-      showToast('Ingrédient ajouté au stock avec succès.', 'success');
+      showToast(`${stockType === 'CONSOMMABLE' ? 'Article dédié' : 'Ingrédient'} ajouté au stock avec succès.`, 'success');
     } catch (e: any) {
       setAddErr(getErrorMessage(e));
       showToast(getErrorMessage(e), 'error');
@@ -444,23 +447,29 @@ const StockPanel: React.FC = () => {
   const enrichedStocks = filteredStocks.map(item => ({
     ...item,
     status: computeStatus(Number(item.quantite)),
-    prixUnitaire: item.prix_achat ?? item.prix_vente,
+    prixUnitaire: stockType === 'CONSOMMABLE' ? item.prix_vente : item.prix_achat ?? item.prix_vente,
     seuilMinimum: 5,
   }));
 
   const totalValue = enrichedStocks.reduce((sum, i) => sum + (Number(i.quantite) * Number(i.prixUnitaire || 0)), 0);
   const alerts = enrichedStocks.filter(i => i.status !== 'disponible').length;
 
+  const stockTypeLabel = stockType === 'MATERIEL'
+    ? 'Matériel'
+    : stockType === 'CONSOMMABLE'
+      ? 'Accompagnement / supplément'
+      : 'Ingrédient';
+
   const baseColumns = [
     {
-      key: 'product_nom', label: stockType === 'MATERIEL' ? 'Matériel' : 'Ingrédient', render: (item: any) => (
+      key: 'product_nom', label: stockTypeLabel, render: (item: any) => (
         <div>
           <p className="text-white font-medium">{item.product_nom}</p>
           <p className="text-emerald-400 text-xs font-semibold">
             Stock disponible : {Number(item.quantite ?? 0).toLocaleString('fr-FR')} {item.unite || ''}
           </p>
       <p className="text-slate-500 text-xs">
-        {stockType === 'MATERIEL' ? 'Matériel' : 'Ingrédient'} • {item.location_nom}
+        {stockTypeLabel} • {item.location_nom}
       </p>
           {item.category_nom && <p className="text-slate-600 text-xs">Catégorie: {item.category_nom}</p>}
           {item.subcategory_nom && <p className="text-slate-600 text-xs">Sous-catégorie: {item.subcategory_nom}</p>}
@@ -475,7 +484,7 @@ const StockPanel: React.FC = () => {
       )
     },
     {
-      key: 'prix_achat', label: 'Prix Achat', render: (item: any) => (
+      key: 'prix_achat', label: stockType === 'CONSOMMABLE' ? 'Prix de vente' : 'Prix achat', render: (item: any) => (
         <span className="text-white">{item.prixUnitaire == null ? 'Non renseigné' : formatCurrency(item.prixUnitaire)}</span>
       )
     },
@@ -498,7 +507,7 @@ const StockPanel: React.FC = () => {
     {
       key: 'actions', label: '', render: (item: any) => (
         <div className="flex gap-2">
-        <RestaurantActionButton onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title={stockType === 'MATERIEL' ? 'Modifier le matériel' : 'Modifier l’ingrédient'}>
+        <RestaurantActionButton onClick={() => openEdit(item)} className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all" title={`Modifier ${stockTypeLabel.toLocaleLowerCase('fr-FR')}`}>
           <Edit2 size={14} />
         </RestaurantActionButton>
         <RestaurantActionButton onClick={() => { setDeleteTarget(item); setShowDeleteModal(true); }} className="w-8 h-8 rounded-lg bg-red-500/10 hover:bg-red-500/20 flex items-center justify-center text-red-400 transition-all" title="Supprimer l'article">
@@ -530,7 +539,7 @@ const StockPanel: React.FC = () => {
           {/* Stats Dashboard */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             {[
-              { label: stockType === 'MATERIEL' ? 'Matériels' : 'Ingrédients', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
+              { label: stockType === 'MATERIEL' ? 'Matériels' : stockType === 'CONSOMMABLE' ? 'Accompagnements et suppléments' : 'Ingrédients', value: enrichedStocks.length, color: 'text-white', sub: 'articles en stock' },
               { label: 'Valeur Totale', value: formatCurrency(totalValue), color: 'text-accent', sub: 'en stock' },
               { label: 'Alertes', value: alerts, color: alerts > 0 ? 'text-amber-400' : 'text-emerald-400', sub: 'à surveiller' },
               { label: 'Épuisés', value: enrichedStocks.filter(i => i.status === 'epuise').length, color: 'text-red-400', sub: 'rupture de stock' },
@@ -571,7 +580,7 @@ const StockPanel: React.FC = () => {
                     value={stockType}
                     onChange={e => {
                       const value = e.target.value;
-                      if (value === 'MATIERE_PREMIERE' || value === 'MATERIEL') {
+                      if (value === 'MATIERE_PREMIERE' || value === 'CONSOMMABLE' || value === 'MATERIEL') {
                         setStockType(value);
                         setShowHistory(false);
                       }
@@ -579,6 +588,7 @@ const StockPanel: React.FC = () => {
                     className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
                   >
                     <option value="MATIERE_PREMIERE" disabled={isConferenceLocation}>Ingrédients</option>
+                    <option value="CONSOMMABLE" disabled={isConferenceLocation}>Accompagnements / suppléments</option>
                     <option value="MATERIEL">Matériel / divers</option>
                   </select>
                 </label>
@@ -603,13 +613,13 @@ const StockPanel: React.FC = () => {
                 <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all" title={refreshing ? 'Actualisation du stock…' : 'Actualiser le stock'}>
                   <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
                 </RestaurantActionButton>
-                {stockType === 'MATIERE_PREMIERE' && (
+                {(stockType === 'MATIERE_PREMIERE' || stockType === 'CONSOMMABLE') && (
                   <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                     <History size={14} /> Historique
                   </RestaurantActionButton>
                 )}
-                {userCanManageStock && stockType === 'MATIERE_PREMIERE' && (
-                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setMovementMotif('Stock initial - création de l’ingrédient'); setShowAddModal(true); }}>
+                {userCanManageStock && (stockType === 'MATIERE_PREMIERE' || stockType === 'CONSOMMABLE') && (
+                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setMovementMotif(`Stock initial - création ${stockType === 'CONSOMMABLE' ? 'de l’article' : 'de l’ingrédient'}`); setShowAddModal(true); }}>
                     Ajouter
                   </RestaurantActionButton>
                 )}
@@ -624,10 +634,23 @@ const StockPanel: React.FC = () => {
 
           {/* Add Product Modal */}
           {showAddModal && (
-            <ModalShell title="Ajouter un ingrédient" onClose={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 }); }}>
+            <ModalShell title={`Ajouter ${stockType === 'CONSOMMABLE' ? 'un accompagnement / supplément' : 'un ingrédient'}`} onClose={() => { setShowAddModal(false); setForm({ nom: '', category_id: '', subcategory_id: '', type_produit: 'MATIERE_PREMIERE', unite: '', uniteCustom: '', prix_achat: 0, prix_vente: 0, quantite: 0 }); }}>
               <div className="space-y-4">
-                <Input label="Nom de l’ingrédient" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Ex: Farine, sel, poulet" required className="!text-black" />
-                <Input label="Prix d'achat (MGA)" type="number" min="0.01" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} required className="!text-black" />
+                <Input label={stockType === 'CONSOMMABLE' ? 'Libellé de l’accompagnement / supplément' : 'Nom de l’ingrédient'} value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder={stockType === 'CONSOMMABLE' ? 'Ex. Portion de frites, sauce' : 'Ex: Farine, sel, poulet'} required className="!text-black" />
+                <Input
+                  label={stockType === 'CONSOMMABLE' ? 'Prix de vente unitaire (MGA)' : "Prix d'achat (MGA)"}
+                  type="number"
+                  min="0.01"
+                  value={stockType === 'CONSOMMABLE' ? form.prix_vente : form.prix_achat}
+                  onChange={e => setForm({
+                    ...form,
+                    ...(stockType === 'CONSOMMABLE'
+                      ? { prix_vente: Number(e.target.value) }
+                      : { prix_achat: Number(e.target.value) }),
+                  })}
+                  required
+                  className="!text-black"
+                />
                 <Select
                   label="Unité"
                   value={form.unite}
@@ -655,11 +678,14 @@ const StockPanel: React.FC = () => {
           )}
 
           {/* Edit Stock Modal */}
-          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title={stockType === 'MATERIEL' ? 'Modifier le matériel et son stock' : 'Modifier l’ingrédient et son stock'}>
+          <Modal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setEditItem(null); }} title={`Modifier ${stockTypeLabel.toLocaleLowerCase('fr-FR')} et son stock`}>
             <div className="space-y-4">
               <Input label="Nom du produit" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} />
               {stockType === 'MATIERE_PREMIERE' && (
                 <Input label="Prix d'achat (MGA)" type="number" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
+              )}
+              {stockType === 'CONSOMMABLE' && (
+                <Input label="Prix de vente unitaire (MGA)" type="number" min="0.01" value={form.prix_vente} onChange={e => setForm({ ...form, prix_vente: Number(e.target.value) })} />
               )}
               <div className="grid grid-cols-2 gap-4">
                 <Input label="Quantité" type="number" value={form.quantite} onChange={e => setForm({ ...form, quantite: Number(e.target.value) })} />
@@ -684,6 +710,9 @@ const StockPanel: React.FC = () => {
                     };
                     if (stockType === 'MATIERE_PREMIERE') {
                       productUpdate.prix_achat = form.prix_achat;
+                      productUpdate.prix_vente = form.prix_vente;
+                    } else if (stockType === 'CONSOMMABLE') {
+                      if (form.prix_vente <= 0) throw new Error('Le prix de vente doit être supérieur à 0.');
                       productUpdate.prix_vente = form.prix_vente;
                     }
                     await restaurantService.updateProduct(editItem.product_id, productUpdate);
@@ -777,7 +806,7 @@ const StockPanel: React.FC = () => {
                   <thead>
                     <tr className="text-slate-500 border-b border-slate-800/50">
                       <th className="text-left p-4">Date</th>
-                      <th className="text-left p-4">Ingrédient</th>
+                      <th className="text-left p-4">{stockTypeLabel}</th>
                       <th className="text-left p-4">Mouvement</th>
                       <th className="text-left p-4">Motif / référence</th>
                       <th className="text-left p-4">Effectué par</th>

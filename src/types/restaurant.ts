@@ -42,6 +42,11 @@ export interface OrderItem {
   product_code?: string;
   product_unite?: string;
   cuisson?: string;
+  accompagnements?: Array<{
+    stock_product_id: number | null;
+    nom: string;
+    quantite_par_plat: number;
+  }>;
   supplements?: Array<{
     id: number;
     option_id: number;
@@ -54,6 +59,7 @@ export interface OrderItem {
 export interface OrderSupplement {
   id?: number;
   order_id?: number;
+  stock_product_id?: number | null;
   nom: string;
   quantite: number;
   prix_unitaire: number;
