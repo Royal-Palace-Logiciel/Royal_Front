@@ -37,7 +37,7 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
 
   return (
     <div 
-      className="flex gap-1 rounded-2xl p-1 w-full overflow-x-auto hide-scrollbar"
+      className="flex gap-1 rounded-2xl p-1 w-full overflow-x-auto hide-scrollbar xl:grid xl:grid-flow-col xl:auto-cols-max xl:gap-0.5 xl:justify-between xl:overflow-x-hidden"
       style={{
         backgroundColor: 'var(--color-surface)',
         border: '1px solid var(--color-border)',
@@ -47,7 +47,7 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
         <RestaurantActionButton 
           key={tab.id} 
           onClick={() => setActiveTab(tab.id)}
-          className={`px-3 md:px-5 py-2 md:py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all whitespace-nowrap flex-shrink-0 flex items-center gap-2 ${
+          className={`flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-center text-xs font-medium transition-all md:px-4 md:py-2.5 md:text-sm xl:w-auto xl:gap-1 xl:px-2 xl:text-sm ${
             activeTab === tab.id ? 'text-black' : 'text-muted hover:text-secondary'
           }`}
           style={{
@@ -56,7 +56,7 @@ export const RestaurantTabs: React.FC<RestaurantTabsProps> = ({ activeTab, setAc
           }}
         >
           {tab.icon}
-          {tab.label}
+          <span className="whitespace-nowrap leading-tight">{tab.label}</span>
         </RestaurantActionButton>
       ))}
     </div>

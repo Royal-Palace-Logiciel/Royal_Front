@@ -75,10 +75,10 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   };
 
   return (
-    <div className="space-y-6 w-full">
+    <div className="w-full space-y-6">
       {/* En-tête */}
       <div
-        className="rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-sm"
+        className="rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-sm lg:shrink-0"
         style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
       >
         <div>
@@ -125,16 +125,16 @@ export const MenuTab: React.FC<MenuTabProps> = ({
 
       {/* Conteneur unique */}
       <div
-        className="rounded-2xl p-4 sm:p-6 shadow-sm"
+        className="flex min-h-0 flex-col rounded-2xl p-4 sm:p-6 shadow-sm lg:sticky lg:top-7 lg:h-[calc(100dvh-140px)] lg:overflow-hidden lg:pb-0"
         style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
       >
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4 lg:items-start">
+        <div className="grid min-h-0 grid-cols-1 gap-6 lg:flex-1 lg:grid-cols-4 lg:grid-rows-1 lg:items-stretch">
 
           {/* Filtres verticaux (Masque les catégories à 0 et garde "Toutes") */}
-          <div className="space-y-2 lg:col-span-1 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pr-1">
+          <div className="space-y-2 lg:col-span-1 lg:min-h-0 lg:space-y-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
             <RestaurantActionButton
               onClick={() => setSelectedCategory('tous')}
-              className={`w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${selectedCategory === 'tous' ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
+              className={`w-full text-left px-4 py-3 lg:py-2 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${selectedCategory === 'tous' ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
                 }`}
               style={{
                 backgroundColor: selectedCategory === 'tous' ? '#f59e0b' : 'var(--color-surface-2)',
@@ -157,7 +157,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                   <RestaurantActionButton
                     key={cat.id}
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${isSelected ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
+                    className={`w-full text-left px-4 py-3 lg:py-2 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${isSelected ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
                       }`}
                     style={{
                       backgroundColor: isSelected ? '#f59e0b' : 'var(--color-surface-2)',
@@ -172,7 +172,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
           </div>
 
           {/* Grille des produits */}
-          <div className="lg:col-span-3 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pr-1">
+          <div className="lg:col-span-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
             {filteredProducts.length === 0 ? (
               <div
                 className="text-center py-16 rounded-2xl border border-dashed p-8"

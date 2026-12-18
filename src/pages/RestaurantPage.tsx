@@ -41,7 +41,6 @@ import { useToast } from '../context/ToastContext';
 
 const normalizeTableNumber = (value: string | number) => String(value).trim().toUpperCase().replace(/^T/, '');
 type RestaurantLoadSource = 'orders' | 'tables' | 'catalogue';
-
 const buildRestaurantTables = (apiTables: TableRestaurant[] = []): TableRestaurant[] => (
   apiTables.map((table) => ({
     ...table,
@@ -64,6 +63,7 @@ export const RestaurantPage: React.FC = () => {
 
   // ---------- États ----------
   const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole('commandes', currentUser?.role));
+
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   // Données réelles (tables)
@@ -507,14 +507,14 @@ export const RestaurantPage: React.FC = () => {
   ];
 
   return (
-    <div className="w-full max-w-full space-y-6 overflow-x-hidden">
+    <div className="w-full max-w-full space-y-6">
       {/* Header avec statistiques */}
-      <RestaurantHeader stats={stats} />
-      {Object.entries(loadErrors).map(([source, message]) => (
-        <div key={source} role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-          {message}
-        </div>
-      ))}
+    <RestaurantHeader stats={stats} />
+    {Object.entries(loadErrors).map(([source, message]) => (
+      <div key={source} role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+        {message}
+      </div>
+    ))}
 
       {/* Barre de recherche et filtres - Masquée uniquement sur l'onglet menu */}
       {activeTab !== 'menu' && activeTab !== 'conference' && (
