@@ -128,10 +128,10 @@ export const MenuTab: React.FC<MenuTabProps> = ({
         className="rounded-2xl p-4 sm:p-6 shadow-sm"
         style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
       >
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4 lg:items-start">
 
           {/* Filtres verticaux (Masque les catégories à 0 et garde "Toutes") */}
-          <div className="lg:col-span-1 space-y-2">
+          <div className="space-y-2 lg:col-span-1 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pr-1">
             <RestaurantActionButton
               onClick={() => setSelectedCategory('tous')}
               className={`w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition-all flex justify-between items-center ${selectedCategory === 'tous' ? 'bg-accent text-white shadow-md' : 'text-primary hover:bg-surface-2'
@@ -172,7 +172,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
           </div>
 
           {/* Grille des produits */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-3 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pr-1">
             {filteredProducts.length === 0 ? (
               <div
                 className="text-center py-16 rounded-2xl border border-dashed p-8"
