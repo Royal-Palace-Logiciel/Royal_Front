@@ -17,7 +17,7 @@ interface StatCardProps {
 export const StatCard: React.FC<StatCardProps> = ({ 
   title, value, icon, gradient, trend, subtitle, isCurrency 
 }) => {
-  const displayValue = isCurrency ? formatCurrency(Number(value)) : value;
+  const displayValue = isCurrency && typeof value === 'number' ? formatCurrency(value) : value;
   
   return (
     <div className="relative overflow-hidden bg-slate-900 border border-slate-800/50 rounded-2xl p-6 hover:border-slate-700/50 transition-all duration-300 group">

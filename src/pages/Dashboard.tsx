@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StatCard } from '../components/UI';
 import { formatCurrency } from '../utils/data';
-import financeService, { FinancialStats, FinancialTransaction, MonthlyDepartmentReport, isFinancialInflow } from '../services/finance.service';
+import financeService, { FinancialStats, FinancialTransaction, isCollectedInflow, isFinancialInflow } from '../services/finance.service';
 import api from '../lib/api';
 import { Link } from 'react-router-dom';
 import {
@@ -71,6 +71,7 @@ const COLORS = ['#d4a847', '#c4953a', '#e8c86a', '#f5e4a0'];
 
 export const Dashboard: React.FC = () => {
   const [financialStats, setFinancialStats] = useState<FinancialStats>(EMPTY_FINANCIAL_STATS);
+  const [financialLoaded, setFinancialLoaded] = useState(false);
   const [recentTransactions, setRecentTransactions] = useState<FinancialTransaction[]>([]);
   const [revenueData, setRevenueData] = useState<Array<Record<string, string | number>>>([]);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
@@ -88,21 +89,18 @@ export const Dashboard: React.FC = () => {
     const loadDashboardData = async () => {
       const currentYear = new Date().getFullYear();
       try {
-        const [summaryResponse, transactions, currentYearResponse, previousYearResponse] = await Promise.all([
-          api.get('/api/finance/summary'),
+        const [summary, transactions, currentYearReports, previousYearReports] = await Promise.all([
+          financeService.getFinancialStats(),
           financeService.getTransactions({ include_closed: true }),
-          api.get('/api/finance/reports/monthly', { params: { year: currentYear } }),
-          api.get('/api/finance/reports/monthly', { params: { year: currentYear - 1 } }),
+          financeService.getMonthlyDepartmentReport({ year: currentYear }),
+          financeService.getMonthlyDepartmentReport({ year: currentYear - 1 }),
         ]);
-        const summary = summaryResponse.data?.data as FinancialStats | undefined;
-        const currentYearReports = currentYearResponse.data?.data as MonthlyDepartmentReport[] | undefined;
-        const previousYearReports = previousYearResponse.data?.data as MonthlyDepartmentReport[] | undefined;
-        if (!summary || !Array.isArray(currentYearReports) || !Array.isArray(previousYearReports)) {
-          throw new Error('Réponse financière invalide.');
-        }
 
         setFinancialStats(summary);
-        setRecentTransactions(transactions.slice(0, 6));
+        setFinancialLoaded(true);
+        setRecentTransactions(transactions
+          .filter((transaction) => !isFinancialInflow(transaction.type_flux) || isCollectedInflow(transaction))
+          .slice(0, 6));
         const reports = [...previousYearReports, ...currentYearReports];
         const months = Array.from({ length: 6 }, (_, index) => {
           const date = new Date(currentYear, new Date().getMonth() - 5 + index, 1);
@@ -272,31 +270,35 @@ export const Dashboard: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
           <StatCard
             title="Solde Global"
-            value={financialStats.beneficeNet}
+            value={financialLoaded ? financialStats.beneficeNet : '—'}
             icon={<DollarSign size={20} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle="Entrées moins sorties financières enregistrées"
             isCurrency
           />
           <StatCard
-            title="Revenus Totaux"
-            value={financialStats.totalEntrees}
+            title="Encaissements réels"
+            value={financialLoaded ? financialStats.totalEntrees : '—'}
             icon={<TrendingUp size={20} className="text-black" />}
             gradient="from-accent to-accent-2"
-            subtitle={`${recentTransactions.filter(t => isFinancialInflow(t.type_flux)).length} transactions récentes`}
+            subtitle={financialLoaded
+              ? `${recentTransactions.filter(isCollectedInflow).length} encaissements récents`
+              : 'Données financières indisponibles'}
             isCurrency
           />
           <StatCard
             title="Dépenses enregistrées"
-            value={financialStats.totalSorties}
+            value={financialLoaded ? financialStats.totalSorties : '—'}
             icon={<TrendingDown size={20} className="text-black" />}
             gradient="from-accent to-accent-2"
-            subtitle={`${recentTransactions.filter(t => !isFinancialInflow(t.type_flux)).length} transactions récentes`}
+            subtitle={financialLoaded
+              ? `${recentTransactions.filter(t => !isFinancialInflow(t.type_flux)).length} transactions récentes`
+              : 'Données financières indisponibles'}
             isCurrency
           />
           <StatCard
             title="Valeur des stocks valorisables"
-            value={totalStockValue}
+            value={financialLoaded ? totalStockValue : '—'}
             icon={<Package size={20} className="text-black" />}
             gradient="from-accent to-accent-2"
             subtitle={`${stockAlerts} alertes • coût d’achat Bar indisponible`}
@@ -317,27 +319,33 @@ export const Dashboard: React.FC = () => {
         >
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="text-primary font-semibold">Revenus mensuels par module</h3>
+              <h3 className="text-primary font-semibold">Encaissements mensuels par module</h3>
               <p className="text-muted text-sm">Données issues des rapports financiers</p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-accent)', fontSize: '14px', fontWeight: 600 }}>
               <TrendingUp size={16} />
-              <span>Solde : {formatCurrency(financialStats.beneficeNet)}</span>
+              <span>Solde : {financialLoaded ? formatCurrency(financialStats.beneficeNet) : '—'}</span>
             </div>
           </div>
           <div className="w-full h-[280px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="mois" tick={{ fill: 'var(--color-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--color-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v/1000).toFixed(0)}k MGA`} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="hotel" name="Hôtel" fill="#d4a847" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="restaurant" name="Restaurant" fill="#c4953a" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="bar" name="Bar" fill="#e8c86a" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="spa" name="SPA" fill="#f5e4a0" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {financialLoaded ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={revenueData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                  <XAxis dataKey="mois" tick={{ fill: 'var(--color-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: 'var(--color-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v/1000).toFixed(0)}k MGA`} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Bar dataKey="hotel" name="Hôtel" fill="#d4a847" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="restaurant" name="Restaurant" fill="#c4953a" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="bar" name="Bar" fill="#e8c86a" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="spa" name="SPA" fill="#f5e4a0" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div role="status" className="flex h-full items-center justify-center text-sm text-muted">
+                Rapport financier indisponible
+              </div>
+            )}
           </div>
         </div>
 
@@ -354,16 +362,22 @@ export const Dashboard: React.FC = () => {
             <p className="text-muted text-sm">Par module</p>
           </div>
           <div className="w-full h-[180px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
-                  {pieData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(value: number) => [formatCurrency(value), '']} />
-              </PieChart>
-            </ResponsiveContainer>
+            {financialLoaded ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
+                    {pieData.map((_, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(value: number) => [formatCurrency(value), '']} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div role="status" className="flex h-full items-center justify-center text-sm text-muted">
+                Données financières indisponibles
+              </div>
+            )}
           </div>
           <div className="space-y-2 mt-4">
             {pieData.map((entry, i) => (
@@ -372,7 +386,7 @@ export const Dashboard: React.FC = () => {
                   <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: COLORS[i] }} />
                   <span className="text-muted">{entry.name}</span>
                 </div>
-                <span className="text-primary font-medium">{formatCurrency(entry.value)}</span>
+                <span className="text-primary font-medium">{financialLoaded ? formatCurrency(entry.value) : '—'}</span>
               </div>
             ))}
           </div>
@@ -405,25 +419,27 @@ export const Dashboard: React.FC = () => {
                 <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${mod.gradient} flex items-center justify-center`}>
                   {mod.icon}
                 </div>
-                <div className={`flex items-center gap-1 text-xs font-semibold ${mod.solde >= 0 ? 'text-accent' : 'text-danger'}`}>
-                  {mod.solde >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                  Net
-                </div>
+                {financialLoaded ? (
+                  <div className={`flex items-center gap-1 text-xs font-semibold ${mod.solde >= 0 ? 'text-accent' : 'text-danger'}`}>
+                    {mod.solde >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+                    Net
+                  </div>
+                ) : <span className="text-xs font-semibold text-muted">Indisponible</span>}
               </div>
               <p className="text-muted text-xs font-medium mb-1">{mod.label}</p>
-              <p className="text-primary font-bold text-xl">{formatCurrency(mod.solde)}</p>
+              <p className="text-primary font-bold text-xl">{financialLoaded ? formatCurrency(mod.solde) : '—'}</p>
               <div className="grid grid-cols-1 gap-1 mt-3 pt-3" style={{ borderTop: '1px solid var(--color-border)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-muted">Entrées</p>
-                  <p className="text-xs text-accent font-semibold text-right whitespace-nowrap">{formatCurrency(mod.entrees)}</p>
+                  <p className="text-xs text-accent font-semibold text-right whitespace-nowrap">{financialLoaded ? formatCurrency(mod.entrees) : '—'}</p>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-muted">Sorties</p>
-                  <p className="text-xs text-danger font-semibold text-right whitespace-nowrap">{formatCurrency(mod.sorties)}</p>
+                  <p className="text-xs text-danger font-semibold text-right whitespace-nowrap">{financialLoaded ? formatCurrency(mod.sorties) : '—'}</p>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-muted">Stock</p>
-                  <p className="text-xs text-primary font-semibold text-right whitespace-nowrap">{formatCurrency(mod.valeurStock)}</p>
+                  <p className="text-xs text-primary font-semibold text-right whitespace-nowrap">{financialLoaded ? formatCurrency(mod.valeurStock) : '—'}</p>
                 </div>
               </div>
             </div>
@@ -474,7 +490,9 @@ export const Dashboard: React.FC = () => {
               );
             })}
             {recentTransactions.length === 0 && (
-              <p className="px-6 py-8 text-center text-sm text-muted">Aucune transaction récente.</p>
+              <p className="px-6 py-8 text-center text-sm text-muted">
+                {financialLoaded ? 'Aucune transaction récente.' : 'Historique financier indisponible.'}
+              </p>
             )}
           </div>
         </div>

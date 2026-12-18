@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { formatCurrency, formatDate } from '../utils/data';
 import { DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, Download, Filter, Plus, CreditCard, CalendarRange, Package } from 'lucide-react';
 import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
-import financeService, { FinancialTransaction, ModuleCaisseSolde, FinancialStats, MonthlyDepartmentReport, PeriodDepartmentReport, isFinancialInflow, isFinancialOutflow } from '../services/finance.service';
+import financeService, { FinancialTransaction, ModuleCaisseSolde, FinancialStats, MonthlyDepartmentReport, PeriodDepartmentReport, isCollectedInflow, isFinancialInflow, isFinancialOutflow } from '../services/finance.service';
 import { CreateInvoiceModal } from '../components/Finance/modals/CreateInvoiceModal';
 import { RecordPaymentModal } from '../components/Finance/modals/RecordPaymentModal';
 import { Modal } from '../components/ui/Modal';
@@ -11,8 +11,6 @@ import { useHDA } from '../context/HDAContext';
 import { NumericInput } from '../components/ui/NumericInput';
 
 // Module configuration for financial tracking and reporting
-// Note: 'hebergement' module removed from display as it's disabled in the main application
-// Kept in normalizeModuleKey for historical data processing but hidden from UI
 const moduleConfig: Record<string, { label: string; gradient: string; color: string }> = {
   hotel: { label: 'Hôtel', gradient: 'from-indigo-500 to-blue-600', color: '#6366f1' },
   restaurant: { label: 'Restaurant', gradient: 'from-orange-500 to-amber-600', color: '#f97316' },
@@ -58,6 +56,8 @@ export const FinancesPage: React.FC = () => {
   const { getModuleStock } = useHDA();
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [loading, setLoading] = useState<boolean>(true);
+  const [financialLoaded, setFinancialLoaded] = useState<boolean>(false);
+  const [financialError, setFinancialError] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
   const [financialStats, setFinancialStats] = useState<FinancialStats>({
     totalEntrees: 0,
@@ -71,12 +71,15 @@ export const FinancesPage: React.FC = () => {
   });
   const [modulesSoldes, setModulesSoldes] = useState<Array<{ module: string; valeurStock: number } & ModuleCaisseSolde>>([]);
 
-  // Monthly / department breakdown (CA & charges per month for a given department)
+  // Monthly / department breakdown (collected revenue and expenses by department)
   const [monthlyDepartment, setMonthlyDepartment] = useState<string>(financeModules[0]);
   const [monthlyYear, setMonthlyYear] = useState<number>(new Date().getFullYear());
   const [monthlyMonthFilter, setMonthlyMonthFilter] = useState<number>(0); // 0 = tous les mois
   const [monthlyRows, setMonthlyRows] = useState<MonthlyDepartmentReport[]>([]);
   const [monthlyLoading, setMonthlyLoading] = useState<boolean>(false);
+  const [monthlyError, setMonthlyError] = useState<string | null>(null);
+  const [loadedMonthlyYear, setLoadedMonthlyYear] = useState<number | null>(null);
+  const monthlyReportIsCurrent = loadedMonthlyYear === monthlyYear;
   const [reportPeriod, setReportPeriod] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
   const [periodDate, setPeriodDate] = useState(() => toDateInputValue(new Date()));
   const [periodRows, setPeriodRows] = useState<PeriodDepartmentReport[]>([]);
@@ -110,6 +113,7 @@ export const FinancesPage: React.FC = () => {
     let cancelled = false;
     const fetchMonthlyReport = async () => {
       setMonthlyLoading(true);
+      setMonthlyError(null);
       try {
         const rows = await financeService.getMonthlyDepartmentReport({ year: monthlyYear });
         if (cancelled) return;
@@ -122,12 +126,16 @@ export const FinancesPage: React.FC = () => {
           if (existing) {
             existing.ca += row.ca;
             existing.charges += row.charges;
-            existing.solde += row.solde;
+            existing.solde = existing.ca - existing.charges;
           } else {
             merged.set(key, { ...row, department });
           }
         });
         setMonthlyRows([...merged.values()]);
+        setLoadedMonthlyYear(monthlyYear);
+      } catch (error) {
+        console.error('Erreur lors du chargement du rapport financier mensuel:', error);
+        if (!cancelled) setMonthlyError('Impossible de charger le rapport mensuel. Les valeurs à zéro ne seront pas présentées comme des résultats.');
       } finally {
         if (!cancelled) setMonthlyLoading(false);
       }
@@ -176,7 +184,7 @@ export const FinancesPage: React.FC = () => {
           if (existing) {
             existing.ca += row.ca;
             existing.charges += row.charges;
-            existing.solde += row.solde;
+            existing.solde = existing.ca - existing.charges;
           } else {
             merged.set(key, { ...row, department });
           }
@@ -199,6 +207,7 @@ export const FinancesPage: React.FC = () => {
   const fetchFinancialData = async () => {
     try {
       setLoading(true);
+      setFinancialError(null);
       
       // Fetch all data in parallel
       const [transactionsData, statsData] = await Promise.all([
@@ -211,35 +220,25 @@ export const FinancesPage: React.FC = () => {
 
       const balances = new Map(financeModules.map(module => [module, { module, entrees: 0, sorties: 0, solde: 0, valeurStock: 0 }]));
 
-      const backendModuleSummary = Array.isArray((statsData as any)?.modules) ? (statsData as any).modules : [];
-      backendModuleSummary.forEach((summary: any) => {
+      const backendModuleSummary = statsData.modules;
+      if (!backendModuleSummary.length) {
+        throw new Error('La synthèse ne contient aucune ventilation par module.');
+      }
+      backendModuleSummary.forEach((summary) => {
         const module = normalizeModuleKey(summary?.module);
-        const entrees = Number(summary?.entrees) || 0;
-        const sorties = Number(summary?.sorties) || 0;
-        balances.set(module, {
-          module,
-          entrees,
-          sorties,
-          solde: Number(summary?.solde) || (entrees - sorties),
-          valeurStock: Number(summary?.valeurStock) || 0,
-        });
+        const balance = balances.get(module);
+        if (!balance) return;
+        balance.entrees += summary.entrees;
+        balance.sorties += summary.sorties;
+        balance.valeurStock += summary.valeurStock;
+        balance.solde = balance.entrees - balance.sorties;
       });
 
-      if (backendModuleSummary.length === 0) {
-        transactionsData.forEach((transaction) => {
-          const module = normalizeModuleKey(transaction.module);
-          const balance = balances.get(module) || { module, entrees: 0, sorties: 0, solde: 0, valeurStock: 0 };
-          const amount = Number(transaction.montant) || 0;
-          if (isFinancialInflow(transaction.type_flux)) balance.entrees += amount;
-          if (isFinancialOutflow(transaction.type_flux)) balance.sorties += amount;
-          balance.solde = balance.entrees - balance.sorties;
-          balances.set(module, balance);
-        });
-      }
-
       setModulesSoldes([...balances.values()]);
+      setFinancialLoaded(true);
     } catch (error) {
       console.error('Error fetching financial data:', error);
+      setFinancialError('Impossible de charger les données financières. Vérifiez la connexion puis réessayez.');
     } finally {
       setLoading(false);
     }
@@ -266,6 +265,7 @@ export const FinancesPage: React.FC = () => {
   // All transactions - convert backend format to frontend format
   const allTransactions = transactions
     .filter(tx => financeModules.includes(normalizeModuleKey(tx.module)))
+    .filter(tx => !isFinancialInflow(tx.type_flux) || isCollectedInflow(tx))
     .filter(tx => activeFilter === 'all' || normalizeModuleKey(tx.module) === activeFilter.toLowerCase())
     .map(tx => {
       const module = normalizeModuleKey(tx.module);
@@ -288,7 +288,7 @@ export const FinancesPage: React.FC = () => {
 
   // Full 12-month table for the selected department/year, filling in months with no data.
   const monthlyRowsByMonth = new Map(
-    monthlyRows.filter(row => row.department === monthlyDepartment).map(row => [row.month, row])
+    monthlyRows.filter(row => row.year === monthlyYear && row.department === monthlyDepartment).map(row => [row.month, row])
   );
   const monthlyTableRows = Array.from({ length: 12 }, (_, i) => {
     const month = i + 1;
@@ -363,7 +363,7 @@ export const FinancesPage: React.FC = () => {
       const summaryTop = 40;
       const summaryWidth = (pageWidth - 36) / 3;
       [
-        { label: "Chiffre d'affaires", amount: totals.ca },
+        { label: 'Encaissements', amount: totals.ca },
         { label: 'Charges', amount: totals.charges },
         { label: 'Solde', amount: totals.solde },
       ].forEach((item, index) => {
@@ -387,7 +387,7 @@ export const FinancesPage: React.FC = () => {
       pdf.setFontSize(9);
       pdf.setTextColor(255, 255, 255);
       pdf.text(reportPeriod === 'monthly' ? 'Mois' : 'Période', 19, y + 6.5);
-      pdf.text('CA', 155, y + 6.5, { align: 'right' });
+      pdf.text('Encaissements', 155, y + 6.5, { align: 'right' });
       pdf.text('Charges', 215, y + 6.5, { align: 'right' });
       pdf.text('Solde', pageWidth - 19, y + 6.5, { align: 'right' });
       pdf.setFont('helvetica', 'normal');
@@ -460,6 +460,7 @@ export const FinancesPage: React.FC = () => {
         <div>
           <h2 className="text-primary text-2xl font-bold" style={{ fontFamily: 'Playfair Display, serif' }}>Finances</h2>
           <p className="text-muted text-sm mt-1">Vue consolidée de toutes les caisses</p>
+          <p className="text-muted text-xs mt-1">Les encaissements excluent les crédits, gratuités, offres et imputations sur chambre.</p>
         </div>
         <div className="flex items-center gap-3">
           {/* <button
@@ -497,8 +498,27 @@ export const FinancesPage: React.FC = () => {
         <div className="flex items-center justify-center py-12">
           <div className="text-muted">Chargement des données financières...</div>
         </div>
+      ) : !financialLoaded ? (
+        <div role="alert" className="rounded-xl border border-danger/30 bg-danger-bg p-5 text-sm text-danger">
+          <p>{financialError || 'Les données financières ne sont pas disponibles.'}</p>
+          <button
+            type="button"
+            onClick={() => void fetchFinancialData()}
+            className="mt-3 rounded-lg border border-danger/30 px-3 py-1.5 font-medium hover:bg-danger/10"
+          >
+            Réessayer
+          </button>
+        </div>
       ) : (
         <>
+      {financialError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <span>{financialError} Les dernières valeurs chargées restent visibles.</span>
+          <button type="button" onClick={() => void fetchFinancialData()} className="font-semibold underline">
+            Réessayer
+          </button>
+        </div>
+      )}
       {/* Global KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="relative overflow-hidden bg-accent-4 border border-accent/20 rounded-xl p-4">
@@ -512,11 +532,11 @@ export const FinancesPage: React.FC = () => {
         </div>
         <div className="relative overflow-hidden bg-success-bg border border-success/20 rounded-xl p-4">
           <div className="absolute top-0 right-0 w-16 h-16 rounded-full blur-2xl bg-success/20" />
-          <p className="text-muted text-xs mb-1">Total Revenus</p>
+          <p className="text-muted text-xs mb-1">Encaissements réels</p>
           <p className="text-success font-black text-xl sm:text-2xl leading-tight tracking-tight break-words">{formatCurrency(totalEntrees)}</p>
           <div className="flex items-center gap-1 text-success text-xs mt-1.5">
             <ArrowUpRight size={14} />
-            <span>{allTransactions.filter(t => t.type === 'entree').length} transactions</span>
+            <span>{allTransactions.filter(t => t.type === 'entree').length} transactions • hors crédit et gratuit</span>
           </div>
         </div>
         <div className="relative overflow-hidden bg-danger-bg border border-danger/20 rounded-xl p-4">
@@ -599,7 +619,7 @@ export const FinancesPage: React.FC = () => {
             ))}
             <button
               onClick={handleExportReportPdf}
-              disabled={reportPeriod === 'monthly' ? monthlyLoading : periodLoading || !periodReportIsCurrent}
+              disabled={reportPeriod === 'monthly' ? monthlyLoading || !monthlyReportIsCurrent : periodLoading || !periodReportIsCurrent}
               className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-2 border border-base text-muted hover:text-primary text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Download size={14} />
@@ -613,7 +633,7 @@ export const FinancesPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-6 py-4 border-b border-base">
           <div className="flex items-center gap-2">
             <CalendarRange size={18} className="text-accent" />
-            <h3 className="text-primary font-semibold">CA &amp; Charges par mois et par département</h3>
+            <h3 className="text-primary font-semibold">Encaissements et dépenses par mois et par département</h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="text-xs font-medium text-muted">
@@ -656,10 +676,22 @@ export const FinancesPage: React.FC = () => {
           </div>
         </div>
 
+        {monthlyError && (
+          <div role="alert" className="mx-6 mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            {monthlyError}
+            {monthlyReportIsCurrent && ' Les dernières valeurs chargées restent visibles.'}
+          </div>
+        )}
+        {!monthlyReportIsCurrent ? (
+          <div role={monthlyLoading ? 'status' : 'alert'} className="px-6 py-10 text-center text-sm text-muted">
+            {monthlyLoading ? 'Chargement du rapport mensuel…' : 'Aucune valeur affichée : le rapport de cette année n’a pas pu être chargé.'}
+          </div>
+        ) : (
+          <>
         {selectedMonthRow && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 px-6 py-4 border-b border-base bg-surface-2/40">
             <div>
-              <p className="text-muted text-xs mb-1">CA — {MONTH_LABELS[monthlyMonthFilter - 1]} {monthlyYear}</p>
+              <p className="text-muted text-xs mb-1">Encaissements — {MONTH_LABELS[monthlyMonthFilter - 1]} {monthlyYear}</p>
               <p className="text-success font-bold text-xl">{formatCurrency(selectedMonthRow.ca)}</p>
             </div>
             <div>
@@ -679,7 +711,7 @@ export const FinancesPage: React.FC = () => {
               <thead>
                 <tr className="text-left text-muted text-xs uppercase tracking-wide border-b border-base">
                   <th className="px-6 py-3 font-medium">Mois</th>
-                  <th className="px-6 py-3 font-medium text-right">CA</th>
+                  <th className="px-6 py-3 font-medium text-right">Encaissements</th>
                   <th className="px-6 py-3 font-medium text-right">Charges</th>
                   <th className="px-6 py-3 font-medium text-right">Solde</th>
                 </tr>
@@ -706,6 +738,8 @@ export const FinancesPage: React.FC = () => {
               )}
             </table>
         </div>
+          </>
+        )}
       </div>
         ) : (
           <>
@@ -732,9 +766,15 @@ export const FinancesPage: React.FC = () => {
                 />
               </label>
             </div>
+            {!periodReportIsCurrent && periodRows.length === 0 ? (
+              <div role={periodLoading ? 'status' : 'alert'} className="px-6 py-10 text-center text-sm text-muted">
+                {periodLoading ? 'Chargement du rapport périodique…' : periodError || 'Aucune valeur affichée : ce rapport n’a pas pu être chargé.'}
+              </div>
+            ) : (
+              <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 px-6 py-4 border-b border-base bg-surface-2/40">
               <div>
-                <p className="text-muted text-xs mb-1">Chiffre d’affaires</p>
+                <p className="text-muted text-xs mb-1">Encaissements</p>
                 <p className="text-success font-bold text-xl">{formatCurrency(periodTotals.ca)}</p>
               </div>
               <div>
@@ -746,7 +786,7 @@ export const FinancesPage: React.FC = () => {
                 <p className="text-primary font-bold text-xl">{formatCurrency(periodTotals.solde)}</p>
               </div>
             </div>
-            {periodError && <p role="status" className="px-6 pt-3 text-sm text-danger">{periodError}</p>}
+            {periodError && periodRows.length > 0 && <p role="status" className="px-6 pt-3 text-sm text-danger">{periodError}</p>}
             {!periodReportIsCurrent && periodRows.length > 0 && !periodError && (
               <p role="status" className="px-6 pt-3 text-sm text-muted">Les résultats affichés correspondent à la dernière période chargée, et non aux filtres sélectionnés.</p>
             )}
@@ -756,7 +796,7 @@ export const FinancesPage: React.FC = () => {
                   <thead>
                     <tr className="text-left text-muted text-xs uppercase tracking-wide border-b border-base">
                       <th className="px-6 py-3 font-medium">{reportPeriod === 'daily' ? 'Jour' : 'Semaine'}</th>
-                      <th className="px-6 py-3 font-medium text-right">CA</th>
+                      <th className="px-6 py-3 font-medium text-right">Encaissements</th>
                       <th className="px-6 py-3 font-medium text-right">Charges</th>
                       <th className="px-6 py-3 font-medium text-right">Solde</th>
                     </tr>
@@ -779,6 +819,8 @@ export const FinancesPage: React.FC = () => {
                   </tbody>
                 </table>
             </div>
+              </>
+            )}
           </>
         )}
       </div>
