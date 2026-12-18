@@ -554,9 +554,9 @@ const StockPanel: React.FC = () => {
 
           {/* Controls */}
           <div className="bg-slate-900 border border-slate-800/50 rounded-2xl overflow-hidden mb-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 py-4 border-b border-slate-800/50">
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <label className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-end justify-between gap-4 px-6 py-4 border-b border-slate-800/50">
+              <div className="flex w-full flex-wrap items-end gap-3 xl:w-auto">
+                <label className="flex shrink-0 flex-col gap-1">
                   <span className="text-xs text-slate-400">Emplacement</span>
                   <select
                     value={selectedLoc || ''}
@@ -569,12 +569,12 @@ const StockPanel: React.FC = () => {
                         setShowHistory(false);
                       }
                     }}
-                    className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
+                    className="h-9 max-w-full px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
                   >
                     {visibleLocations.map(l => <option key={l.id} value={l.id}>{l.nom}</option>)}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1">
+                <label className="flex shrink-0 flex-col gap-1">
                   <span className="text-xs text-slate-400">Type de stock</span>
                   <select
                     value={stockType}
@@ -585,7 +585,7 @@ const StockPanel: React.FC = () => {
                         setShowHistory(false);
                       }
                     }}
-                    className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
+                    className="h-9 max-w-full px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none"
                   >
                     <option value="MATIERE_PREMIERE" disabled={isConferenceLocation}>Ingrédients</option>
                     <option value="CONSOMMABLE" disabled={isConferenceLocation}>Accompagnements / suppléments</option>
@@ -593,33 +593,33 @@ const StockPanel: React.FC = () => {
                   </select>
                 </label>
               </div>
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <label className="flex flex-col gap-1 flex-1 sm:flex-none">
+              <div className="flex w-full min-w-0 flex-wrap items-end gap-3 xl:w-auto xl:flex-1 xl:justify-end">
+                <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-none">
                   <span className="text-xs text-slate-400">Recherche</span>
                   <span className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                     <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Nom du produit" className="w-full sm:w-48 h-9 pl-9 pr-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 placeholder-slate-500 text-sm focus:outline-none focus:border-[var(--color-accent)]" />
                   </span>
                 </label>
-                <label className="flex flex-col gap-1">
+                <label className="flex shrink-0 flex-col gap-1">
                   <span className="text-xs text-slate-400">État du stock</span>
-                  <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none">
+                  <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="h-9 max-w-full px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-300 text-sm focus:outline-none">
                     <option value="all">Tous</option>
                     <option value="disponible">Disponible</option>
                     <option value="faible">Faible</option>
                     <option value="epuise">Épuisé</option>
                   </select>
                 </label>
-                <RestaurantActionButton onClick={loadStocks} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all" title={refreshing ? 'Actualisation du stock…' : 'Actualiser le stock'}>
+                <RestaurantActionButton onClick={loadStocks} className="h-9 shrink-0 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all" title={refreshing ? 'Actualisation du stock…' : 'Actualiser le stock'}>
                   <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
                 </RestaurantActionButton>
                 {(stockType === 'MATIERE_PREMIERE' || stockType === 'CONSOMMABLE') && (
-                  <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
+                  <RestaurantActionButton onClick={() => void loadHistory()} className="h-9 shrink-0 whitespace-nowrap px-3 bg-slate-800 border border-slate-700/50 rounded-xl text-slate-400 hover:text-white transition-all flex items-center gap-2">
                     <History size={14} /> Historique
                   </RestaurantActionButton>
                 )}
                 {userCanManageStock && (stockType === 'MATIERE_PREMIERE' || stockType === 'CONSOMMABLE') && (
-                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setMovementMotif(`Stock initial - création ${stockType === 'CONSOMMABLE' ? 'de l’article' : 'de l’ingrédient'}`); setShowAddModal(true); }}>
+                  <RestaurantActionButton styled icon={<Plus size={16} />} onClick={() => { setAddErr(''); setMovementMotif(`Stock initial - création ${stockType === 'CONSOMMABLE' ? 'de l’article' : 'de l’ingrédient'}`); setShowAddModal(true); }} className="shrink-0 whitespace-nowrap">
                     Ajouter
                   </RestaurantActionButton>
                 )}

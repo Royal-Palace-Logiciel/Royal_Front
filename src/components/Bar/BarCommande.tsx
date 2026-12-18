@@ -610,10 +610,11 @@ export const BarCommandeView: React.FC<Props> = ({
   const handleOpenPaymentModal = (commande: BarCommande) => {
     if (isChambreOrder(commande)) return;
     setPaymentOrder(commande);
+    const totalCents = amountToCents(getBarOrderTotal(commande));
     const initialMethod = BAR_PAYMENT_OPTIONS.some((option) => option.value === commande.moyen_paiement)
       ? commande.moyen_paiement as BarPaymentDraft['moyen_paiement']
       : 'ESPECES';
-    setPaymentAllocations([{ moyen_paiement: initialMethod, montant: '' }]);
+    setPaymentAllocations([{ moyen_paiement: initialMethod, montant: String(totalCents / 100), autoFill: true }]);
     setPaymentError(null);
     setIsPaymentModalOpen(true);
   };
