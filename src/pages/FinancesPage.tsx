@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { formatCurrency, formatDate } from '../utils/data';
-import { DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, Download, Filter, Plus, CreditCard, CalendarRange } from 'lucide-react';
+import { DollarSign, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, Download, Filter, Plus, CreditCard, CalendarRange, Package } from 'lucide-react';
 import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import financeService, { FinancialTransaction, ModuleCaisseSolde, FinancialStats, MonthlyDepartmentReport, PeriodDepartmentReport, isFinancialInflow, isFinancialOutflow } from '../services/finance.service';
 import { CreateInvoiceModal } from '../components/Finance/modals/CreateInvoiceModal';
@@ -61,13 +61,14 @@ export const FinancesPage: React.FC = () => {
   const [financialStats, setFinancialStats] = useState<FinancialStats>({
     totalEntrees: 0,
     totalSorties: 0,
+    totalValeurStock: 0,
     beneficeNet: 0,
     totalRevenu: 0,
     totalDepenses: 0,
     soldeGlobal: 0,
     modules: [],
   });
-  const [modulesSoldes, setModulesSoldes] = useState<Array<{ module: string } & ModuleCaisseSolde>>([]);
+  const [modulesSoldes, setModulesSoldes] = useState<Array<{ module: string; valeurStock: number } & ModuleCaisseSolde>>([]);
 
   // Monthly / department breakdown (CA & charges per month for a given department)
   const [monthlyDepartment, setMonthlyDepartment] = useState<string>(financeModules[0]);
@@ -207,7 +208,7 @@ export const FinancesPage: React.FC = () => {
       setTransactions(transactionsData);
       setFinancialStats(statsData);
 
-      const balances = new Map(financeModules.map(module => [module, { module, entrees: 0, sorties: 0, solde: 0 }]));
+      const balances = new Map(financeModules.map(module => [module, { module, entrees: 0, sorties: 0, solde: 0, valeurStock: 0 }]));
 
       const backendModuleSummary = Array.isArray((statsData as any)?.modules) ? (statsData as any).modules : [];
       backendModuleSummary.forEach((summary: any) => {
@@ -219,13 +220,14 @@ export const FinancesPage: React.FC = () => {
           entrees,
           sorties,
           solde: Number(summary?.solde) || (entrees - sorties),
+          valeurStock: Number(summary?.valeurStock) || 0,
         });
       });
 
       if (backendModuleSummary.length === 0) {
         transactionsData.forEach((transaction) => {
           const module = normalizeModuleKey(transaction.module);
-          const balance = balances.get(module) || { module, entrees: 0, sorties: 0, solde: 0 };
+          const balance = balances.get(module) || { module, entrees: 0, sorties: 0, solde: 0, valeurStock: 0 };
           const amount = Number(transaction.montant) || 0;
           if (isFinancialInflow(transaction.type_flux)) balance.entrees += amount;
           if (isFinancialOutflow(transaction.type_flux)) balance.sorties += amount;
@@ -497,14 +499,14 @@ export const FinancesPage: React.FC = () => {
       ) : (
         <>
       {/* Global KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="relative overflow-hidden bg-accent-4 border border-accent/20 rounded-xl p-4">
           <div className="absolute top-0 right-0 w-16 h-16 rounded-full blur-2xl bg-accent/20" />
           <p className="text-muted text-xs mb-1">Solde Global</p>
           <p className="text-primary font-black text-xl sm:text-2xl leading-tight tracking-tight break-words">{formatCurrency(financialStats.soldeGlobal)}</p>
           <div className="flex items-center gap-1 text-accent text-xs mt-1.5">
             <TrendingUp size={14} />
-            <span>+18.4% vs mois dernier</span>
+            <span>Entrées moins sorties enregistrées</span>
           </div>
         </div>
         <div className="relative overflow-hidden bg-success-bg border border-success/20 rounded-xl p-4">
@@ -518,11 +520,20 @@ export const FinancesPage: React.FC = () => {
         </div>
         <div className="relative overflow-hidden bg-danger-bg border border-danger/20 rounded-xl p-4">
           <div className="absolute top-0 right-0 w-16 h-16 rounded-full blur-2xl bg-danger/20" />
-          <p className="text-muted text-xs mb-1">Total Dépenses</p>
+          <p className="text-muted text-xs mb-1">Dépenses enregistrées</p>
           <p className="text-danger font-black text-xl sm:text-2xl leading-tight tracking-tight break-words">{formatCurrency(totalSorties)}</p>
           <div className="flex items-center gap-1 text-danger text-xs mt-1.5">
             <ArrowDownRight size={14} />
             <span>{allTransactions.filter(t => t.type === 'sortie').length} transactions</span>
+          </div>
+        </div>
+        <div className="relative overflow-hidden bg-surface border border-base rounded-xl p-4">
+          <div className="absolute top-0 right-0 w-16 h-16 rounded-full blur-2xl bg-accent/20" />
+          <p className="text-muted text-xs mb-1">Valeur des stocks valorisables</p>
+          <p className="text-primary font-black text-xl sm:text-2xl leading-tight tracking-tight break-words">{formatCurrency(financialStats.totalValeurStock)}</p>
+          <div className="flex items-center gap-1 text-muted text-xs mt-1.5">
+            <Package size={14} />
+            <span>Coût d’achat dédié Bar indisponible</span>
           </div>
         </div>
       </div>
@@ -549,6 +560,10 @@ export const FinancesPage: React.FC = () => {
                   <div className="flex justify-between text-xs">
                     <span className="text-muted">Sorties</span>
                     <span className="text-danger font-semibold text-right">{formatCurrency(m.sorties)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted">Valeur du stock</span>
+                    <span className="text-primary font-semibold text-right">{formatCurrency(m.valeurStock)}</span>
                   </div>
                   <div className="progress-bar h-1 mt-1.5">
                     <div className={`progress-fill h-full bg-gradient-to-r ${config.gradient}`} style={{ width: `${pct}%` }} />

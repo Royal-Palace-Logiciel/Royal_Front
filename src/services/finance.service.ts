@@ -81,6 +81,7 @@ export interface PeriodDepartmentReport {
 export interface FinancialStats {
   totalEntrees: number;
   totalSorties: number;
+  totalValeurStock: number;
   beneficeNet: number;
   totalRevenu: number;
   totalDepenses: number;
@@ -90,6 +91,7 @@ export interface FinancialStats {
     entrees: number;
     sorties: number;
     solde: number;
+    valeurStock: number;
   }>;
 }
 
@@ -248,6 +250,7 @@ export const financeService = {
       return {
         totalEntrees: 0,
         totalSorties: 0,
+        totalValeurStock: 0,
         beneficeNet: 0,
         totalRevenu: 0,
         totalDepenses: 0,
