@@ -7,6 +7,15 @@ import { Plus, Edit, Trash2, Search, UtensilsCrossed, Eye, Loader2 } from 'lucid
 import { getRestaurantProductColors } from '../../../utils/restaurantProductColors';
 import type { Product, Category } from '../types';
 import * as restaurantService from '../../../services/restaurantService';
+import type { RestaurantAccompaniment, RestaurantRecipeIngredient } from '../../../services/restaurantService';
+
+const PRODUCT_TYPE_LABELS: Record<Product['type_produit'], string> = {
+  MATIERE_PREMIERE: 'Matière première',
+  PRODUIT_FINI: 'Plat préparé',
+  CONSOMMABLE: 'Consommable',
+  SERVICE: 'Service',
+  MATERIEL: 'Matériel',
+};
 
 interface MenuTabProps {
   products: Product[];
@@ -28,10 +37,14 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<number | 'tous'>('tous');
   const [searchTerm, setSearchTerm] = useState('');
   const [productColors, setProductColors] = useState<Record<string, string>>({});
-  const [showIngredientsModal, setShowIngredientsModal] = useState(false);
-  const [selectedProductIngredients, setSelectedProductIngredients] = useState<any[]>([]);
+  const [showProductDetailsModal, setShowProductDetailsModal] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedProductIngredients, setSelectedProductIngredients] = useState<RestaurantRecipeIngredient[]>([]);
+  const [selectedProductAccompaniments, setSelectedProductAccompaniments] = useState<RestaurantAccompaniment[]>([]);
   const [ingredientsLoading, setIngredientsLoading] = useState(false);
   const [ingredientsError, setIngredientsError] = useState<string | null>(null);
+  const [accompanimentsLoading, setAccompanimentsLoading] = useState(false);
+  const [accompanimentsError, setAccompanimentsError] = useState<string | null>(null);
   // Charger les couleurs du localStorage au chargement et à chaque modification
   useEffect(() => {
     const loadColors = () => {
@@ -53,25 +66,55 @@ export const MenuTab: React.FC<MenuTabProps> = ({
     return matchesCategory && matchesSearch;
   });
 
-  const handleViewIngredients = async (product: Product) => {
-    setShowIngredientsModal(true);
+  const handleViewProductDetails = async (product: Product) => {
+    setSelectedProduct(product);
+    setShowProductDetailsModal(true);
     setIngredientsLoading(true);
     setIngredientsError(null);
     setSelectedProductIngredients([]);
+    setAccompanimentsLoading(true);
+    setAccompanimentsError(null);
+    setSelectedProductAccompaniments([]);
 
-    try {
-      const response = await restaurantService.getProductRecipe(product.id);
-      if (response.success) {
-        setSelectedProductIngredients(response.data);
+    const recipeRequest = restaurantService.getProductRecipe(product.id)
+      .then((response) => ({ response }))
+      .catch((error: unknown) => ({ error }));
+    const accompanimentsRequest = restaurantService.getProductOrderOptions(product.id)
+      .then((response) => ({ response }))
+      .catch((error: unknown) => ({ error }));
+
+    const [recipeResult, accompanimentsResult] = await Promise.all([recipeRequest, accompanimentsRequest]);
+
+    if ('response' in recipeResult) {
+      if (recipeResult.response.success) {
+        setSelectedProductIngredients(recipeResult.response.data);
       } else {
-        setIngredientsError(response.message || 'Impossible de charger les ingrédients');
+        setIngredientsError(recipeResult.response.message || 'Impossible de charger les ingrédients.');
       }
-    } catch (error) {
-      console.error('Erreur lors du chargement des ingrédients:', error);
-      setIngredientsError('Erreur lors du chargement des ingrédients');
-    } finally {
-      setIngredientsLoading(false);
+    } else {
+      console.error('Erreur lors du chargement des ingrédients:', recipeResult.error);
+      setIngredientsError(recipeResult.error instanceof Error ? recipeResult.error.message : 'Erreur lors du chargement des ingrédients.');
     }
+    setIngredientsLoading(false);
+
+    if ('response' in accompanimentsResult) {
+      if (accompanimentsResult.response.success && accompanimentsResult.response.data) {
+        setSelectedProductAccompaniments(accompanimentsResult.response.data.accompagnements || []);
+      } else {
+        setAccompanimentsError(accompanimentsResult.response.message || 'Impossible de charger les accompagnements.');
+      }
+    } else {
+      console.error('Erreur lors du chargement des accompagnements:', accompanimentsResult.error);
+      setAccompanimentsError(accompanimentsResult.error instanceof Error ? accompanimentsResult.error.message : 'Erreur lors du chargement des accompagnements.');
+    }
+    setAccompanimentsLoading(false);
+  };
+
+  const closeProductDetails = () => {
+    setShowProductDetailsModal(false);
+    setSelectedProduct(null);
+    setIngredientsLoading(false);
+    setAccompanimentsLoading(false);
   };
 
   return (
@@ -255,7 +298,7 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                         {/* Boutons Modifier/Supprimer affichés uniquement si l'utilisateur est admin */}
                         {canManageMenu && (
                           <div className="flex items-center gap-1.5">
-                            <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => handleViewIngredients(p)} title="Voir les ingrédients">
+                            <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => handleViewProductDetails(p)} title="Détails du plat">
                               <Eye size={14} />
                             </RestaurantActionButton>
                             <RestaurantActionButton styled size="sm" variant="secondary" onClick={() => onEditProduct(p)} title="Modifier">
@@ -279,54 +322,156 @@ export const MenuTab: React.FC<MenuTabProps> = ({
         </div>
       </div>
 
-      {/* Modal pour afficher les ingrédients */}
       <Modal
-        isOpen={showIngredientsModal}
-        onClose={() => setShowIngredientsModal(false)}
-        title="Ingrédients du plat"
-        size="md"
+        isOpen={showProductDetailsModal}
+        onClose={closeProductDetails}
+        title={selectedProduct ? `Détails du plat · ${selectedProduct.nom}` : 'Détails du plat'}
+        size="lg"
       >
-        <div className="space-y-4">
-          {ingredientsLoading && (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="animate-spin text-accent mr-2" size={20} />
-              <span className="text-slate-400 text-sm">Chargement des ingrédients...</span>
-            </div>
-          )}
-
-          {ingredientsError && (
-            <div className="bg-red-500/10 border border-red-500/30 text-red-400 rounded-xl p-4 text-sm">
-              {ingredientsError}
-            </div>
-          )}
-
-          {!ingredientsLoading && !ingredientsError && selectedProductIngredients.length === 0 && (
-            <div className="text-center py-8">
-              <p className="text-slate-400 text-sm">Ce plat ne contient pas d'ingrédients.</p>
-            </div>
-          )}
-
-          {!ingredientsLoading && !ingredientsError && selectedProductIngredients.length > 0 && (
-            <div className="space-y-2">
-              {selectedProductIngredients.map((ingredient, index) => (
-                <div
-                  key={index}
-                  className="flex justify-between items-center p-3 rounded-lg"
-                  style={{ backgroundColor: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
-                >
-                  <span className="text-primary text-sm">{ingredient.product_nom || ingredient.nom}</span>
-                  <span className="text-slate-400 text-sm font-medium">
-                    {Number(ingredient.quantite).toFixed(2)} {ingredient.unite}
-                  </span>
+        {selectedProduct && (
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-base bg-surface-2 p-4 sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    <span className="rounded-full bg-accent-4 px-3 py-1 text-xs font-semibold text-accent">
+                      {categories.find((category) => category.id === selectedProduct.category_id)?.nom || selectedProduct.category?.nom || 'Général'}
+                    </span>
+                    <span className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-secondary">
+                      {PRODUCT_TYPE_LABELS[selectedProduct.type_produit]}
+                    </span>
+                  </div>
+                  <h4 className="break-words text-xl font-bold text-primary">{selectedProduct.nom}</h4>
+                  <p className="mt-1 text-sm text-muted">
+                    Code : <span className="font-mono text-secondary">{selectedProduct.code || 'Non renseigné'}</span>
+                  </p>
                 </div>
-              ))}
-            </div>
-          )}
+                <Badge variant={selectedProduct.actif ? 'success' : 'danger'}>
+                  {selectedProduct.actif ? 'Actif' : 'Inactif'}
+                </Badge>
+              </div>
+            </section>
 
-          <div className="flex justify-end pt-2">
-            <RestaurantActionButton styled onClick={() => setShowIngredientsModal(false)}>Fermer</RestaurantActionButton>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-base bg-surface p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted">Prix de vente</p>
+                <p className="mt-1 text-xl font-bold text-accent">{formatCurrency(selectedProduct.prix_vente)}</p>
+              </div>
+              <div className="rounded-xl border border-base bg-surface p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted">Prix d’achat</p>
+                <p className="mt-1 text-xl font-bold text-primary">{formatCurrency(selectedProduct.prix_achat)}</p>
+              </div>
+              <div className="rounded-xl border border-base bg-surface p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted">Unité</p>
+                <p className="mt-1 font-semibold text-primary">{selectedProduct.unite || 'Non renseignée'}</p>
+              </div>
+              <div className="rounded-xl border border-base bg-surface p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted">Stock disponible</p>
+                <p className="mt-1 font-semibold text-primary">
+                  {selectedProduct.quantite_stock == null
+                    ? 'Non renseigné'
+                    : `${Number(selectedProduct.quantite_stock).toLocaleString('fr-FR')} ${selectedProduct.unite || ''}`.trim()}
+                </p>
+              </div>
+            </div>
+
+            <section className="space-y-3 rounded-2xl border border-base bg-surface p-4">
+              <div>
+                <h4 className="font-semibold text-primary">Composition du plat</h4>
+                <p className="mt-0.5 text-sm text-muted">Ingrédients et quantités nécessaires à la préparation.</p>
+              </div>
+
+              {ingredientsLoading && (
+                <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted">
+                  <Loader2 className="animate-spin text-accent" size={20} />
+                  Chargement des ingrédients…
+                </div>
+              )}
+
+              {ingredientsError && (
+                <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700">
+                  {ingredientsError}
+                </div>
+              )}
+
+              {!ingredientsLoading && !ingredientsError && selectedProductIngredients.length === 0 && (
+                <p className="rounded-xl border border-dashed border-base bg-surface-2 px-4 py-6 text-center text-sm text-muted">
+                  Aucun ingrédient associé à ce plat.
+                </p>
+              )}
+
+              {!ingredientsLoading && !ingredientsError && selectedProductIngredients.length > 0 && (
+                <ul className="divide-y divide-base overflow-hidden rounded-xl border border-base">
+                  {selectedProductIngredients.map((ingredient, index) => (
+                    <li key={`${ingredient.ingredient_id}-${index}`} className="flex items-center justify-between gap-4 bg-surface-2 px-4 py-3">
+                      <span className="min-w-0 font-medium text-primary">
+                        {ingredient.ingredient_nom || `Ingrédient #${ingredient.ingredient_id}`}
+                      </span>
+                      <span className="shrink-0 rounded-lg bg-surface px-3 py-1 text-sm font-semibold text-secondary">
+                        {Number(ingredient.quantite).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} {ingredient.unite || ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="space-y-3 rounded-2xl border border-base bg-surface p-4">
+              <div>
+                <h4 className="font-semibold text-primary">Accompagnements inclus</h4>
+                <p className="mt-0.5 text-sm text-muted">Articles servis avec chaque portion de ce plat.</p>
+              </div>
+
+              {accompanimentsLoading && (
+                <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted">
+                  <Loader2 className="animate-spin text-accent" size={20} />
+                  Chargement des accompagnements…
+                </div>
+              )}
+
+              {accompanimentsError && (
+                <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700">
+                  {accompanimentsError}
+                </div>
+              )}
+
+              {!accompanimentsLoading && !accompanimentsError && selectedProductAccompaniments.length === 0 && (
+                <p className="rounded-xl border border-dashed border-base bg-surface-2 px-4 py-6 text-center text-sm text-muted">
+                  Aucun accompagnement configuré pour ce plat.
+                </p>
+              )}
+
+              {!accompanimentsLoading && !accompanimentsError && selectedProductAccompaniments.length > 0 && (
+                <ul className="divide-y divide-base overflow-hidden rounded-xl border border-base">
+                  {selectedProductAccompaniments.map((accompaniment, index) => (
+                    <li key={`${accompaniment.stock_product_id ?? accompaniment.nom}-${index}`} className="flex items-center justify-between gap-4 bg-surface-2 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-primary">{accompaniment.nom}</p>
+                        {accompaniment.legacy && (
+                          <p className="mt-0.5 text-xs text-muted">Article non relié au stock</p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="rounded-lg bg-surface px-3 py-1 text-sm font-semibold text-secondary">
+                          {Number(accompaniment.quantite_par_plat).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} {accompaniment.unite || ''} / plat
+                        </p>
+                        {!accompaniment.legacy && (
+                          <p className="mt-1 text-xs text-muted">
+                            Stock : {Number(accompaniment.stock_disponible).toLocaleString('fr-FR')} {accompaniment.unite || ''}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <div className="flex justify-end">
+              <RestaurantActionButton styled onClick={closeProductDetails}>Fermer</RestaurantActionButton>
+            </div>
           </div>
-        </div>
+        )}
       </Modal>
 
     </div>
