@@ -98,7 +98,7 @@ export const SpaTarifs: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
                 onChange={(event) => setForm({ categorie: event.target.value as SpaCategorie })}
                 options={(Object.keys(SPA_CATEGORIE_LABELS) as SpaCategorie[]).map((categorie) => ({ value: categorie, label: SPA_CATEGORIE_LABELS[categorie] }))}
               />
-              <Input label="Prix (Ar)" type="number" min="0" step="500" value={String(form.prix)} onChange={(event) => setForm({ prix: Number(event.target.value) })} />
+              <Input label="Prix (Ar)" type="number" min="0" step="100" value={String(form.prix)} onChange={(event) => setForm({ prix: Number(event.target.value) })} />
             </div>
             {form.categorie === 'ABONNEMENT' && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -112,7 +112,7 @@ export const SpaTarifs: React.FC<Props> = ({ tarifs, onChanged, notify }) => {
                 <input type="checkbox" checked={form.actif} onChange={(event) => setForm({ actif: event.target.checked })} />
                 Proposé à la vente
               </label>
-            </div>
+            </div>    
             <div className="flex gap-3 pt-2">
               <Button variant="secondary" className="flex-1" onClick={() => setEditing(null)}>Annuler</Button>
               <Button className="flex-1" onClick={handleSave} loading={saving} disabled={!form.nom.trim()}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>

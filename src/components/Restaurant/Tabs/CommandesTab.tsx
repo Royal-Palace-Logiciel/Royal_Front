@@ -219,9 +219,10 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
         )}
         {canEncaisser && order.statut === 'SERVIE' && (
           <RestaurantActionButton styled size="sm" onClick={() => {
+            const totalCents = toCents(getOrderPaymentTotal(order));
             setPaymentOrderId(order.id);
-            setPaymentOrderTotal(getOrderPaymentTotal(order));
-            setPaymentAllocations([{ moyen_paiement: 'ESPECES', montant: '' }]);
+            setPaymentOrderTotal(totalCents / 100);
+            setPaymentAllocations([{ moyen_paiement: 'ESPECES', montant: String(totalCents / 100), autoFill: true }]);
             setPaymentError(null);
           }}>Encaisser</RestaurantActionButton>
         )}
@@ -377,7 +378,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                   type="number"
                   min="0"
                   max={getMaxAllocationCents(index) / 100}
-                  step="0.01"
+                  step="100"
                   value={allocation.montant}
                   onChange={(event) => {
                     const rawValue = event.target.value;

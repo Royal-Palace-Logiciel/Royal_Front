@@ -9,6 +9,7 @@ import { Product } from '../../types/product.types';
 import { minibarService } from '../../services/minibar.service';
 import { consumptionService } from '../../services/consumption.service';
 import { Modal } from '../Modal';
+import { NumericInput } from '../ui/NumericInput';
 
 interface MinibarManagerProps {
   rooms: Room[];
@@ -801,8 +802,7 @@ export const MinibarManager: React.FC<MinibarManagerProps> = ({
               <label className="block text-sm font-medium text-primary mb-1.5">
                 Quantité
               </label>
-              <input
-                type="number"
+              <NumericInput
                 value={quantityToAdd}
                 onChange={(e) => setQuantityToAdd(Math.max(1, Number(e.target.value)))}
                 className="input-field w-full"
@@ -815,8 +815,7 @@ export const MinibarManager: React.FC<MinibarManagerProps> = ({
               <label className="block text-sm font-medium text-primary mb-1.5">
                 Seuil d'alerte
               </label>
-              <input
-                type="number"
+              <NumericInput
                 value={alertThresholdToAdd}
                 onChange={(e) => setAlertThresholdToAdd(Math.max(1, Number(e.target.value)))}
                 className="input-field w-full"

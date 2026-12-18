@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import api from '../../lib/api';
 import { formatCurrency } from '../../utils/data';
 import AuthService from '../../services/authService';
+import { NumericInput } from '../ui/NumericInput';
 
 type MiniBarProduct = {
   stock_id: number;
@@ -258,10 +259,10 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
           <form onSubmit={(event) => void submitNewProduct(event)} className="w-full max-w-lg space-y-4 rounded-xl border border-base bg-surface p-5 shadow-2xl">
             <div><h3 className="text-lg font-semibold text-primary">Ajouter un produit au frigo réception</h3><p className="text-sm text-muted">Le produit sera ajouté au stock hôtel et à l’inventaire.</p></div>
             <label className="block text-sm text-muted">Nom du produit<input autoFocus value={newProduct.nom} onChange={(event) => setNewProduct({ ...newProduct, nom: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
-            <label className="block text-sm text-muted">Prix de vente (MGA)<input type="number" min="1" step="1" value={newProduct.prix} onChange={(event) => setNewProduct({ ...newProduct, prix: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
+            <label className="block text-sm text-muted">Prix de vente (MGA)<NumericInput min="1" step="100" value={newProduct.prix} onChange={(event) => setNewProduct({ ...newProduct, prix: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm text-muted">QuantitÃ© initiale<input type="number" min="0" step="1" value={newProduct.quantite} onChange={(event) => setNewProduct({ ...newProduct, quantite: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
-              <label className="block text-sm text-muted">Seuil d’alerte<input type="number" min="0" step="1" value={newProduct.seuil_minimum} onChange={(event) => setNewProduct({ ...newProduct, seuil_minimum: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
+              <label className="block text-sm text-muted">QuantitÃ© initiale<NumericInput min="0" step="1" value={newProduct.quantite} onChange={(event) => setNewProduct({ ...newProduct, quantite: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
+              <label className="block text-sm text-muted">Seuil d’alerte<NumericInput min="0" step="1" value={newProduct.seuil_minimum} onChange={(event) => setNewProduct({ ...newProduct, seuil_minimum: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
             </div>
             <div className="flex justify-end gap-2 border-t border-base pt-4">
               <button type="button" onClick={() => setShowAddProduct(false)} disabled={addingProduct} className="rounded-lg border border-base px-4 py-2 text-sm text-primary hover:bg-surface-2">Annuler</button>
@@ -279,10 +280,10 @@ export const HotelMiniBar: React.FC<HotelMiniBarProps> = ({ refreshTrigger, onSa
               <button type="button" onClick={() => setEditingProduct(null)} disabled={savingProduct} aria-label="Fermer" className="rounded-lg p-2 text-muted hover:bg-surface-2"><X size={18} /></button>
             </div>
             <label className="block text-sm text-muted">Nom de l’article<input autoFocus value={editProductForm.nom} onChange={(event) => setEditProductForm({ ...editProductForm, nom: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
-            <label className="block text-sm text-muted">Prix de vente (MGA)<input type="number" min="1" step="1" value={editProductForm.prix} onChange={(event) => setEditProductForm({ ...editProductForm, prix: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
+            <label className="block text-sm text-muted">Prix de vente (MGA)<NumericInput min="1" step="100" value={editProductForm.prix} onChange={(event) => setEditProductForm({ ...editProductForm, prix: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm text-muted">Quantit{String.fromCharCode(233)} en stock<input type="number" min="0" step="1" value={editProductForm.quantite} onChange={(event) => setEditProductForm({ ...editProductForm, quantite: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
-              <label className="block text-sm text-muted">Seuil d'alerte<input type="number" min="0" step="1" value={editProductForm.seuil_minimum} onChange={(event) => setEditProductForm({ ...editProductForm, seuil_minimum: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
+              <label className="block text-sm text-muted">Quantit{String.fromCharCode(233)} en stock<NumericInput min="0" step="1" value={editProductForm.quantite} onChange={(event) => setEditProductForm({ ...editProductForm, quantite: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
+              <label className="block text-sm text-muted">Seuil d'alerte<NumericInput min="0" step="1" value={editProductForm.seuil_minimum} onChange={(event) => setEditProductForm({ ...editProductForm, seuil_minimum: event.target.value })} className="mt-1 w-full rounded-lg border border-base bg-surface-2 px-3 py-2 text-primary outline-none focus:border-accent" required /></label>
             </div>
             <div className="flex justify-end gap-2 border-t border-base pt-4">
               <button type="button" onClick={() => setEditingProduct(null)} disabled={savingProduct} className="rounded-lg border border-base px-4 py-2 text-sm text-primary hover:bg-surface-2">Annuler</button>

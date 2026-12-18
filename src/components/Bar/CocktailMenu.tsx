@@ -351,9 +351,9 @@ export const CocktailMenu: React.FC<Props> = ({
           Aucune boisson trouvée.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[190px_minmax(0,1fr)] gap-3 rounded-xl border border-base bg-surface p-3 shadow-sm">
-          <aside className="border-b lg:border-b-0 lg:border-r border-base pb-3 lg:pb-0 lg:pr-3">
-            <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible">
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-base bg-surface p-3 shadow-sm lg:sticky lg:top-7 lg:h-[calc(100dvh-140px)] lg:grid-cols-[190px_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
+          <aside className="border-b border-base pb-3 lg:flex lg:min-h-0 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
+            <div className="flex gap-2 overflow-x-auto lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               {categoryNames.map((category) => {
                 const active = selectedCategory === category;
                 return (
@@ -366,9 +366,9 @@ export const CocktailMenu: React.FC<Props> = ({
             </div>
           </aside>
 
-          <section className="min-w-0">
+          <section className="min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden">
             {subcategoryNames.length > 1 && (
-              <div className="mb-3 flex gap-2 overflow-x-auto border-b border-base pb-3">
+              <div className="mb-3 flex shrink-0 gap-2 overflow-x-auto border-b border-base pb-3">
                 {subcategoryNames.map((subcategory) => (
                   <BarActionButton key={subcategory} type="button" onClick={() => setSelectedSubcategory(subcategory)} className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition ${selectedSubcategory === subcategory ? 'bg-info text-white' : 'bg-surface-2 text-muted hover:text-primary'}`}>
                     {subcategory}
@@ -376,7 +376,7 @@ export const CocktailMenu: React.FC<Props> = ({
                 ))}
               </div>
             )}
-            <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 lg:min-h-0 lg:flex-1 lg:content-start lg:overflow-y-auto lg:overscroll-contain lg:pr-1 xl:grid-cols-3">
               {menuItems.map((cocktail) => {
                 const stock = stockMap?.[cocktail.id];
                 const isOutOfStock = !stock || stock.quantite <= 0;
@@ -447,6 +447,7 @@ export const CocktailMenu: React.FC<Props> = ({
           <Input
             label="Prix (MGA)"
             type="number"
+            step="100"
             value={prix}
             onChange={(e) => setPrix(e.target.value)}
             placeholder="Ex: 4000"
@@ -570,6 +571,7 @@ export const CocktailMenu: React.FC<Props> = ({
           <Input
             label="Prix (MGA)"
             type="number"
+            step="100"
             value={editPrix}
             onChange={(e) => setEditPrix(e.target.value)}
             placeholder="Ex: 4000"

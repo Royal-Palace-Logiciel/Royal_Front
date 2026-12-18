@@ -127,6 +127,7 @@ export const AddAlcoholModal: React.FC<Props> = ({ onProductAdded, onStockUpdate
           <Input
             label="Prix (MGA)"
             type="number"
+            step="100"
             value={prix}
             onChange={(e) => setPrix(e.target.value)}
             placeholder="Ex: 4000"

@@ -33,6 +33,7 @@ import { useClients } from '../../../hooks/useClients';
 import { useReservations } from '../../../hooks/useReservations';
 import { clientService, ClientFormData } from '../../../services/client.service';
 import { signatureService } from '../../../services/signature.service';
+import { NumericInput } from '../../ui/NumericInput';
 import { toast } from 'react-hot-toast';
 import { ClientCoreFormFields } from '../../Clients/ClientCoreFormFields';
 
@@ -1350,9 +1351,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                     <DollarSign size={14} className="inline mr-1.5" />
                     Prix en euros (optionnel)
                   </label>
-                  <input
-                    type="number"
-                    step="1"
+                  <NumericInput
+                    step="100"
                     value={formData.manual_price || ''}
                     onChange={(e) => {
                       const newPrice = parseFloat(e.target.value) || 0;
@@ -1385,8 +1385,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                     <DollarSign size={14} className="inline mr-1.5" />
                     Taux de change (EUR → Ariary)
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     step="1"
                     value={exchangeRate}
                     onChange={(e) => {
@@ -1443,8 +1442,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
               </div>
               {formData.laundry_included && (
                 <div className="mt-2">
-                  <input
-                    type="number"
+                  <NumericInput
+                    step="100"
                     value={formData.laundry_price || ''}
                     onChange={(e) => applyLaundry(true, Math.max(0, Number(e.target.value) || 0))}
                     className="input-field w-full text-sm py-2.5 rounded-lg"
@@ -1616,12 +1615,12 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                       {item.type === 'PISCINE_SPA' ? (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           <label className="text-xs text-muted">Adultes (15 000 Ar)
-                            <input type="number" min="0" value={Number(item.description.match(/(\d+) adulte/)?.[1] || 0)}
+                            <NumericInput min="0" value={Number(item.description.match(/(\d+) adulte/)?.[1] || 0)}
                               onChange={(e) => { const adults = Math.max(0, Number(e.target.value) || 0); const children = Number(item.description.match(/(\d+) enfant/)?.[1] || 0); const offered = item.description.includes('Offert'); updateExtraService(index, { description: `${offered ? 'Offert — ' : ''}${adults} adulte(s), ${children} enfant(s)`, personnes: adults + children, prix: offered ? 0 : adults * 15000 + children * 10000 }); }}
                               className="input-field w-full text-sm py-2 px-2.5 rounded-lg mt-1" disabled={isSubmitting} />
                           </label>
                           <label className="text-xs text-muted">Enfants (10 000 Ar)
-                            <input type="number" min="0" value={Number(item.description.match(/(\d+) enfant/)?.[1] || 0)}
+                            <NumericInput min="0" value={Number(item.description.match(/(\d+) enfant/)?.[1] || 0)}
                               onChange={(e) => { const children = Math.max(0, Number(e.target.value) || 0); const adults = Number(item.description.match(/(\d+) adulte/)?.[1] || 0); const offered = item.description.includes('Offert'); updateExtraService(index, { description: `${offered ? 'Offert — ' : ''}${adults} adulte(s), ${children} enfant(s)`, personnes: adults + children, prix: offered ? 0 : adults * 15000 + children * 10000 }); }}
                               className="input-field w-full text-sm py-2 px-2.5 rounded-lg mt-1" disabled={isSubmitting} />
                           </label>
@@ -1655,8 +1654,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                         </label>
                         <label className="text-xs text-muted">
                           Personnes
-                          <input
-                            type="number"
+                          <NumericInput
                             min="0"
                             value={item.personnes || ''}
                             onChange={(e) => updateExtraService(index, { personnes: Math.max(0, Number(e.target.value) || 0) })}
@@ -1666,8 +1664,8 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                         </label>
                         <label className="text-xs text-muted">
                           Prix (Ar)
-                          <input
-                            type="number"
+                          <NumericInput
+                            step="100"
                             min="0"
                             value={item.prix || ''}
                             onChange={(e) => updateExtraService(index, { prix: Math.max(0, Number(e.target.value) || 0) })}
@@ -1764,8 +1762,7 @@ export const ReservationFormModal: React.FC<ReservationFormModalProps> = ({
                 </button>
               </div>
               {discountMode === 'discount' && (
-                <input
-                  type="number"
+                <NumericInput
                   value={discountPercent}
                   onChange={(e) => setDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value))))}
                   className="input-field w-full text-sm py-2.5 rounded-lg"

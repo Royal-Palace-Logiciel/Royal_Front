@@ -7,6 +7,7 @@ import { clientService } from '../../../services/client.service';
 import { financeService } from '../../../services/finance.service';
 import { formatCurrency } from '../../../utils/data';
 import { toast } from 'react-hot-toast';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface InvoiceItem {
   description: string;
@@ -288,8 +289,7 @@ export const CreateInvoiceModal: React.FC<CreateInvoiceModalProps> = ({
                   )}
                 </div>
                 <div className="w-32 space-y-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     placeholder="Montant"
                     value={item.montant || ''}
                     onChange={(e) => updateItem(index, 'montant', e.target.value)}

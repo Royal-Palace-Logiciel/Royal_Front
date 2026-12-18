@@ -81,6 +81,7 @@ export interface PeriodDepartmentReport {
 export interface FinancialStats {
   totalEntrees: number;
   totalSorties: number;
+  totalValeurStock: number;
   beneficeNet: number;
   totalRevenu: number;
   totalDepenses: number;
@@ -90,6 +91,7 @@ export interface FinancialStats {
     entrees: number;
     sorties: number;
     solde: number;
+    valeurStock: number;
   }>;
 }
 
@@ -99,39 +101,43 @@ export const isFinancialInflow = (typeFlux?: string) =>
 export const isFinancialOutflow = (typeFlux?: string) =>
   String(typeFlux || '').trim().toUpperCase().startsWith('SORTIE');
 
+export const isCollectedInflow = (transaction: Pick<FinancialTransaction, 'type_flux' | 'moyen_paiement'>) =>
+  isFinancialInflow(transaction.type_flux)
+  && !['', 'CREDIT', 'GRATUIT', 'OFFERT', 'CHAMBRE', 'MULTI'].includes(String(transaction.moyen_paiement || '').trim().toUpperCase());
+
+const responseData = <T = unknown>(payload: unknown, endpoint: string): T => {
+  if (!payload || typeof payload !== 'object' || !('data' in payload)) {
+    throw new Error(`Réponse invalide du service Finance (${endpoint}).`);
+  }
+  return (payload as { data: T }).data;
+};
+
+const responseArray = <T>(payload: unknown, endpoint: string): T[] => {
+  const data = responseData(payload, endpoint);
+  if (!Array.isArray(data)) {
+    throw new Error(`Liste invalide reçue du service Finance (${endpoint}).`);
+  }
+  return data as T[];
+};
+
 // ==================== API SERVICE ====================
 
 export const financeService = {
   // ==================== INVOICES ====================
   
   async getInvoices(params?: { client_id?: number; statut?: string }): Promise<Invoice[]> {
-    try {
-      const response = await api.get('/api/finance/invoices', { params });
-      return response.data.data || [];
-    } catch (error) {
-      console.error('❌ Erreur getInvoices:', error);
-      return [];
-    }
+    const response = await api.get('/api/finance/invoices', { params });
+    return responseArray<Invoice>(response.data, 'factures');
   },
 
-  async getInvoiceById(id: number) {
-    try {
-      const response = await api.get(`/api/finance/invoices/${id}`);
-      return response.data.data;
-    } catch (error) {
-      console.error('❌ Erreur getInvoiceById:', error);
-      return null;
-    }
+  async getInvoiceById(id: number): Promise<Invoice> {
+    const response = await api.get(`/api/finance/invoices/${id}`);
+    return responseData<Invoice>(response.data, 'facture');
   },
 
-  async getInvoiceDetail(id: number) {
-    try {
-      const response = await api.get(`/api/finance/invoices/${id}/detail`);
-      return response.data.data;
-    } catch (error) {
-      console.error('❌ Erreur getInvoiceDetail:', error);
-      return null;
-    }
+  async getInvoiceDetail(id: number): Promise<InvoiceWithDetails> {
+    const response = await api.get(`/api/finance/invoices/${id}/detail`);
+    return responseData<InvoiceWithDetails>(response.data, 'détail de facture');
   },
 
   async createInvoice(data: { client_id: number; items: Array<{ description: string; montant: number }> }) {
@@ -147,23 +153,13 @@ export const financeService = {
   // ==================== PAYMENTS ====================
   
   async getPayments(params?: { client_id?: number; invoice_id?: number }) {
-    try {
-      const response = await api.get('/api/finance/payments', { params });
-      return response.data.data || [];
-    } catch (error) {
-      console.error('❌ Erreur getPayments:', error);
-      return [];
-    }
+    const response = await api.get('/api/finance/payments', { params });
+    return responseArray<Payment>(response.data, 'paiements');
   },
 
-  async getPaymentById(id: number) {
-    try {
-      const response = await api.get(`/api/finance/payments/${id}`);
-      return response.data.data;
-    } catch (error) {
-      console.error('❌ Erreur getPaymentById:', error);
-      return null;
-    }
+  async getPaymentById(id: number): Promise<Payment> {
+    const response = await api.get(`/api/finance/payments/${id}`);
+    return responseData<Payment>(response.data, 'paiement');
   },
 
   async recordPayment(data: { client_id: number; invoice_id: number; montant: number; moyen_paiement: string }) {
@@ -184,27 +180,42 @@ export const financeService = {
     const allTransactions: FinancialTransaction[] = [];
     let page = 1;
     let totalPages = 1;
+    let expectedTotal: number | null = null;
 
     do {
       const response = await api.get('/api/finance/transactions', {
         params: { ...params, page, limit: 100, sort: 'created_at', order: 'DESC' }
       });
-      allTransactions.push(...(response.data.data || []));
-      totalPages = Number(response.data.meta?.totalPages || 1);
+      const pageTransactions = responseArray<FinancialTransaction>(response.data, 'transactions');
+      if (pageTransactions.some((transaction) => !Number.isFinite(Number(transaction.montant)))) {
+        throw new Error('Une transaction Finance contient un montant invalide.');
+      }
+      allTransactions.push(...pageTransactions);
+      const pageCount = Number(response.data?.meta?.totalPages);
+      if (!Number.isInteger(pageCount) || pageCount < 0) {
+        throw new Error('Métadonnées de pagination invalides pour les transactions Finance.');
+      }
+      const pageTotal = Number(response.data?.meta?.total);
+      if (!Number.isInteger(pageTotal) || pageTotal < 0 || (expectedTotal !== null && expectedTotal !== pageTotal)) {
+        throw new Error('Le nombre total de transactions Finance est invalide ou incohérent entre les pages.');
+      }
+      expectedTotal = pageTotal;
+      totalPages = pageCount;
+      if (page <= totalPages && pageTransactions.length === 0) {
+        throw new Error('La pagination Finance annonce des données mais aucune transaction n’a été renvoyée.');
+      }
       page += 1;
     } while (page <= totalPages);
 
+    if (expectedTotal !== allTransactions.length) {
+      throw new Error('L’historique Finance reçu est incomplet.');
+    }
     return allTransactions;
   },
 
-  async getTransactionById(id: number) {
-    try {
-      const response = await api.get(`/api/finance/transactions/${id}`);
-      return response.data.data;
-    } catch (error) {
-      console.error('❌ Erreur getTransactionById:', error);
-      return null;
-    }
+  async getTransactionById(id: number): Promise<FinancialTransaction> {
+    const response = await api.get(`/api/finance/transactions/${id}`);
+    return responseData<FinancialTransaction>(response.data, 'transaction');
   },
 
   async createTransaction(data: {
@@ -228,74 +239,113 @@ export const financeService = {
   // ==================== CLIENT STATEMENTS ====================
   
   async getClientStatement(clientId: number) {
-    try {
-      const response = await api.get(`/api/finance/clients/${clientId}/statement`);
-      return response.data.data || [];
-    } catch (error) {
-      console.error('❌ Erreur getClientStatement:', error);
-      return [];
-    }
+    const response = await api.get(`/api/finance/clients/${clientId}/statement`);
+    return responseArray(response.data, 'relevé client');
   },
 
   // ==================== FINANCIAL STATISTICS ====================
   
   async getFinancialStats(): Promise<FinancialStats> {
-    try {
-      const response = await api.get('/api/finance/summary');
-      return response.data.data;
-    } catch (error) {
-      console.error('❌ Erreur getFinancialStats:', error);
-      return {
-        totalEntrees: 0,
-        totalSorties: 0,
-        beneficeNet: 0,
-        totalRevenu: 0,
-        totalDepenses: 0,
-        soldeGlobal: 0,
-        modules: []
-      };
+    const response = await api.get('/api/finance/summary');
+    const data = responseData(response.data, 'synthèse');
+    if (!data || typeof data !== 'object') {
+      throw new Error('Synthèse financière invalide.');
     }
+    const stats = data as Record<string, unknown>;
+    const numericFields = ['totalEntrees', 'totalSorties', 'totalValeurStock', 'beneficeNet', 'totalRevenu', 'totalDepenses', 'soldeGlobal'];
+    if (numericFields.some((field) => !Number.isFinite(Number(stats[field])))
+      || !Array.isArray(stats.modules) || stats.modules.length === 0) {
+      throw new Error('La synthèse financière est incomplète.');
+    }
+    const modules = (stats.modules as FinancialStats['modules']).map((module) => {
+      if (!module.module
+        || !Number.isFinite(Number(module.entrees))
+        || !Number.isFinite(Number(module.sorties))
+        || !Number.isFinite(Number(module.solde))
+        || !Number.isFinite(Number(module.valeurStock))) {
+        throw new Error('Une ventilation par module Finance est invalide.');
+      }
+      const entrees = Number(module.entrees);
+      const sorties = Number(module.sorties);
+      const solde = Number(module.solde);
+      const valeurStock = Number(module.valeurStock);
+      if (Math.abs(solde - (entrees - sorties)) > 0.01) {
+        throw new Error(`Le solde du module ${module.module} est incohérent.`);
+      }
+      return { ...module, entrees, sorties, solde, valeurStock };
+    });
+    const result: FinancialStats = {
+      totalEntrees: Number(stats.totalEntrees),
+      totalSorties: Number(stats.totalSorties),
+      totalValeurStock: Number(stats.totalValeurStock),
+      beneficeNet: Number(stats.beneficeNet),
+      totalRevenu: Number(stats.totalRevenu),
+      totalDepenses: Number(stats.totalDepenses),
+      soldeGlobal: Number(stats.soldeGlobal),
+      modules,
+    };
+    const moduleTotals = modules.reduce((totals, module) => ({
+      entrees: totals.entrees + module.entrees,
+      sorties: totals.sorties + module.sorties,
+      valeurStock: totals.valeurStock + module.valeurStock,
+    }), { entrees: 0, sorties: 0, valeurStock: 0 });
+    if (Math.abs(result.totalEntrees - moduleTotals.entrees) > 0.01
+      || Math.abs(result.totalSorties - moduleTotals.sorties) > 0.01
+      || Math.abs(result.totalValeurStock - moduleTotals.valeurStock) > 0.01
+      || Math.abs(result.totalRevenu - result.totalEntrees) > 0.01
+      || Math.abs(result.totalDepenses - result.totalSorties) > 0.01
+      || Math.abs(result.beneficeNet - (result.totalEntrees - result.totalSorties)) > 0.01
+      || Math.abs(result.soldeGlobal - result.beneficeNet) > 0.01) {
+      throw new Error('Les totaux de la synthèse Finance sont incohérents.');
+    }
+    return result;
   },
 
   // ==================== MODULE CAISSE SOLDE ====================
   
   async getModuleCaisseSolde(module: string): Promise<ModuleCaisseSolde> {
-    try {
-      const transactions = await this.getTransactions({ module });
-      
-      const entrees = transactions
-        .filter((t: { type_flux: string; }) => isFinancialInflow(t.type_flux))
-        .reduce((sum: number, t: { montant: any; }) => sum + Number(t.montant), 0);
-      
-      const sorties = transactions
-        .filter((t: { type_flux: string; }) => isFinancialOutflow(t.type_flux))
-        .reduce((sum: number, t: { montant: any; }) => sum + Number(t.montant), 0);
-      
-      return {
-        solde: entrees - sorties,
-        entrees,
-        sorties
-      };
-    } catch (error) {
-      console.error('❌ Erreur getModuleCaisseSolde:', error);
-      return {
-        solde: 0,
-        entrees: 0,
-        sorties: 0
-      };
-    }
+    const transactions = await this.getTransactions({ module });
+
+    const entrees = transactions
+      .filter(isCollectedInflow)
+      .reduce((sum, transaction) => sum + Number(transaction.montant), 0);
+
+    const sorties = transactions
+      .filter((transaction) => isFinancialOutflow(transaction.type_flux))
+      .reduce((sum, transaction) => sum + Number(transaction.montant), 0);
+
+    return {
+      solde: entrees - sorties,
+      entrees,
+      sorties
+    };
   },
 
   // ==================== MONTHLY / DEPARTMENT REPORTING ====================
 
   async getMonthlyDepartmentReport(params?: { department?: string; year?: number }): Promise<MonthlyDepartmentReport[]> {
-    try {
-      const response = await api.get('/api/finance/reports/monthly', { params });
-      return response.data.data || [];
-    } catch (error) {
-      console.error('❌ Erreur getMonthlyDepartmentReport:', error);
-      return [];
+    const response = await api.get('/api/finance/reports/monthly', { params });
+    const rows = responseArray<MonthlyDepartmentReport>(response.data, 'rapport mensuel').map((row) => {
+      if (!row.department
+        || !Number.isInteger(Number(row.year))
+        || !Number.isInteger(Number(row.month))
+        || Number(row.month) < 1 || Number(row.month) > 12
+        || ![row.ca, row.charges, row.solde].every((value) => Number.isFinite(Number(value)))) {
+        throw new Error('Une ligne du rapport mensuel Finance est invalide.');
+      }
+      return {
+        ...row,
+        year: Number(row.year),
+        month: Number(row.month),
+        ca: Number(row.ca),
+        charges: Number(row.charges),
+        solde: Number(row.solde),
+      };
+    });
+    if (params?.year !== undefined && rows.some((row) => row.year !== params.year)) {
+      throw new Error('Le rapport mensuel Finance renvoie une année inattendue.');
     }
+    return rows;
   },
 
   async getPeriodDepartmentReport(params: {
@@ -304,25 +354,26 @@ export const financeService = {
     startDate: string;
     endDate: string;
   }): Promise<PeriodDepartmentReport[]> {
-    try {
-      const response = await api.get('/api/finance/reports/period', { params });
-      return response.data.data || [];
-    } catch (error) {
-      console.error('❌ Erreur getPeriodDepartmentReport:', error);
-      return [];
-    }
+    const response = await api.get('/api/finance/reports/period', { params });
+    return responseArray<PeriodDepartmentReport>(response.data, 'rapport périodique').map((row) => {
+      if (!row.department || !row.start_date || !row.end_date
+        || ![row.ca, row.charges, row.solde].every((value) => Number.isFinite(Number(value)))) {
+        throw new Error('Une ligne du rapport Finance périodique est invalide.');
+      }
+      return {
+        ...row,
+        ca: Number(row.ca),
+        charges: Number(row.charges),
+        solde: Number(row.solde),
+      };
+    });
   },
 
   // ==================== INVOICE ITEMS ====================
   
   async getInvoiceItems(params?: { invoice_id?: number }) {
-    try {
-      const response = await api.get('/api/finance/invoice-items', { params });
-      return response.data.data || [];
-    } catch (error) {
-      console.error('❌ Erreur getInvoiceItems:', error);
-      return [];
-    }
+    const response = await api.get('/api/finance/invoice-items', { params });
+    return responseArray<InvoiceItem>(response.data, 'lignes de facture');
   }
 };
 

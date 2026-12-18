@@ -420,7 +420,7 @@ export const StockManager: React.FC<StockManagerProps> = ({ module, categories, 
             label="Prix unitaire (MGA)"
             type="number"
             min="0"
-            step="1"
+            step="100"
             value={form.prix}
             onChange={e => setForm({...form, prix: Number(e.target.value) || 0})}
             disabled={Boolean(editItem && !isHotel)}
@@ -1454,7 +1454,7 @@ export const CaisseManager: React.FC<CaisseManagerProps> = ({ module, categories
               </button>
             ))}
           </div>
-          <Input label="Montant (MGA)" type="number" value={form.montant} onChange={e => setForm({...form, montant: Number(e.target.value)})} placeholder="0.00" />
+          <Input label="Montant (MGA)" type="number" step="100" value={form.montant} onChange={e => setForm({...form, montant: Number(e.target.value)})} placeholder="0.00" />
           <Input label="Description" value={form.description} onChange={e => setForm({...form, description: e.target.value})} placeholder="Description de la transaction..." />
           <Select label="Catégorie" value={form.categorie} onChange={e => setForm({...form, categorie: e.target.value})} options={categories.map(c => ({ value: c, label: c }))} />
           <div className="flex gap-3 pt-2">

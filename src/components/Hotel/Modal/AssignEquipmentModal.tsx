@@ -4,6 +4,7 @@ import { Equipment, Room } from '../../../types/hotel.types';
 
 import { Loader2, X } from 'lucide-react';
 import { Modal } from '../../Modal';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface AssignEquipmentModalProps {
   isOpen: boolean;
@@ -78,8 +79,7 @@ export const AssignEquipmentModal: React.FC<AssignEquipmentModalProps> = ({
             <label className="block text-sm font-medium text-primary mb-1.5">
               Quantité
             </label>
-            <input
-              type="number"
+            <NumericInput
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
               className="input-field w-full"

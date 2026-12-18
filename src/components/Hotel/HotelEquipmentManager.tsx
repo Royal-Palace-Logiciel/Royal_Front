@@ -38,7 +38,6 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
   const [isDeleting, setIsDeleting] = useState(false);
   const [isAssigning, setIsAssigning] = useState(false);
   const [editingEquipment, setEditingEquipment] = useState<Equipment | null>(null);
-  const [stats, setStats] = useState<any>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<number | ''>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'TOUS' | 'ASSIGNED' | 'BON' | 'EN_PANNE'>('TOUS');
@@ -52,15 +51,6 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
     loadAll();
     loadRooms();
   }, []);
-
-  // Charger les stats
-  useEffect(() => {
-    if (equipments.length > 0) {
-      const total = equipments.length;
-      const assigned = roomEquipments.length;
-      setStats({ total, assigned });
-    }
-  }, [equipments, roomEquipments]);
 
   // Gestion de la suppression
   const handleDeleteClick = (equipment: Equipment) => {
@@ -120,6 +110,14 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
       return assigned.some(re => re.statut === statusFilter);
     });
   }, [equipments, categoryFilter, statusFilter, groupedRoomEquipments]);
+
+  const equipmentAssignments = Array.from(groupedRoomEquipments.values());
+  const stats = {
+    total: equipments.length,
+    assigned: equipmentAssignments.length,
+    inGoodCondition: equipmentAssignments.filter((item) => item.statut === 'BON').length,
+    broken: equipmentAssignments.filter((item) => item.statut === 'EN_PANNE').length,
+  };
 
   // Gestion de l'assignation
   const handleAssign = async (roomId: number, quantity: number, zone: 'CHAMBRE' | 'SALLE_DE_BAIN') => {
@@ -206,12 +204,12 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
   }
 
   return (
-    <div className="space-y-6 text-white">
-      <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 p-4 shadow-soft-sm">
+    <div className="space-y-6 text-primary">
+      <div className="rounded-2xl border border-base bg-surface p-4 shadow-soft-sm">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="flex-1">
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300">Inventaire hôtel</p>
-            <h3 className="text-xl font-bold text-white">Gestion des équipements</h3>
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-accent">Inventaire hôtel</p>
+            <h3 className="text-xl font-bold text-primary">Gestion des équipements</h3>
           </div>
           <button
             type="button"
@@ -228,13 +226,13 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_2fr] lg:items-end">
           <div>
-            <label className="mb-2 block text-xs font-medium uppercase tracking-[0.18em] text-slate-400">
+            <label className="mb-2 block text-xs font-medium uppercase tracking-[0.18em] text-muted">
               Afficher par chambre
             </label>
             <select
               value={selectedRoomId}
               onChange={(e) => setSelectedRoomId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2.5 text-sm text-white outline-none transition focus:border-amber-400/70"
+              className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2.5 text-sm text-primary outline-none transition focus:border-accent"
             >
               <option value="">Sélectionner une chambre</option>
               {rooms.map(room => (
@@ -244,7 +242,7 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
           </div>
 
           <div>
-            <label className="mb-2 block text-xs font-medium uppercase tracking-[0.18em] text-slate-400">
+            <label className="mb-2 block text-xs font-medium uppercase tracking-[0.18em] text-muted">
               Filtrer par catégorie
             </label>
             <input
@@ -252,25 +250,8 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               placeholder="Rechercher par catégorie..."
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2.5 text-sm text-white outline-none transition focus:border-amber-400/70"
+              className="w-full rounded-xl border border-base bg-surface-2 px-3 py-2.5 text-sm text-primary placeholder:text-muted outline-none transition focus:border-accent"
             />
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            <div className="flex min-w-[120px] flex-1 flex-col rounded-xl border border-blue-500/20 bg-blue-500/10 p-3">
-              <span className="text-[10px] uppercase tracking-[0.18em] text-blue-200/80">Total</span>
-              <strong className="mt-1 text-xl font-bold text-blue-300">{equipments.length}</strong>
-            </div>
-            <div className="flex min-w-[120px] flex-1 flex-col rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3">
-              <span className="text-[10px] uppercase tracking-[0.18em] text-emerald-200/80">Assignés</span>
-              <strong className="mt-1 text-xl font-bold text-emerald-300">{roomEquipments.length}</strong>
-            </div>
-            <div className="flex min-w-[120px] flex-1 flex-col rounded-xl border border-red-500/20 bg-red-500/10 p-3">
-              <span className="text-[10px] uppercase tracking-[0.18em] text-red-200/80">En panne</span>
-              <strong className="mt-1 text-xl font-bold text-red-300">
-                {roomEquipments.filter(re => re.statut === 'EN_PANNE').length || 0}
-              </strong>
-            </div>
           </div>
         </div>
 
@@ -321,44 +302,43 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
         })()}
       </div>
 
-      {stats && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <button
             type="button"
             onClick={() => setStatusFilter('TOUS')}
             className={`rounded-2xl border p-4 text-left transition ${
               statusFilter === 'TOUS'
-                ? 'border-slate-400 bg-slate-800 ring-2 ring-slate-400/40'
-                : 'border-slate-700 bg-slate-900/70 hover:border-slate-500'
+                ? 'border-accent bg-surface-2 ring-2 ring-accent/20'
+                : 'border-base bg-surface hover:bg-surface-2'
             }`}
           >
-            <p className="text-[10px] uppercase tracking-[0.18em] text-slate-400">Total</p>
-            <p className="mt-2 text-2xl font-bold text-white">{stats.total || 0}</p>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-muted">Total</p>
+            <p className="mt-2 text-2xl font-bold text-primary">{stats.total}</p>
           </button>
           <button
             type="button"
             onClick={() => setStatusFilter(statusFilter === 'ASSIGNED' ? 'TOUS' : 'ASSIGNED')}
             className={`rounded-2xl border p-4 text-left transition ${
               statusFilter === 'ASSIGNED'
-                ? 'border-blue-400 bg-blue-500/20 ring-2 ring-blue-400/40'
-                : 'border-blue-500/30 bg-blue-500/10 hover:border-blue-400/60'
+                ? 'border-blue-300 bg-blue-100 ring-2 ring-blue-300/40'
+                : 'border-blue-200 bg-blue-50 hover:border-blue-300'
             }`}
           >
-            <p className="text-[10px] uppercase tracking-[0.18em] text-blue-200/80">Assignés</p>
-            <p className="mt-2 text-2xl font-bold text-blue-300">{stats.assigned || 0}</p>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-blue-800">Assignés</p>
+            <p className="mt-2 text-2xl font-bold text-blue-800">{stats.assigned}</p>
           </button>
           <button
             type="button"
             onClick={() => setStatusFilter(statusFilter === 'BON' ? 'TOUS' : 'BON')}
             className={`rounded-2xl border p-4 text-left transition ${
               statusFilter === 'BON'
-                ? 'border-emerald-400 bg-emerald-500/20 ring-2 ring-emerald-400/40'
-                : 'border-emerald-500/30 bg-emerald-500/10 hover:border-emerald-400/60'
+                ? 'border-emerald-300 bg-emerald-100 ring-2 ring-emerald-300/40'
+                : 'border-emerald-200 bg-emerald-50 hover:border-emerald-300'
             }`}
           >
-            <p className="text-[10px] uppercase tracking-[0.18em] text-emerald-200/80">Bon état</p>
-            <p className="mt-2 text-2xl font-bold text-emerald-300">
-              {roomEquipments.filter(re => re.statut === 'BON').length || 0}
+            <p className="text-[10px] uppercase tracking-[0.18em] text-emerald-800">Bon état</p>
+            <p className="mt-2 text-2xl font-bold text-emerald-800">
+              {stats.inGoodCondition}
             </p>
           </button>
           <button
@@ -366,17 +346,16 @@ export const EquipmentManager: React.FC<EquipmentManagerProps> = ({ initialRoomI
             onClick={() => setStatusFilter(statusFilter === 'EN_PANNE' ? 'TOUS' : 'EN_PANNE')}
             className={`rounded-2xl border p-4 text-left transition ${
               statusFilter === 'EN_PANNE'
-                ? 'border-red-400 bg-red-500/20 ring-2 ring-red-400/40'
-                : 'border-red-500/30 bg-red-500/10 hover:border-red-400/60'
+                ? 'border-red-300 bg-red-100 ring-2 ring-red-300/40'
+                : 'border-red-200 bg-red-50 hover:border-red-300'
             }`}
           >
-            <p className="text-[10px] uppercase tracking-[0.18em] text-red-200/80">En panne</p>
-            <p className="mt-2 text-2xl font-bold text-red-300">
-              {roomEquipments.filter(re => re.statut === 'EN_PANNE').length || 0}
+            <p className="text-[10px] uppercase tracking-[0.18em] text-red-800">En panne</p>
+            <p className="mt-2 text-2xl font-bold text-red-800">
+              {stats.broken}
             </p>
           </button>
-        </div>
-      )}
+      </div>
 
       {equipments.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 py-14 text-center">

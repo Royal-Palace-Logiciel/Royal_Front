@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Trash2, ChevronDown, X } from 'lucide-react';
 import api from '../../lib/api';
+import { NumericInput } from '../ui/NumericInput';
 
 interface Product {
   id: number;
@@ -255,7 +256,7 @@ export const StockProductPicker: React.FC<StockProductPickerProps> = ({
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input
+                  <NumericInput
                     type="number"
                     min="1"
                     step="1"

@@ -4,6 +4,7 @@ import { RoomMaintenance, Room, Equipment, MaintenanceWorker } from '../../../ty
 import { X, Loader, AlertCircle } from 'lucide-react';
 import { Modal } from '../../Modal';
 import { StockProductPicker } from '../StockProductPicker';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface SelectedProduct {
   product_id: number;
@@ -287,9 +288,9 @@ export const MaintenanceFormModal: React.FC<MaintenanceFormModalProps> = ({
           {/* Coûts */}
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1.5">Coût des matériaux</label>
-            <input type="number" value={formData.materials_cost} onChange={(e) => setFormData({ ...formData, materials_cost: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-surface-2 border border-base rounded-lg text-primary" min="0" />
+            <NumericInput step="100" value={formData.materials_cost} onChange={(e) => setFormData({ ...formData, materials_cost: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-surface-2 border border-base rounded-lg text-primary" min="0" />
             <label className="block text-sm font-medium text-gray-300 mb-1.5 mt-3">Main d’œuvre</label>
-            <input type="number" value={formData.labor_cost} onChange={(e) => setFormData({ ...formData, labor_cost: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-surface-2 border border-base rounded-lg text-primary" min="0" />
+            <NumericInput step="100" value={formData.labor_cost} onChange={(e) => setFormData({ ...formData, labor_cost: Number(e.target.value) })} className="w-full px-4 py-2.5 bg-surface-2 border border-base rounded-lg text-primary" min="0" />
             <p className="text-accent font-semibold mt-2">Total estimé : {(Number(formData.materials_cost) + Number(formData.labor_cost)).toLocaleString('fr-FR')} Ar</p>
           </div>
 

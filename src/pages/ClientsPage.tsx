@@ -31,6 +31,7 @@ import { signatureService } from '../services/signature.service';
 import toast from 'react-hot-toast';
 import QRCode from 'qrcode';
 import { printThermal } from '../utils/thermalPrint';
+import { NumericInput } from '../components/ui/NumericInput';
 
 const ClientsPage: React.FC = () => {
   const { 
@@ -1271,8 +1272,9 @@ const ClientsPage: React.FC = () => {
                         </div>
                         <div>
                           <label className="block text-xs font-medium text-primary mb-1">Revenu mensuel estimé</label>
-                          <input
+                          <NumericInput
                             type="number"
+                            step="100"
                             name="revenu_mensuel_estime"
                             value={kycData.revenu_mensuel_estime || ''}
                             onChange={handleKycInputChange}
@@ -1416,7 +1418,7 @@ const ClientsPage: React.FC = () => {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-medium text-primary mb-1">Agent responsable (ID)</label>
-                          <input
+                          <NumericInput
                             type="number"
                             name="agent_verificateur"
                             value={kycData.agent_verificateur || ''}

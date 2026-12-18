@@ -302,6 +302,7 @@ export const BarPage: React.FC = () => {
 
       {activeTab === 'bar' && (
         <div className="space-y-6">
+          <BestSellers commandes={commandes} />
           <CocktailMenu
             cocktails={cocktails}
             stockMap={stockMap}
@@ -309,7 +310,6 @@ export const BarPage: React.FC = () => {
             onProductAdded={handleProductAdded}
             canManageProducts={userIsAdmin || userIsManager}
           />
-          <BestSellers commandes={commandes} />
         </div>
       )}
 
