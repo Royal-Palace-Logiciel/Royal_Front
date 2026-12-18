@@ -412,6 +412,7 @@ export const AlcoholStockManager: React.FC<AlcoholStockManagerProps> = ({ onStoc
               <Input 
                 label="Prix unitaire (MGA)" 
                 type="number" 
+                step="100"
                 value={form.prix} 
                 onChange={e => setForm({...form, prix: Number(e.target.value)})} 
                 placeholder="0" 

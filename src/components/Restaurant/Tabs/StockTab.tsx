@@ -641,6 +641,7 @@ const StockPanel: React.FC = () => {
                   label={stockType === 'CONSOMMABLE' ? 'Prix de vente unitaire (MGA)' : "Prix d'achat (MGA)"}
                   type="number"
                   min="0.01"
+                  step="100"
                   value={stockType === 'CONSOMMABLE' ? form.prix_vente : form.prix_achat}
                   onChange={e => setForm({
                     ...form,
@@ -682,10 +683,10 @@ const StockPanel: React.FC = () => {
             <div className="space-y-4">
               <Input label="Nom du produit" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} />
               {stockType === 'MATIERE_PREMIERE' && (
-                <Input label="Prix d'achat (MGA)" type="number" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
+                <Input label="Prix d'achat (MGA)" type="number" step="100" value={form.prix_achat} onChange={e => setForm({ ...form, prix_achat: Number(e.target.value) })} />
               )}
               {stockType === 'CONSOMMABLE' && (
-                <Input label="Prix de vente unitaire (MGA)" type="number" min="0.01" value={form.prix_vente} onChange={e => setForm({ ...form, prix_vente: Number(e.target.value) })} />
+                <Input label="Prix de vente unitaire (MGA)" type="number" min="0.01" step="100" value={form.prix_vente} onChange={e => setForm({ ...form, prix_vente: Number(e.target.value) })} />
               )}
               <div className="grid grid-cols-2 gap-4">
                 <Input label="Quantité" type="number" value={form.quantite} onChange={e => setForm({ ...form, quantite: Number(e.target.value) })} />

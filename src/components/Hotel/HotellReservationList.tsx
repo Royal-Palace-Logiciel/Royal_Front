@@ -23,6 +23,7 @@ import {
   Save
 } from 'lucide-react';
 import { printReservationTicket, receiptDataFromReservation } from '../../utils/hotelReceipt';
+import { NumericInput } from '../ui/NumericInput';
 import { useReservations } from '../../hooks/useReservations';
 import { useClients } from '../../hooks/useClients';
 import { useRooms } from '../../hooks/useRooms';
@@ -1720,10 +1721,10 @@ export const ReservationList: React.FC<ReservationListProps> = ({ onEdit, onEnca
                     <span className="mt-2 flex items-center gap-1.5"><input type="checkbox" checked={Boolean(item.is_minibar)} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, is_minibar: event.target.checked } : row))} /> Mini-bar chambre</span>
                   </label>
                   <label className="text-xs text-gray-700">Quantité
-                    <input type="number" min="0.01" step="0.01" value={item.quantite} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, quantite: Number(event.target.value) } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
+                    <NumericInput min="0.01" step="0.01" value={item.quantite} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, quantite: Number(event.target.value) } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
                   </label>
                   <label className="text-xs text-gray-700">Prix unitaire (Ar)
-                    <input type="number" min="0" step="1" value={item.prix_unitaire} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, prix_unitaire: Number(event.target.value) } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
+                    <NumericInput min="0" step="100" value={item.prix_unitaire} onChange={(event) => setInvoiceDraftItems((rows) => rows.map((row, i) => i === index ? { ...row, prix_unitaire: Number(event.target.value) } : row))} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black" />
                   </label>
                   <div className="text-sm font-semibold text-black sm:pb-2">{formatCurrency(item.quantite * item.prix_unitaire)}</div>
                   <button type="button" onClick={() => setInvoiceDraftItems((rows) => rows.filter((_, i) => i !== index))} className="rounded p-2 text-red-400 hover:bg-red-500/10" title="Supprimer la ligne"><Trash2 size={16} /></button>

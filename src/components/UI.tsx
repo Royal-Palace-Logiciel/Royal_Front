@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatCurrency } from '../utils/data';
 import { Loader2, TrendingUp, TrendingDown } from 'lucide-react';
+import { NumericInput } from './ui/NumericInput';
 
 interface StatCardProps {
   title: string;
@@ -164,10 +165,17 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 export const Input: React.FC<InputProps> = ({ label, error, className = '', ...props }) => (
   <div className="space-y-1">
     {label && <label className="text-slate-400 text-sm font-medium">{label}</label>}
-    <input
-      {...props}
-      className={`w-full h-11 px-4 bg-slate-800 border border-slate-700/50 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/50 transition-all ${error ? 'border-red-500/50' : ''} ${className}`}
-    />
+    {props.type === 'number' ? (
+      <NumericInput
+        {...props}
+        className={`w-full h-11 px-4 bg-slate-800 border border-slate-700/50 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/50 transition-all ${error ? 'border-red-500/50' : ''} ${className}`}
+      />
+    ) : (
+      <input
+        {...props}
+        className={`w-full h-11 px-4 bg-slate-800 border border-slate-700/50 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-500/50 transition-all ${error ? 'border-red-500/50' : ''} ${className}`}
+      />
+    )}
     {error && <p className="text-red-400 text-xs">{error}</p>}
   </div>
 );

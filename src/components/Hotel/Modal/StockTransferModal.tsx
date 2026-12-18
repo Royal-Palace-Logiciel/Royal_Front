@@ -6,6 +6,7 @@ import { Room } from '../../../types/hotel.types';
 import { Product } from '../../../types/product.types';
 import { Modal } from '../../Modal';
 import { stockService, StockLocation, StockItem } from '../../../services/stock.service';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface StockTransferModalProps {
   isOpen: boolean;
@@ -255,8 +256,7 @@ export const StockTransferModal: React.FC<StockTransferModalProps> = ({
               >
                 <ArrowRight size={16} className="text-primary rotate-180" />
               </button>
-              <input
-                type="number"
+              <NumericInput
                 value={quantity}
                 onChange={(e) => {
                   const maxStock = selectedProduct ? getAvailableStock(Number(selectedProduct)) : 1;

@@ -377,7 +377,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
                   type="number"
                   min="0"
                   max={getMaxAllocationCents(index) / 100}
-                  step="0.01"
+                  step="100"
                   value={allocation.montant}
                   onChange={(event) => {
                     const rawValue = event.target.value;

@@ -8,6 +8,7 @@ import type { TableRestaurant, Product, Client, Category } from '../types';
 import { useToast } from '../../../context/ToastContext';
 import * as restaurantService from '../../../services/restaurantService';
 import { StockProductSearchSelect, type StockProductOption } from '../StockProductSearchSelect';
+import { NumericInput } from '../../ui/NumericInput';
 
 const COOKING_LEVELS = ['Bleu', 'Saignant', 'Saignant Plus', 'À point', 'À point Plus', 'Bien cuit'];
 type SelectedSupplement = { stock_product_id: number | null; nom: string; quantite: number; prix_unitaire: number };
@@ -273,7 +274,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                   <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-sm font-medium text-primary">{item.nom}</p>{item.cuisson && <p className="text-xs text-muted">Cuisson : {item.cuisson}</p>}
                     {itemOptions?.accompagnements.length ? <p className="mt-1 text-xs text-muted">Inclus : {itemOptions.accompagnements.map((option) => option.legacy ? `${option.nom} (référence de stock à choisir)` : `${option.nom} (${option.stock_disponible} ${option.unite || ''})`).join(', ')}</p> : null}
                   </div><RestaurantActionButton type="button" aria-label={`Retirer ${item.nom}`} onClick={() => setSelectedItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} className="text-muted hover:text-red-400"><XCircle size={16} /></RestaurantActionButton></div>
-                  <div className="mt-2 flex items-center justify-between"><div className="flex items-center gap-2 rounded-lg border border-base bg-surface px-2 py-1"><RestaurantActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label="Diminuer" className="px-1 text-secondary hover:text-primary">−</RestaurantActionButton><input type="number" min="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 bg-transparent text-center text-sm text-primary outline-none" /><RestaurantActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label="Augmenter" className="px-1 text-secondary hover:text-primary">+</RestaurantActionButton></div><span className="text-sm font-semibold text-accent">{formatCurrency(itemTotal)}</span></div>
+                  <div className="mt-2 flex items-center justify-between"><div className="flex items-center gap-2 rounded-lg border border-base bg-surface px-2 py-1"><RestaurantActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} aria-label="Diminuer" className="px-1 text-secondary hover:text-primary">−</RestaurantActionButton><NumericInput min="1" step="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 bg-transparent text-center text-sm text-primary outline-none" /><RestaurantActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} aria-label="Augmenter" className="px-1 text-secondary hover:text-primary">+</RestaurantActionButton></div><span className="text-sm font-semibold text-accent">{formatCurrency(itemTotal)}</span></div>
                 </div>;
               })}
             </div>
@@ -329,6 +330,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({ isOpen, onClose, tables,
                     <Input
                       label="Prix unitaire"
                       type="number"
+                      step="100"
                       value={supplement.prix_unitaire || ''}
                       disabled
                     />

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, RefreshCw, Search } from 'lucide-react';
 import { aggregateMonthlyProductSales, MonthlyProductSale } from '../utils/monthlyProductSales';
+import { NumericInput } from './ui/NumericInput';
 
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 const formatQuantity = (quantity: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(quantity);
@@ -71,8 +72,7 @@ export const MonthlyProductSalesReport: React.FC<MonthlyProductSalesReportProps>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:grid-cols-[minmax(120px,1fr)_auto_auto]">
           <label className="text-xs text-secondary">
             <span className="mb-1 block font-semibold">Année</span>
-            <input
-              type="number"
+            <NumericInput
               min="2000"
               max={new Date().getFullYear()}
               value={year}

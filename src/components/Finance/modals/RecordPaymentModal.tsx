@@ -5,6 +5,7 @@ import { Modal } from '../../ui/Modal';
 import { financeService, Invoice, InvoiceWithDetails, Payment } from '../../../services/finance.service';
 import { formatCurrency, formatDate } from '../../../utils/data';
 import { toast } from 'react-hot-toast';
+import { NumericInput } from '../../ui/NumericInput';
 
 type MoyenPaiement = 'ESPECES' | 'MOBILE_MONEY' | 'CARTE' | 'VIREMENT' | 'AUTRE';
 
@@ -265,8 +266,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
               </div>
             </label>
             <div className="space-y-2">
-              <input
-                type="number"
+              <NumericInput
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
                 placeholder="Entrez le montant"

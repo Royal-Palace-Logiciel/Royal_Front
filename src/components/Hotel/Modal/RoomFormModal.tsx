@@ -23,6 +23,7 @@ import { Modal } from '../../Modal';
 import { useRoomTypes } from '../../../hooks/useRoomTypes';
 import { roomService, roomTypeService } from '../../../services/room.service';
 import AuthService from '../../../services/authService';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface RoomFormModalProps {
   isOpen: boolean;
@@ -356,8 +357,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
               </label>
               <div className="relative">
                 <Users size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input
-                  type="number"
+                <NumericInput
                   value={formData.capacite ?? ''}
                   onChange={(e) => setFormData({ 
                     ...formData, 
@@ -389,8 +389,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
               </label>
               <div className="relative">
                 <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input
-                  type="number"
+                <NumericInput
                   value={formData.prix_nuit ?? ''}
                   onChange={(e) => setFormData({ 
                     ...formData, 
@@ -400,7 +399,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
                     errors.prix_nuit ? 'border-danger focus:border-danger' : ''
                   }`}
                   min="0"
-                  step="1000"
+                  step="100"
                   placeholder="Prix en Ariary"
                   style={{ minHeight: '42px' }}
                   disabled={isSubmitting}

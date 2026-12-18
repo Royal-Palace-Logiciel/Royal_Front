@@ -389,7 +389,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             onChange={(e) => setForm({ ...form, prix_vente: Number(e.target.value) })}
             placeholder="0"
             min={0}
-            step={1000}
+            step={100}
           />
         </div>
 

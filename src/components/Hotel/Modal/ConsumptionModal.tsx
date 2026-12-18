@@ -5,6 +5,7 @@ import { formatCurrency } from '../../../utils/data';
 import { Room } from '../../../types/hotel.types';
 import { Modal } from '../../Modal';
 import { Product } from '../../../types/product.types';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface ConsumptionModalProps {
   isOpen: boolean;
@@ -186,8 +187,7 @@ export const ConsumptionModal: React.FC<ConsumptionModalProps> = ({
               >
                 <Minus size={16} className="text-primary" />
               </button>
-              <input
-                type="number"
+              <NumericInput
                 value={quantity}
                 onChange={(e) => {
                   const maxStock = selectedProduct ? getAvailableStock(Number(selectedProduct)) : 1;

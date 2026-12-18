@@ -8,6 +8,7 @@ import { RecordPaymentModal } from '../components/Finance/modals/RecordPaymentMo
 import { Modal } from '../components/ui/Modal';
 import { toast } from 'react-hot-toast';
 import { useHDA } from '../context/HDAContext';
+import { NumericInput } from '../components/ui/NumericInput';
 
 // Module configuration for financial tracking and reporting
 // Note: 'hebergement' module removed from display as it's disabled in the main application
@@ -922,7 +923,7 @@ export const FinancesPage: React.FC = () => {
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">Montant (MGA)</label>
-          <input type="number" min="1" step="1" required value={operation.montant} onChange={(event) => setOperation({ ...operation, montant: event.target.value })} className="w-full bg-surface border border-base rounded-lg px-3 py-2 text-sm" />
+          <NumericInput min="1" step="100" required value={operation.montant} onChange={(event) => setOperation({ ...operation, montant: event.target.value })} className="w-full bg-surface border border-base rounded-lg px-3 py-2 text-sm" />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">Description</label>

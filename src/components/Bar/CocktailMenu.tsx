@@ -447,6 +447,7 @@ export const CocktailMenu: React.FC<Props> = ({
           <Input
             label="Prix (MGA)"
             type="number"
+            step="100"
             value={prix}
             onChange={(e) => setPrix(e.target.value)}
             placeholder="Ex: 4000"
@@ -570,6 +571,7 @@ export const CocktailMenu: React.FC<Props> = ({
           <Input
             label="Prix (MGA)"
             type="number"
+            step="100"
             value={editPrix}
             onChange={(e) => setEditPrix(e.target.value)}
             placeholder="Ex: 4000"

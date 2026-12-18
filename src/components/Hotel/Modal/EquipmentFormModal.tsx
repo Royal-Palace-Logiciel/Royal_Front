@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Equipment } from '../../../types/hotel.types';
 import { X, Loader, AlertCircle } from 'lucide-react';
 import { Modal } from '../../Modal';
+import { NumericInput } from '../../ui/NumericInput';
 
 interface EquipmentFormModalProps {
   isOpen: boolean;
@@ -187,8 +188,7 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
 
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1.5">Quantité</label>
-            <input
-              type="number"
+            <NumericInput
               value={formData.quantite}
               onChange={(e) => setFormData({ ...formData, quantite: Number(e.target.value) || 1 })}
               className="w-full px-4 py-2.5 bg-surface-2 border border-base rounded-lg text-primary placeholder-gray-500 focus:outline-none focus:border-accent"

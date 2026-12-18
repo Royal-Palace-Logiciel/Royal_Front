@@ -12,6 +12,7 @@ import { clientService, type Client } from '../../services/client.service';
 import { reservationService } from '../../services/reservation.service';
 import AuthService from '../../services/authService';
 import { isAdmin, isCashier, isBarman, isHostess, isManager } from '../../utils/permissions';
+import { NumericInput } from '../ui/NumericInput';
 
 
 interface Props {
@@ -1086,7 +1087,7 @@ export const BarCommandeView: React.FC<Props> = ({
                       {canAdjustTicketQuantity ? (
                         <div className="flex items-center gap-1 rounded-lg border border-base bg-surface px-2 py-1">
                           <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, -1)} className="px-1 text-slate-400 transition hover:text-white" aria-label={`Diminuer la quantité de ${item.nom}`}>−</BarActionButton>
-                          <input type="number" min="1" step="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 border-0 bg-transparent px-0 text-center text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" aria-label={`Quantité de ${item.nom}`} />
+                          <NumericInput min="1" step="1" value={item.quantite} onChange={(event) => handleSetItemQuantity(index, Number(event.target.value))} className="w-10 border-0 bg-transparent px-0 text-center text-primary outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" aria-label={`Quantité de ${item.nom}`} />
                           <BarActionButton type="button" onClick={() => handleUpdateItemQuantity(index, 1)} className="px-1 text-slate-400 transition hover:text-white" aria-label={`Augmenter la quantité de ${item.nom}`}>+</BarActionButton>
                         </div>
                       ) : (
@@ -1211,7 +1212,7 @@ export const BarCommandeView: React.FC<Props> = ({
                   type="number"
                   min="0"
                   max={getMaxPaymentAllocationCents(index) / 100}
-                  step="0.01"
+                  step="100"
                   value={allocation.montant}
                   onChange={(event) => {
                     const rawValue = event.target.value;
