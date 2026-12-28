@@ -44,29 +44,6 @@ export const getProducts = (params?: Record<string, any>) => {
 export const getProductById = (id: number) =>
   api.get<ApiResponse<Product>>(`/api/restaurant/products/${id}`).then(res => res.data);
 
-export type RestaurantAccompaniment = {
-  stock_product_id: number | null;
-  nom: string;
-  quantite_par_plat: number;
-  unite: string | null;
-  stock_disponible: number;
-  legacy: boolean;
-};
-
-export type RestaurantProductOrderOptions = {
-  product_id: number;
-  accompagnements: RestaurantAccompaniment[];
-};
-
-export const getProductOrderOptions = (id: number) =>
-  api.get<ApiResponse<{ accompagnements: RestaurantAccompaniment[] }>>(`/api/restaurant/products/${id}/options`).then(res => res.data);
-
-export const saveProductOrderOptions = (id: number, data: { accompagnements: Array<{ stock_product_id: number | null; quantite_par_plat: number }> }) =>
-  api.put<ApiResponse<{ accompagnements: RestaurantAccompaniment[] }>>(`/api/restaurant/products/${id}/options`, data).then(res => res.data);
-
-export const getRestaurantOrderOptions = () =>
-  api.get<ApiResponse<RestaurantProductOrderOptions[]>>('/api/restaurant/products/order-options').then(res => res.data);
-
 // ==================== COMMANDES ====================
 
 export const getOrders = (params?: {
@@ -117,8 +94,7 @@ export const getInvoicePdf = (id: number) =>
 export const createOrder = (data: {
   client_id?: number;
   table_id?: number;
-  items: { product_id: number; quantite: number; prix_unitaire: number; cuisson?: string }[];
-  supplements?: { nom: string; quantite: number; prix_unitaire: number }[];
+  items: { product_id: number; quantite: number; prix_unitaire: number; offert?: boolean; cuisson?: string }[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;
@@ -128,8 +104,7 @@ export const createOrder = (data: {
 export const updateOrder = (id: number, data: {
   client_id?: number;
   table_id?: number;
-  items: { product_id: number; quantite: number; prix_unitaire: number; cuisson?: string }[];
-  supplements?: { nom: string; quantite: number; prix_unitaire: number }[];
+  items: { product_id: number; quantite: number; prix_unitaire: number; offert?: boolean; cuisson?: string }[];
   notes?: string;
   location_type?: string;
   special_person_name?: string;

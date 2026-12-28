@@ -170,6 +170,7 @@ export const CommandesTab: React.FC<CommandesTabProps> = ({
             {order.items.slice(0, 2).map((item, i) => (
               <p key={i} className="text-secondary text-sm">
                 {item.product_nom || item.product?.nom || products.find(p => p.id === Number(item.product_id))?.nom || `Article #${item.product_id}`} x{item.quantite}
+                {Boolean(item.offert) && <span className="ml-1 text-[10px] text-emerald-500">Offert</span>}
                 {item.cuisson && <span className="ml-1 text-[10px] bg-accent/10 text-accent px-1 rounded">{item.cuisson}</span>}
                 {item.supplements?.map((supplement) => (
                   <span key={supplement.id} className="ml-1 text-[10px] text-accent">
