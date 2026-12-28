@@ -38,6 +38,7 @@ export interface OrderItem {
   product_id: number;
   quantite: number;
   prix_unitaire: number;
+  offert?: boolean | number;
   product_nom?: string;
   product_code?: string;
   product_unite?: string;

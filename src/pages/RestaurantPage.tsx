@@ -201,9 +201,9 @@ export const RestaurantPage: React.FC = () => {
             product_id: item.product_id,
             quantite: item.quantite,
             prix_unitaire: item.prix_unitaire,
+            offert: item.offert,
             cuisson: item.cuisson,
           })),
-          supplements: formData.supplements || [],
           notes: formData.notes,
           location_type: formData.location_type,
           special_person_name: formData.special_person_name,
@@ -228,9 +228,9 @@ export const RestaurantPage: React.FC = () => {
           product_id: item.product_id,
           quantite: item.quantite,
           prix_unitaire: item.prix_unitaire,
+          offert: item.offert,
           cuisson: item.cuisson,
         })),
-        supplements: formData.supplements || [],
         notes: formData.notes,
         location_type: formData.location_type,
         special_person_name: formData.special_person_name,
@@ -380,9 +380,6 @@ export const RestaurantPage: React.FC = () => {
       if (!res.success) throw new Error(res.message || 'Création du produit impossible.');
       try {
         await restaurantService.saveProductRecipe(res.data.id, formData.ingredients || []);
-        await restaurantService.saveProductOrderOptions(res.data.id, {
-          accompagnements: formData.accompagnements || [],
-        });
       } catch (recipeError) {
         await restaurantService.deleteProduct(res.data.id);
         throw recipeError;
@@ -428,9 +425,6 @@ export const RestaurantPage: React.FC = () => {
       const res = await restaurantService.updateProduct(editingProduct.id, formData);
       if (!res.success) throw new Error(res.message || 'Modification du produit impossible.');
       await restaurantService.saveProductRecipe(editingProduct.id, formData.ingredients || []);
-      await restaurantService.saveProductOrderOptions(editingProduct.id, {
-        accompagnements: formData.accompagnements || [],
-      });
       const productsRes = await restaurantService.getProducts({ actif: true });
       setProducts(productsRes.success && Array.isArray(productsRes.data)
         ? (productsRes.data as Product[]).map(product => ({

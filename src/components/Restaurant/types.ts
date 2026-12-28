@@ -49,6 +49,7 @@ export interface OrderItem {
   quantite: number;
   prix_unitaire: number;
   product_nom?: string;
+  offert?: boolean | number;
   product?: Product;
   cuisson?: string;
   accompagnements?: Array<{

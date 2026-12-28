@@ -7,7 +7,7 @@ import { Plus, Edit, Trash2, Search, UtensilsCrossed, Eye, Loader2 } from 'lucid
 import { getRestaurantProductColors } from '../../../utils/restaurantProductColors';
 import type { Product, Category } from '../types';
 import * as restaurantService from '../../../services/restaurantService';
-import type { RestaurantAccompaniment, RestaurantRecipeIngredient } from '../../../services/restaurantService';
+import type { RestaurantRecipeIngredient } from '../../../services/restaurantService';
 
 const PRODUCT_TYPE_LABELS: Record<Product['type_produit'], string> = {
   MATIERE_PREMIERE: 'Matière première',
@@ -40,11 +40,8 @@ export const MenuTab: React.FC<MenuTabProps> = ({
   const [showProductDetailsModal, setShowProductDetailsModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedProductIngredients, setSelectedProductIngredients] = useState<RestaurantRecipeIngredient[]>([]);
-  const [selectedProductAccompaniments, setSelectedProductAccompaniments] = useState<RestaurantAccompaniment[]>([]);
   const [ingredientsLoading, setIngredientsLoading] = useState(false);
   const [ingredientsError, setIngredientsError] = useState<string | null>(null);
-  const [accompanimentsLoading, setAccompanimentsLoading] = useState(false);
-  const [accompanimentsError, setAccompanimentsError] = useState<string | null>(null);
   // Charger les couleurs du localStorage au chargement et à chaque modification
   useEffect(() => {
     const loadColors = () => {
@@ -72,18 +69,10 @@ export const MenuTab: React.FC<MenuTabProps> = ({
     setIngredientsLoading(true);
     setIngredientsError(null);
     setSelectedProductIngredients([]);
-    setAccompanimentsLoading(true);
-    setAccompanimentsError(null);
-    setSelectedProductAccompaniments([]);
 
-    const recipeRequest = restaurantService.getProductRecipe(product.id)
+    const recipeResult = await restaurantService.getProductRecipe(product.id)
       .then((response) => ({ response }))
       .catch((error: unknown) => ({ error }));
-    const accompanimentsRequest = restaurantService.getProductOrderOptions(product.id)
-      .then((response) => ({ response }))
-      .catch((error: unknown) => ({ error }));
-
-    const [recipeResult, accompanimentsResult] = await Promise.all([recipeRequest, accompanimentsRequest]);
 
     if ('response' in recipeResult) {
       if (recipeResult.response.success) {
@@ -96,25 +85,12 @@ export const MenuTab: React.FC<MenuTabProps> = ({
       setIngredientsError(recipeResult.error instanceof Error ? recipeResult.error.message : 'Erreur lors du chargement des ingrédients.');
     }
     setIngredientsLoading(false);
-
-    if ('response' in accompanimentsResult) {
-      if (accompanimentsResult.response.success && accompanimentsResult.response.data) {
-        setSelectedProductAccompaniments(accompanimentsResult.response.data.accompagnements || []);
-      } else {
-        setAccompanimentsError(accompanimentsResult.response.message || 'Impossible de charger les accompagnements.');
-      }
-    } else {
-      console.error('Erreur lors du chargement des accompagnements:', accompanimentsResult.error);
-      setAccompanimentsError(accompanimentsResult.error instanceof Error ? accompanimentsResult.error.message : 'Erreur lors du chargement des accompagnements.');
-    }
-    setAccompanimentsLoading(false);
   };
 
   const closeProductDetails = () => {
     setShowProductDetailsModal(false);
     setSelectedProduct(null);
     setIngredientsLoading(false);
-    setAccompanimentsLoading(false);
   };
 
   return (
@@ -410,57 +386,6 @@ export const MenuTab: React.FC<MenuTabProps> = ({
                       <span className="shrink-0 rounded-lg bg-surface px-3 py-1 text-sm font-semibold text-secondary">
                         {Number(ingredient.quantite).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} {ingredient.unite || ''}
                       </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="space-y-3 rounded-2xl border border-base bg-surface p-4">
-              <div>
-                <h4 className="font-semibold text-primary">Accompagnements inclus</h4>
-                <p className="mt-0.5 text-sm text-muted">Articles servis avec chaque portion de ce plat.</p>
-              </div>
-
-              {accompanimentsLoading && (
-                <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted">
-                  <Loader2 className="animate-spin text-accent" size={20} />
-                  Chargement des accompagnements…
-                </div>
-              )}
-
-              {accompanimentsError && (
-                <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700">
-                  {accompanimentsError}
-                </div>
-              )}
-
-              {!accompanimentsLoading && !accompanimentsError && selectedProductAccompaniments.length === 0 && (
-                <p className="rounded-xl border border-dashed border-base bg-surface-2 px-4 py-6 text-center text-sm text-muted">
-                  Aucun accompagnement configuré pour ce plat.
-                </p>
-              )}
-
-              {!accompanimentsLoading && !accompanimentsError && selectedProductAccompaniments.length > 0 && (
-                <ul className="divide-y divide-base overflow-hidden rounded-xl border border-base">
-                  {selectedProductAccompaniments.map((accompaniment, index) => (
-                    <li key={`${accompaniment.stock_product_id ?? accompaniment.nom}-${index}`} className="flex items-center justify-between gap-4 bg-surface-2 px-4 py-3">
-                      <div className="min-w-0">
-                        <p className="font-medium text-primary">{accompaniment.nom}</p>
-                        {accompaniment.legacy && (
-                          <p className="mt-0.5 text-xs text-muted">Article non relié au stock</p>
-                        )}
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="rounded-lg bg-surface px-3 py-1 text-sm font-semibold text-secondary">
-                          {Number(accompaniment.quantite_par_plat).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} {accompaniment.unite || ''} / plat
-                        </p>
-                        {!accompaniment.legacy && (
-                          <p className="mt-1 text-xs text-muted">
-                            Stock : {Number(accompaniment.stock_disponible).toLocaleString('fr-FR')} {accompaniment.unite || ''}
-                          </p>
-                        )}
-                      </div>
                     </li>
                   ))}
                 </ul>
